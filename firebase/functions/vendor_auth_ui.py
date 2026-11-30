@@ -97,13 +97,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   padding: 16px 24px max(24px, env(safe-area-inset-bottom));
   flex-shrink: 0;
 }
-.auth-logo { display: flex; align-items: center; gap: 10px; }
+.auth-logo { display: flex; align-items: center; gap: 12px; }
 .auth-logo-mark {
-  width: 32px; height: 32px; border-radius: 8px; background: var(--ink);
+  width: 56px; height: 56px; border-radius: 12px; background: var(--ink);
   display: inline-flex; align-items: center; justify-content: center; overflow: hidden;
 }
 .auth-logo-mark img { width: 100%; height: 100%; object-fit: cover; }
-.auth-logo-text { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+.auth-logo-text { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
 .auth-title { margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; color: var(--ink); }
 .auth-sub { margin: 8px 0 0; font-size: 16px; line-height: 24px; color: var(--muted); }
 .auth-trust {

@@ -145,11 +145,11 @@ fun CompleteProfileScreen(
                     painter = painterResource(Res.drawable.mylaptoplogo),
                     contentDescription = "My Laptop Market",
                     modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(12.dp))
                 )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text("My Laptop Market", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(modifier = Modifier.width(12.dp))
+                Text("My Laptop Market", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             }
             Spacer(modifier = Modifier.height(32.dp))
             Text(
