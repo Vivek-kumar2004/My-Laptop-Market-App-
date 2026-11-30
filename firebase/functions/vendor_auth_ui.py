@@ -97,8 +97,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   padding: 16px 24px max(24px, env(safe-area-inset-bottom));
   flex-shrink: 0;
 }
-.auth-logo { display: block; }
-.auth-logo img { width: min(100%, 300px); height: auto; display: block; }
+.auth-logo { display: flex; justify-content: center; }
+.auth-logo img { width: min(72%, 180px); height: auto; display: block; }
 .auth-title { margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; color: var(--ink); }
 .auth-sub { margin: 8px 0 0; font-size: 16px; line-height: 24px; color: var(--muted); }
 .auth-trust {

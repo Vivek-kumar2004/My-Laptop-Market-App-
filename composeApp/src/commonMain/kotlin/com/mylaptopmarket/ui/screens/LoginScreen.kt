@@ -159,9 +159,9 @@ fun LoginScreen(
                 Image(
                     painter = painterResource(Res.drawable.mlm_wordmark),
                     contentDescription = "My Laptop Market",
-                    modifier = Modifier.fillMaxWidth().height(240.dp),
+                    modifier = Modifier.fillMaxWidth().height(160.dp),
                     contentScale = ContentScale.Fit,
-                    alignment = Alignment.CenterStart
+                    alignment = Alignment.Center
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
