@@ -23,23 +23,29 @@
     <p id="note">Choose the Google account for your shop.</p>
     <button id="go" type="button">Continue with Google</button>
   </main>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script>
-    var config = {
-      apiKey: "AIzaSyBx2U8ELiFB1JKmuY0xRblqinbhWT8MRQw",
-      authDomain: "mylaptopmarket-app.firebaseapp.com",
-      projectId: "mylaptopmarket-app"
-    };
+    var apiKey = "AIzaSyBx2U8ELiFB1JKmuY0xRblqinbhWT8MRQw";
+    var clientId = "260494254228-er91bs89f1f7pkkv43e053dc6k4m7iqu.apps.googleusercontent.com";
+    var redirectUri = "https://mylaptopmarket-app.firebaseapp.com/google-auth.html";
     var loginUrl = "https://mylaptopmarket.com/api/vendor/firebase-login";
     var button = document.getElementById("go");
     var note = document.getElementById("note");
+
     function fail(message) {
       note.textContent = message;
       note.className = "error";
       button.disabled = false;
       button.textContent = "Try again";
     }
+
+    function readCookie(name) {
+      var parts = document.cookie ? document.cookie.split("; ") : [];
+      for (var i = 0; i < parts.length; i++) {
+        if (parts[i].indexOf(name + "=") === 0) return decodeURIComponent(parts[i].slice(name.length + 1));
+      }
+      return "";
+    }
+
     function sendToken(token) {
       button.disabled = true;
       button.textContent = "Signing in…";
@@ -57,24 +63,76 @@
         fail("Could not sign in. Try again.");
       });
     }
-    firebase.initializeApp(config);
-    var auth = firebase.auth();
+
+    function exchange(googleToken) {
+      note.textContent = "Signing in…";
+      button.disabled = true;
+      return fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=" + apiKey, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          postBody: "id_token=" + encodeURIComponent(googleToken) + "&providerId=google.com",
+          requestUri: redirectUri,
+          returnSecureToken: true
+        })
+      }).then(function(response) { return response.json(); }).then(function(data) {
+        if (!data || !data.idToken) {
+          fail("Google sign-in did not finish. Try again.");
+          return;
+        }
+        return sendToken(data.idToken);
+      }).catch(function() {
+        fail("Could not sign in. Try again.");
+      });
+    }
+
+    function start() {
+      var bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      var n = Array.prototype.map.call(bytes, function(b) {
+        return ("0" + b.toString(16)).slice(-2);
+      }).join("");
+      document.cookie = "mlm_nonce=" + encodeURIComponent(n) + "; Max-Age=600; Path=/; Secure; SameSite=Lax";
+      var params = new URLSearchParams({
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        response_type: "id_token",
+        scope: "openid email profile",
+        nonce: n,
+        prompt: "select_account"
+      });
+      window.location.assign("https://accounts.google.com/o/oauth2/v2/auth?" + params.toString());
+    }
+
     button.addEventListener("click", function() {
       button.disabled = true;
       button.textContent = "Opening Google…";
-      var provider = new firebase.auth.GoogleAuthProvider();
-      provider.setCustomParameters({prompt: "select_account"});
-      auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).then(function() {
-        return auth.signInWithRedirect(provider);
-      }).catch(function() {
-        fail("Google sign-in could not start. Try again.");
-      });
+      start();
     });
-    auth.getRedirectResult().then(function(result) {
-      if (result && result.user) return result.user.getIdToken().then(sendToken);
-    }).catch(function() {
-      fail("Google sign-in did not finish. Tap Continue with Google again.");
-    });
+
+    var hash = new URLSearchParams((location.hash || "").replace(/^#/, ""));
+    var googleToken = hash.get("id_token");
+    var googleError = hash.get("error");
+    if (googleToken || googleError) {
+      history.replaceState(null, "", location.pathname);
+    }
+    if (googleError) {
+      fail(googleError === "access_denied" ? "Google sign-in was cancelled." : "Google sign-in did not finish. Try again.");
+    } else if (googleToken) {
+      var expected = readCookie("mlm_nonce");
+      document.cookie = "mlm_nonce=; Max-Age=0; Path=/; Secure; SameSite=Lax";
+      var payload = {};
+      try {
+        payload = JSON.parse(atob(googleToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+      } catch (e) {
+        payload = {};
+      }
+      if (expected && payload.nonce && payload.nonce !== expected) {
+        fail("Google sign-in did not finish. Try again.");
+      } else {
+        exchange(googleToken);
+      }
+    }
   </script>
 </body>
 </html>
