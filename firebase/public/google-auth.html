@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Google sign-in</title>
+  <style>
+    body { margin: 0; font-family: Inter, ui-sans-serif, system-ui, sans-serif; background: #f5f7fa; color: #0f172a; }
+    main { max-width: 420px; margin: 0 auto; padding: 32px 24px; }
+    h1 { font-size: 24px; line-height: 32px; font-weight: 600; margin: 0 0 8px; }
+    p { margin: 0 0 24px; color: #64748b; font-size: 16px; line-height: 24px; }
+    button {
+      width: 100%; min-height: 48px; border: 0; border-radius: 12px;
+      background: #0767d8; color: #fff; font-size: 16px; font-weight: 600; cursor: pointer;
+    }
+    button:disabled { background: #e2e8f0; color: #64748b; }
+    .error { color: #b42318; font-size: 14px; line-height: 20px; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Continue with Google</h1>
+    <p id="note">Choose the Google account for your shop.</p>
+    <button id="go" type="button">Continue with Google</button>
+  </main>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script>
+    var config = {
+      apiKey: "AIzaSyBx2U8ELiFB1JKmuY0xRblqinbhWT8MRQw",
+      authDomain: "mylaptopmarket-app.firebaseapp.com",
+      projectId: "mylaptopmarket-app"
+    };
+    var loginUrl = "https://mylaptopmarket.com/api/vendor/firebase-login";
+    var button = document.getElementById("go");
+    var note = document.getElementById("note");
+    function fail(message) {
+      note.textContent = message;
+      note.className = "error";
+      button.disabled = false;
+      button.textContent = "Try again";
+    }
+    function sendToken(token) {
+      button.disabled = true;
+      button.textContent = "Signing in…";
+      return fetch(loginUrl, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({id_token: token, handoff: "app"})
+      }).then(function(response) { return response.json(); }).then(function(data) {
+        if (data && data.redirect) {
+          window.location.href = data.redirect;
+          return;
+        }
+        fail((data && data.message) || "Could not sign in.");
+      }).catch(function() {
+        fail("Could not sign in. Try again.");
+      });
+    }
+    firebase.initializeApp(config);
+    var auth = firebase.auth();
+    button.addEventListener("click", function() {
+      button.disabled = true;
+      button.textContent = "Opening Google…";
+      var provider = new firebase.auth.GoogleAuthProvider();
+      provider.setCustomParameters({prompt: "select_account"});
+      auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).then(function() {
+        return auth.signInWithRedirect(provider);
+      }).catch(function() {
+        fail("Google sign-in could not start. Try again.");
+      });
+    });
+    auth.getRedirectResult().then(function(result) {
+      if (result && result.user) return result.user.getIdToken().then(sendToken);
+    }).catch(function() {
+      fail("Google sign-in did not finish. Tap Continue with Google again.");
+    });
+  </script>
+</body>
+</html>
