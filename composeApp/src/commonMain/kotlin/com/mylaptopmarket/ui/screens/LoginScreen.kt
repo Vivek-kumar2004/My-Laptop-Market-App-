@@ -41,8 +41,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
@@ -57,7 +57,7 @@ import com.mylaptopmarket.util.openUrl
 import com.mylaptopmarket.viewmodel.AuthViewModel
 import com.mylaptopmarket.viewmodel.SignInNotice
 import mylaptopmarket.composeapp.generated.resources.Res
-import mylaptopmarket.composeapp.generated.resources.mylaptoplogo
+import mylaptopmarket.composeapp.generated.resources.mlm_wordmark
 import org.jetbrains.compose.resources.painterResource
 
 private val PageBg = Color(0xFFF5F7FA)
@@ -156,16 +156,14 @@ fun LoginScreen(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Ink)
             }
             Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        painter = painterResource(Res.drawable.mylaptoplogo),
-                        contentDescription = "My Laptop Market",
-                        modifier = Modifier.size(56.dp).clip(RoundedCornerShape(12.dp))
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text("My Laptop Market", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Spacer(modifier = Modifier.height(40.dp))
+                Image(
+                    painter = painterResource(Res.drawable.mlm_wordmark),
+                    contentDescription = "My Laptop Market",
+                    modifier = Modifier.fillMaxWidth().height(240.dp),
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.CenterStart
+                )
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     "Welcome back",
                     modifier = Modifier.tourTarget("page-login"),

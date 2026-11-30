@@ -97,13 +97,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   padding: 16px 24px max(24px, env(safe-area-inset-bottom));
   flex-shrink: 0;
 }
-.auth-logo { display: flex; align-items: center; gap: 12px; }
-.auth-logo-mark {
-  width: 56px; height: 56px; border-radius: 12px; background: var(--ink);
-  display: inline-flex; align-items: center; justify-content: center; overflow: hidden;
-}
-.auth-logo-mark img { width: 100%; height: 100%; object-fit: cover; }
-.auth-logo-text { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+.auth-logo { display: block; }
+.auth-logo img { width: min(100%, 300px); height: auto; display: block; }
 .auth-title { margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; color: var(--ink); }
 .auth-sub { margin: 8px 0 0; font-size: 16px; line-height: 24px; color: var(--muted); }
 .auth-trust {
@@ -264,8 +259,7 @@ def _text(value) -> str:
 def _logo_block() -> str:
     return f"""
 <div class="auth-logo">
-  <span class="auth-logo-mark"><img src="{LOGO}" alt="" onerror="this.style.display='none'"></span>
-  <span class="auth-logo-text">My Laptop Market</span>
+  <img src="{LOGO}" alt="My Laptop Market">
 </div>"""
 
 
