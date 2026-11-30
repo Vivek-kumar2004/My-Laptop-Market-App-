@@ -21,6 +21,15 @@
     ],
     "headers": [
       {
+        "source": "/google-auth.html",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, max-age=0, must-revalidate"
+          }
+        ]
+      },
+      {
         "source": "**/*.@(eot|otf|ttf|ttc|woff|woff2|css|js|svg|jpg|jpeg|png|gif|webp|ico)",
         "headers": [
           {
