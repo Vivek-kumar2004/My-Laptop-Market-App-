@@ -37,6 +37,11 @@ import com.mylaptopmarket.model.Product
 import com.mylaptopmarket.model.galleryMedia
 import com.mylaptopmarket.model.StockStatus
 import com.mylaptopmarket.network.SessionManager
+import com.mylaptopmarket.ui.components.ListingDate
+import com.mylaptopmarket.ui.components.ListingPrice
+import com.mylaptopmarket.ui.components.formatRupee
+import com.mylaptopmarket.ui.components.formatStockDate
+import com.mylaptopmarket.ui.components.showsCutPrice
 import com.mylaptopmarket.ui.theme.PrimaryBlue
 import com.mylaptopmarket.ui.theme.PrimaryLight
 import com.mylaptopmarket.ui.theme.SurfaceHover
@@ -225,13 +230,16 @@ fun ProductDetailScreen(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        val priceText = if (!prod.price.isNullOrBlank() && prod.price != "0") "₹" + prod.price else "Call for Price"
-                        Text(
-                            text = priceText,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
+                        ListingPrice(
+                            selling = prod.price,
+                            original = prod.originalPrice,
+                            fontSize = 22.sp,
                             color = MaterialTheme.colorScheme.primary
                         )
+                        if (prod.stockDate.isNotBlank() || prod.isNewLot) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            ListingDate(prod.stockDate, prod.isNewLot)
+                        }
 
                         if (isVendorLoggedIn) {
                             Spacer(modifier = Modifier.height(12.dp))
@@ -660,11 +668,12 @@ fun DetailSectionHeader(title: String) {
 }
 
 private fun shareProductOnWhatsApp(product: Product) {
-    val priceText = if (!product.price.isNullOrBlank() && product.price != "0") {
-        "₹${product.price}"
+    val priceText = if (showsCutPrice(product.price, product.originalPrice)) {
+        "${formatRupee(product.price)} (was ${formatRupee(product.originalPrice)})"
     } else {
-        "Call for Price"
+        formatRupee(product.price)
     }
+    val added = formatStockDate(product.stockDate)
     val stockText = if (product.stockStatus == StockStatus.OUT_OF_STOCK) {
         "Out of Stock"
     } else {
@@ -676,6 +685,7 @@ private fun shareProductOnWhatsApp(product: Product) {
         appendLine(productUrl)
         if (!product.category.isNullOrBlank()) appendLine("Category: ${product.category}")
         appendLine("Price: $priceText")
+        if (added.isNotBlank()) appendLine("Added: $added")
         appendLine("Stock: $stockText")
         if (product.description.isNotBlank()) {
             appendLine()

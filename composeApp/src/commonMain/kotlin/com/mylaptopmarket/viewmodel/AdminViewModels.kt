@@ -420,6 +420,20 @@ class AdminProductsViewModel(private val repository: ApiAdminRepository) : ViewM
         }
     }
 
+    fun setStockDate(id: Int, stockDate: String) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _errorMessage.value = null
+            repository.setStockDate(id, stockDate)
+                .onSuccess { message ->
+                    _statusMessage.value = message
+                    refresh()
+                }
+                .onFailure { _errorMessage.value = it.message }
+            _isLoading.value = false
+        }
+    }
+
     fun delete(id: Int) {
         viewModelScope.launch {
             _isLoading.value = true

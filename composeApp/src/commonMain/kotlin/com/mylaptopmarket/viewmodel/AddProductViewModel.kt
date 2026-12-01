@@ -60,6 +60,7 @@ class AddProductViewModel(private val repository: ProductRepository) : ViewModel
         category: String,
         description: String,
         price: Double,
+        originalPrice: Double? = null,
         stock: Int,
         youtubeVideo: String? = null,
         status: Int = 1,
@@ -68,6 +69,10 @@ class AddProductViewModel(private val repository: ProductRepository) : ViewModel
         stockSheetName: String? = null,
         stockSheetBytes: ByteArray? = null
     ) {
+        if (originalPrice != null && originalPrice > 0 && originalPrice <= price) {
+            _error.value = "Original price must be higher than the selling price."
+            return
+        }
         val vendorId = SessionManager.currentSession.value?.id
         if (vendorId == null) {
             _error.value = "User not logged in"
@@ -85,6 +90,7 @@ class AddProductViewModel(private val repository: ProductRepository) : ViewModel
                 category = category,
                 description = description,
                 price = price,
+                originalPrice = originalPrice,
                 stock = stock,
                 youtubeVideo = youtubeVideo,
                 status = status,
@@ -109,6 +115,7 @@ class AddProductViewModel(private val repository: ProductRepository) : ViewModel
         category: String,
         description: String,
         price: Double,
+        originalPrice: Double? = null,
         stock: Int,
         youtubeVideo: String? = null,
         status: Int = 1,
@@ -121,6 +128,10 @@ class AddProductViewModel(private val repository: ProductRepository) : ViewModel
         removeStockSheet: Boolean = false
     ) {
         val vendorId = SessionManager.currentSession.value?.id
+        if (originalPrice != null && originalPrice > 0 && originalPrice <= price) {
+            _error.value = "Original price must be higher than the selling price."
+            return
+        }
         if (vendorId == null) {
             _error.value = "User not logged in"
             return
@@ -138,6 +149,7 @@ class AddProductViewModel(private val repository: ProductRepository) : ViewModel
                 category = category,
                 description = description,
                 price = price,
+                originalPrice = originalPrice,
                 stock = stock,
                 youtubeVideo = youtubeVideo,
                 status = status,

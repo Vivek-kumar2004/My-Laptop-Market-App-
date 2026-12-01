@@ -21,6 +21,26 @@
     return "₹" + num.toLocaleString("en-IN");
   }
 
+  function priceLine(product) {
+    const sell = parseFloat(product.price);
+    const original = parseFloat(product.original_price);
+    if (!isNaN(original) && original > sell && sell > 0) {
+      return '<span class="price-was">' + formatPrice(original) + "</span> " + formatPrice(product.price);
+    }
+    return formatPrice(product.price);
+  }
+
+  function lotLine(product) {
+    if (!product.stock_date && !product.is_new) return "";
+    const raw = String(product.stock_date || "").slice(0, 10);
+    return (
+      '<div class="lot-meta">' +
+      (product.is_new ? '<span class="lot-new">NEW</span>' : "") +
+      (raw ? '<span class="lot-date">' + escapeHtml(raw) + "</span>" : "") +
+      "</div>"
+    );
+  }
+
   function initial(name) {
     return (name || "V").trim().charAt(0).toUpperCase() || "V";
   }
@@ -59,8 +79,9 @@
         escapeHtml(p.product_name || "Product") +
         "</h3>" +
         '<div class="pdf-price">' +
-        formatPrice(p.price) +
+        priceLine(p) +
         "</div>" +
+        lotLine(p) +
         (p.category ? '<span class="pdf-chip">' + escapeHtml(p.category) + "</span>" : "") +
         "</div></a>"
       );
@@ -88,8 +109,9 @@
       escapeHtml(p.product_name || "Product") +
       "</h3>" +
       '<div class="home-product-price">' +
-      formatPrice(p.price) +
+      priceLine(p) +
       "</div>" +
+      lotLine(p) +
       '<div class="pdf-card-foot">' +
       '<div class="home-product-vendor">' +
       logo +

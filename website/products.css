@@ -559,10 +559,55 @@
 }
 
 .product-price {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
   font-size: 1.25rem;
   font-weight: 700;
   color: #3376cd;
   margin-bottom: 8px;
+}
+
+.price-was {
+  color: #94a3b8;
+  font-size: 0.82em;
+  font-weight: 500;
+  text-decoration: line-through;
+}
+
+.price-now {
+  color: inherit;
+  font-weight: 700;
+}
+
+.lot-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -2px 0 8px;
+}
+
+.lot-new {
+  background: #ecfdf3;
+  color: #15803d;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  border-radius: 99px;
+  padding: 2px 6px;
+}
+
+.lot-date {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.detail-price {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .product-stock {

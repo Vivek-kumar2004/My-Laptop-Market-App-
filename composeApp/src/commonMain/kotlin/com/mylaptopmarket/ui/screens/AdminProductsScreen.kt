@@ -29,6 +29,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -48,10 +49,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.mylaptopmarket.repository.AdminProductData
+import com.mylaptopmarket.ui.components.formatRupee
+import com.mylaptopmarket.ui.components.formatStockDate
+import com.mylaptopmarket.ui.components.showsCutPrice
 import com.mylaptopmarket.ui.theme.ErrorRed
 import com.mylaptopmarket.ui.theme.PrimaryBlue
 import com.mylaptopmarket.ui.theme.SuccessGreen
@@ -72,6 +77,8 @@ fun AdminProductsScreen(
     val errorMessage by viewModel.errorMessage.collectAsState()
     val statusMessage by viewModel.statusMessage.collectAsState()
     var pendingDelete by remember { mutableStateOf<AdminProductData?>(null) }
+    var editingDate by remember { mutableStateOf<AdminProductData?>(null) }
+    var dateText by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) { viewModel.refresh() }
 
@@ -81,6 +88,38 @@ fun AdminProductsScreen(
             confirmButton = { TextButton(onClick = { viewModel.clearStatus() }) { Text("OK") } },
             title = { Text("Done") },
             text = { Text(message) }
+        )
+    }
+
+    editingDate?.let { product ->
+        AlertDialog(
+            onDismissRequest = { editingDate = null },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.setStockDate(product.id, dateText.trim())
+                    editingDate = null
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editingDate = null }) { Text("Cancel") } },
+            title = { Text("Stock upload date") },
+            text = {
+                Column {
+                    Text(
+                        "A lot dated today shows a New tag. Use YYYY-MM-DD.",
+                        color = TextMuted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = dateText,
+                        onValueChange = { dateText = it.filter { ch -> ch.isDigit() || ch == '-' }.take(10) },
+                        label = { Text("Date") },
+                        placeholder = { Text("2026-12-01") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
         )
     }
 
@@ -138,7 +177,14 @@ fun AdminProductsScreen(
                         item { Text(errorMessage!!, color = MaterialTheme.colorScheme.error) }
                     }
                     items(products, key = { it.id }) { product ->
-                        AdminProductCard(product, onDelete = { pendingDelete = product })
+                        AdminProductCard(
+                            product,
+                            onDelete = { pendingDelete = product },
+                            onEditDate = {
+                                dateText = product.stockDate
+                                editingDate = product
+                            }
+                        )
                     }
                 }
             }
@@ -147,7 +193,11 @@ fun AdminProductsScreen(
 }
 
 @Composable
-private fun AdminProductCard(product: AdminProductData, onDelete: () -> Unit) {
+private fun AdminProductCard(
+    product: AdminProductData,
+    onDelete: () -> Unit,
+    onEditDate: () -> Unit
+) {
     val active = product.status == 1
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -190,7 +240,26 @@ private fun AdminProductCard(product: AdminProductData, onDelete: () -> Unit) {
                     Text(product.category, style = MaterialTheme.typography.bodySmall, color = TextMuted)
                 }
                 Spacer(Modifier.height(4.dp))
-                Text("Rs ${product.price.toInt()}", fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                if (showsCutPrice(product.price.toString(), product.originalPrice.toString())) {
+                    Text(
+                        formatRupee(product.originalPrice.toString()),
+                        color = TextMuted,
+                        style = MaterialTheme.typography.bodySmall,
+                        textDecoration = TextDecoration.LineThrough
+                    )
+                }
+                Text(formatRupee(product.price.toString()), fontWeight = FontWeight.Bold, color = PrimaryBlue)
+                val added = formatStockDate(product.stockDate)
+                Text(
+                    when {
+                        product.isNew && added.isNotBlank() -> "NEW · Added $added"
+                        added.isNotBlank() -> "Added $added"
+                        else -> "No upload date"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted
+                )
+                TextButton(onClick = onEditDate) { Text("Change date") }
             }
             Column(horizontalAlignment = Alignment.End) {
                 AssistChip(

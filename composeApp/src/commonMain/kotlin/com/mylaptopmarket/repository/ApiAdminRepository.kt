@@ -199,11 +199,19 @@ data class AdminInvoicesResponse(
 )
 
 @Serializable
+data class StockDateRequest(
+    @SerialName("stock_date") val stockDate: String
+)
+
+@Serializable
 data class AdminProductData(
     val id: Int = 0,
     @SerialName("product_name") val productName: String = "",
     val category: String? = null,
     val price: Double = 0.0,
+    @SerialName("original_price") val originalPrice: Double = 0.0,
+    @SerialName("stock_date") val stockDate: String = "",
+    @SerialName("is_new") val isNew: Boolean = false,
     val stock: Int = 0,
     val status: Int = 0,
     @SerialName("vendor_id") val vendorId: Int? = null,
@@ -409,6 +417,21 @@ class ApiAdminRepository {
             else Result.failure(Exception(response.message ?: "Could not load products"))
         } catch (e: Exception) {
             Result.failure(authOrNetworkError(e, "Could not load products"))
+        }
+    }
+
+    suspend fun setStockDate(id: Int, stockDate: String): Result<String> {
+        return try {
+            val token = requireToken()
+            val response: AdminMessageResponse = client.post("$baseUrl/products/$id/stock-date") {
+                applyAdminAuth(token)
+                contentType(ContentType.Application.Json)
+                setBody(StockDateRequest(stockDate))
+            }.body()
+            if (response.success) Result.success(response.message ?: "Stock date updated")
+            else Result.failure(Exception(response.message ?: "Could not update the date"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not update the date"))
         }
     }
 

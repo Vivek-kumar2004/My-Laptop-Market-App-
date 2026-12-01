@@ -36,6 +36,7 @@ from admin_web import vendor_update_page as admin_vendor_update
 from admin_api import (
     activate,
     admin_delete_product,
+    admin_set_stock_date,
     save_announcement,
     warn_vendor,
     admin_products,
@@ -700,6 +701,11 @@ def api(req: Request) -> Response:
     product_delete = re.fullmatch(r"/api/admin/products/(\d+)/delete", path)
     if req.method == "POST" and product_delete:
         payload, status = admin_delete_product(int(product_delete.group(1)))
+        return _json(payload, status)
+
+    product_date = re.fullmatch(r"/api/admin/products/(\d+)/stock-date", path)
+    if req.method == "POST" and product_date:
+        payload, status = admin_set_stock_date(int(product_date.group(1)), req.get_json(silent=True) or {})
         return _json(payload, status)
 
     if req.method == "GET" and path == "/api/admin/requirements":

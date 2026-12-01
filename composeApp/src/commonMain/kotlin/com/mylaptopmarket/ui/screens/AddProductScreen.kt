@@ -58,6 +58,7 @@ fun AddProductScreen(
     var youtubeVideo by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
+    var originalPrice by remember { mutableStateOf("") }
     var statusText by remember { mutableStateOf("Active") }
     var statusExpanded by remember { mutableStateOf(false) }
     var categoryExpanded by remember { mutableStateOf(false) }
@@ -109,6 +110,7 @@ fun AddProductScreen(
         youtubeVideo = product.videoUrl.orEmpty()
         description = product.description
         price = product.price?.takeIf { it.isNotBlank() && it != "0" }.orEmpty()
+        originalPrice = product.originalPrice?.takeIf { it.isNotBlank() && it != "0" }.orEmpty()
         statusText = if (product.isActive) "Active" else "Deactive"
         existingImages = product.media.filter { media ->
             media.type == MediaType.IMAGE &&
@@ -613,10 +615,21 @@ fun AddProductScreen(
                     }
 
                     OutlinedTextField(
+                        value = originalPrice,
+                        onValueChange = { newValue -> originalPrice = newValue.filter { it.isDigit() || it == '.' } },
+                        label = { Text("Original price (₹)") },
+                        placeholder = { Text("1200") },
+                        supportingText = { Text("Optional. Shown crossed out when it is higher than the selling price.") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        shape = RoundedCornerShape(12.dp),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
                         value = price,
                         onValueChange = { newValue -> price = newValue.filter { it.isDigit() || it == '.' } },
-                        label = { Text("Price (₹) *") },
-                        placeholder = { Text("Enter Product Price") },
+                        label = { Text("Selling price (₹) *") },
+                        placeholder = { Text("1000") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         shape = RoundedCornerShape(12.dp),
                         singleLine = true,
@@ -661,6 +674,7 @@ fun AddProductScreen(
                     Button(
                         onClick = {
                             val p = price.toDoubleOrNull() ?: 0.0
+                            val original = originalPrice.toDoubleOrNull()?.takeIf { it > 0 }
                             val s = stock.toIntOrNull() ?: 0
                             val statusVal = if (statusText == "Active") 1 else 0
                             if (isEdit && !productId.isNullOrBlank()) {
@@ -670,6 +684,7 @@ fun AddProductScreen(
                                     category = category,
                                     description = description,
                                     price = p,
+                                    originalPrice = original,
                                     stock = s,
                                     youtubeVideo = if (youtubeVideo.isNotBlank()) youtubeVideo else null,
                                     status = statusVal,
@@ -687,6 +702,7 @@ fun AddProductScreen(
                                     category = category,
                                     description = description,
                                     price = p,
+                                    originalPrice = original,
                                     stock = s,
                                     youtubeVideo = if (youtubeVideo.isNotBlank()) youtubeVideo else null,
                                     status = statusVal,

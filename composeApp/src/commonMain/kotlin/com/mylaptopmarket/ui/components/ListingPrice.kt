@@ -1,0 +1,115 @@
+package com.mylaptopmarket.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mylaptopmarket.ui.theme.PrimaryBlue
+import com.mylaptopmarket.ui.theme.SuccessGreen
+import com.mylaptopmarket.ui.theme.TextMuted
+
+private val SuccessSoft = Color(0xFFECFDF3)
+
+fun formatRupee(raw: String?): String {
+    val amount = raw?.toDoubleOrNull()
+    if (amount == null || amount <= 0.0) return "Call for Price"
+    val whole = amount.toLong()
+    if (amount != whole.toDouble()) return "₹$raw"
+    return "₹${indianDigits(whole)}"
+}
+
+fun showsCutPrice(selling: String?, original: String?): Boolean {
+    val now = selling?.toDoubleOrNull() ?: return false
+    val was = original?.toDoubleOrNull() ?: return false
+    return was > now && now > 0.0
+}
+
+fun formatStockDate(iso: String): String {
+    val parts = iso.take(10).split("-")
+    if (parts.size != 3) return ""
+    val year = parts[0]
+    val month = parts[1].toIntOrNull() ?: return ""
+    val day = parts[2].toIntOrNull() ?: return ""
+    val names = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+    val label = names.getOrNull(month - 1) ?: return ""
+    return "$day $label $year"
+}
+
+private fun indianDigits(value: Long): String {
+    val text = value.toString()
+    if (text.length <= 3) return text
+    val head = text.dropLast(3)
+    val tail = text.takeLast(3)
+    val grouped = head.reversed().chunked(2).joinToString(",").reversed()
+    return "$grouped,$tail"
+}
+
+@Composable
+fun ListingPrice(
+    selling: String?,
+    original: String?,
+    fontSize: TextUnit = 14.sp,
+    color: Color = PrimaryBlue,
+    modifier: Modifier = Modifier
+) {
+    val sellingText = formatRupee(selling)
+    if (!showsCutPrice(selling, original)) {
+        Text(sellingText, fontWeight = FontWeight.ExtraBold, color = color, fontSize = fontSize, modifier = modifier)
+        return
+    }
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            formatRupee(original),
+            color = TextMuted,
+            fontSize = (fontSize.value - 2).sp,
+            fontWeight = FontWeight.Medium,
+            textDecoration = TextDecoration.LineThrough
+        )
+        Text(sellingText, fontWeight = FontWeight.ExtraBold, color = color, fontSize = fontSize)
+    }
+}
+
+@Composable
+fun ListingDate(
+    stockDate: String,
+    isNew: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val label = formatStockDate(stockDate)
+    if (label.isBlank() && !isNew) return
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (isNew) {
+            Text(
+                "NEW",
+                color = SuccessGreen,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .background(SuccessSoft, RoundedCornerShape(99.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+        if (label.isNotBlank()) {
+            Text("Added $label", color = TextMuted, fontSize = 11.sp)
+        }
+    }
+}

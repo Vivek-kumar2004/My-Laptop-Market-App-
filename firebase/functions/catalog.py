@@ -4,6 +4,7 @@ from datetime import date
 from firebase_admin import firestore
 
 from auth import DEFAULT_LOGO, _file_url
+from price_lot import is_new_lot, stock_date_of
 from subscription import SHOW_VENDOR_PAYMENT
 
 SITE = "https://mylaptopmarket.com/mylaptop"
@@ -84,9 +85,18 @@ def _display_images(product: dict) -> tuple[str, list[str], list[str]]:
     return front, names, ordered
 
 
+def _lot_fields(product: dict) -> dict:
+    return {
+        "original_price": _text(product.get("original_price")),
+        "stock_date": stock_date_of(product),
+        "is_new": is_new_lot(product),
+    }
+
+
 def format_product(product: dict, vendor: dict, include_vendor: bool, for_web: bool = False) -> dict:
     front, names, urls = _display_images(product)
     fallback = f"{SITE}/assets/images/no-product.svg"
+    lot = _lot_fields(product)
     if for_web:
         item = {
             "id": product.get("id"),
@@ -94,6 +104,9 @@ def format_product(product: dict, vendor: dict, include_vendor: bool, for_web: b
             "category": product.get("category"),
             "description": product.get("description"),
             "price": _text(product.get("price")),
+            "original_price": lot["original_price"],
+            "stock_date": lot["stock_date"],
+            "is_new": lot["is_new"],
             "stock": product.get("stock"),
             "youtube_video": product.get("youtube_video"),
             "images": urls,
@@ -111,6 +124,9 @@ def format_product(product: dict, vendor: dict, include_vendor: bool, for_web: b
             "category": product.get("category"),
             "description": product.get("description"),
             "price": _text(product.get("price")),
+            "original_price": lot["original_price"],
+            "stock_date": lot["stock_date"],
+            "is_new": lot["is_new"],
             "stock": product.get("stock"),
             "status": int(product.get("status") or 0),
             "youtube_video": product.get("youtube_video"),
@@ -264,6 +280,9 @@ def home_showcase() -> dict:
                 "product_name": product.get("product_name"),
                 "category": product.get("category"),
                 "price": product.get("price"),
+                "original_price": product.get("original_price") or "",
+                "stock_date": product.get("stock_date") or "",
+                "is_new": product.get("is_new") or False,
                 "stock": product.get("stock"),
                 "image_urls": product.get("image_urls") or [],
                 "main_image": product.get("main_image"),

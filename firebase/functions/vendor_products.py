@@ -6,6 +6,7 @@ from urllib.parse import quote
 from firebase_admin import firestore
 from flask import Response
 
+from price_lot import stock_date_of
 from products_write import CATEGORIES, _delete_sheet_blob, _delete_stored_image, _file_name, _images_of, _uploads, read_stock_sheet
 from products_write import add_product, delete_stock_sheet, update_product, upload_stock_sheet
 from web_session import ASSET, _page, vendor_session
@@ -83,6 +84,20 @@ def product_list(req) -> Response:
             else ""
         )
         description = html.escape(_text(row.get("description")))
+        selling = _text(row.get("price"))
+        original = _text(row.get("original_price"))
+        price_html = html.escape(selling)
+        try:
+            if original and float(original) > float(selling or 0):
+                price_html = (
+                    f'<span style="text-decoration:line-through;color:#94a3b8">{html.escape(original)}</span>'
+                    f"<br>{html.escape(selling)}"
+                )
+        except ValueError:
+            pass
+        listed = stock_date_of(row)
+        if listed:
+            price_html += f'<br><small class="text-muted">{html.escape(listed)}</small>'
         body_rows.append(
             "<tr>"
             f"<td>{index}</td>"
@@ -90,7 +105,7 @@ def product_list(req) -> Response:
             f'<small class="text-muted" style="display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;max-width:320px;">{description}</small></td>'
             f"<td>{html.escape(_text(row.get('category')) or 'N/A')}</td>"
             f"<td>{html.escape(_text(row.get('stock')))}</td>"
-            f"<td>{html.escape(_text(row.get('price')))}</td>"
+            f"<td>{price_html}</td>"
             f"<td>{status}</td>"
             f'<td style="width:140px;">{picture}</td>'
             f"<td>{sheet}{toggle} "
@@ -199,6 +214,7 @@ def _product_form(req, product: dict | None, notice: str = "", error: str = "") 
     video = _picked(req, product, "youtube_video")
     description = _picked(req, product, "description")
     price = _picked(req, product, "price")
+    original_price = _picked(req, product, "original_price")
     status = _picked(req, product, "status") or "1"
     action = f"/api/vendor/product_update/{product_id}" if editing else "/api/vendor/product_store"
     heading = "Edit Product" if editing else "Add Product"
@@ -312,8 +328,13 @@ def _product_form(req, product: dict | None, notice: str = "", error: str = "") 
 <small class="text-muted">Excel stays private. Other vendors can read the rows in the app, but the file cannot be downloaded or shared.</small>
 </div></div>
 <div class="col-md-6"><div class="form-group">
-<label>Price</label>
-<input type="number" name="price" class="form-control" placeholder="Enter Product Price" required value="{html.escape(price)}">
+<label>Original price (optional)</label>
+<input type="number" name="original_price" class="form-control" placeholder="1200" min="0" step="1" value="{html.escape(original_price)}">
+<small class="text-muted">Shown crossed out when it is higher than the selling price.</small>
+</div></div>
+<div class="col-md-6"><div class="form-group">
+<label>Selling price</label>
+<input type="number" name="price" class="form-control" placeholder="1000" required min="0" step="1" value="{html.escape(price)}">
 </div></div>
 <div class="col-md-6"><div class="form-group">
 <label>Status</label>

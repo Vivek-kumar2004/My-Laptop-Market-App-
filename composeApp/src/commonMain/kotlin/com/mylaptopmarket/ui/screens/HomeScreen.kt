@@ -45,6 +45,8 @@ import coil3.compose.AsyncImage
 import com.mylaptopmarket.model.Product
 import com.mylaptopmarket.model.coverImageUrl
 import com.mylaptopmarket.model.StockStatus
+import com.mylaptopmarket.ui.components.ListingDate
+import com.mylaptopmarket.ui.components.ListingPrice
 import com.mylaptopmarket.ui.components.PlaceFilterBar
 import com.mylaptopmarket.ui.components.productMatchesPlace
 import com.mylaptopmarket.ui.tour.AppTour
@@ -992,17 +994,7 @@ fun ProductCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val priceText = if (!product.price.isNullOrBlank() && product.price != "0") {
-                        "₹" + product.price
-                    } else {
-                        "Call for Price"
-                    }
-                    Text(
-                        text = priceText,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = PrimaryBlue,
-                        fontSize = 14.sp
-                    )
+                    ListingPrice(product.price, product.originalPrice)
 
                     // Stock Pill
                     val isAvailable = product.stockStatus == StockStatus.AVAILABLE
@@ -1031,6 +1023,10 @@ fun ProductCard(
                     }
                 }
 
+                if (product.stockDate.isNotBlank() || product.isNewLot) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    ListingDate(product.stockDate, product.isNewLot)
+                }
                 Spacer(modifier = Modifier.height(6.dp))
 
                 if (showVendorDetails) {

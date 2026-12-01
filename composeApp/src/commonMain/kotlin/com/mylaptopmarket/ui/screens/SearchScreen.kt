@@ -35,6 +35,8 @@ import com.mylaptopmarket.model.Product
 import com.mylaptopmarket.model.coverImageUrl
 import com.mylaptopmarket.model.Provider
 import com.mylaptopmarket.model.StockStatus
+import com.mylaptopmarket.ui.components.ListingDate
+import com.mylaptopmarket.ui.components.ListingPrice
 import com.mylaptopmarket.ui.components.PlaceFilterBar
 import com.mylaptopmarket.ui.components.productMatchesPlace
 import com.mylaptopmarket.ui.theme.*
@@ -368,13 +370,11 @@ fun SearchProductResultItem(
                 )
                 Spacer(Modifier.height(4.dp))
                 
-                val priceText = if (!product.price.isNullOrBlank() && product.price != "0") "₹" + product.price else "Call for Price"
-                Text(
-                    text = priceText,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = PrimaryBlue,
-                    fontSize = 14.sp
-                )
+                ListingPrice(product.price, product.originalPrice)
+                if (product.stockDate.isNotBlank() || product.isNewLot) {
+                    Spacer(Modifier.height(4.dp))
+                    ListingDate(product.stockDate, product.isNewLot)
+                }
 
                 if (showVendorDetails) {
                     Spacer(modifier = Modifier.height(4.dp))

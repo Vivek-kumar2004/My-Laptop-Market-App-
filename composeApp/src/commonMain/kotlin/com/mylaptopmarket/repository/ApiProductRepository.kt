@@ -218,6 +218,7 @@ class ApiProductRepository : ProductRepository {
         category: String,
         description: String,
         price: Double,
+        originalPrice: Double?,
         stock: Int,
         youtubeVideo: String?,
         status: Int,
@@ -236,6 +237,7 @@ class ApiProductRepository : ProductRepository {
                             append("category", category)
                             append("description", description)
                             append("price", price.toString())
+                            append("original_price", if (originalPrice != null && originalPrice > 0) originalPrice.toString() else "")
                             append("stock", stock.toString())
                             if (!youtubeVideo.isNullOrBlank()) {
                                 append("youtube_video", youtubeVideo)
@@ -289,6 +291,7 @@ class ApiProductRepository : ProductRepository {
         category: String,
         description: String,
         price: Double,
+        originalPrice: Double?,
         stock: Int,
         youtubeVideo: String?,
         status: Int,
@@ -312,6 +315,7 @@ class ApiProductRepository : ProductRepository {
                             append("category", category)
                             append("description", description)
                             append("price", price.toString())
+                            append("original_price", if (originalPrice != null && originalPrice > 0) originalPrice.toString() else "")
                             append("stock", stock.toString())
                             if (!youtubeVideo.isNullOrBlank()) {
                                 append("youtube_video", youtubeVideo)
@@ -508,6 +512,9 @@ class ApiProductRepository : ProductRepository {
             name = productName ?: "Unknown Product",
             category = category,
             price = price,
+            originalPrice = originalPrice,
+            stockDate = stockDate.orEmpty(),
+            isNewLot = isNew == true,
             description = description ?: "",
             stockStatus = if ((stock ?: 0) > 0)
                 StockStatus.AVAILABLE else StockStatus.OUT_OF_STOCK,

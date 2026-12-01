@@ -807,7 +807,22 @@ def requirement_close(requirement_id: int) -> tuple[dict, int]:
     return {"success": True, "message": "Requirement closed", "data": _requirement_row(row)}, 200
 
 
+def admin_set_stock_date(product_id: int, body: dict) -> tuple[dict, int]:
+    from price_lot import valid_stock_date
+    from products_write import _product
+
+    listed = valid_stock_date((body or {}).get("stock_date"))
+    if listed == "":
+        return {"success": False, "message": "Enter a date as YYYY-MM-DD."}, 422
+    product = _product(product_id)
+    if product is None:
+        return {"success": False, "message": "Product not found"}, 404
+    product["_ref"].update({"stock_date": listed})
+    return {"success": True, "message": "Stock date updated.", "stock_date": listed}, 200
+
+
 def admin_products() -> dict:
+    from price_lot import is_new_lot, stock_date_of
     vendors = {doc.id: doc.to_dict() or {} for doc in firestore.client().collection("vendors").stream()}
     rows = []
     for doc in firestore.client().collection("products").stream():
@@ -823,12 +838,19 @@ def admin_products() -> dict:
             price = float(product.get("price") or 0)
         except (TypeError, ValueError):
             price = 0
+        try:
+            original = float(product.get("original_price") or 0)
+        except (TypeError, ValueError):
+            original = 0
         rows.append(
             {
                 "id": int(product.get("id") or 0),
                 "product_name": _text(product.get("product_name")),
                 "category": product.get("category"),
                 "price": price,
+                "original_price": original,
+                "stock_date": stock_date_of(product),
+                "is_new": is_new_lot(product),
                 "stock": int(product.get("stock") or 0),
                 "status": int(product.get("status") or 0),
                 "vendor_id": int(product.get("vendor_id") or 0),

@@ -42,6 +42,38 @@
     return "₹" + num.toLocaleString("en-IN");
   }
 
+  function formatLotDate(iso) {
+    if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(String(iso))) return "";
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const parts = String(iso).slice(0, 10).split("-");
+    const month = months[Number(parts[1]) - 1];
+    if (!month) return "";
+    return Number(parts[2]) + " " + month + " " + parts[0];
+  }
+
+  function priceHtml(product) {
+    if (!isAuthenticated) return displayPrice(product.price);
+    const sell = parseFloat(product.price);
+    const original = parseFloat(product.original_price);
+    let html = "";
+    if (!isNaN(original) && original > sell && sell > 0) {
+      html += '<span class="price-was">' + formatPrice(original) + "</span>";
+    }
+    html += '<span class="price-now">' + formatPrice(product.price) + "</span>";
+    return html;
+  }
+
+  function lotMeta(product) {
+    const date = formatLotDate(product.stock_date);
+    if (!date && !product.is_new) return "";
+    return (
+      '<div class="lot-meta">' +
+      (product.is_new ? '<span class="lot-new">NEW</span>' : "") +
+      (date ? '<span class="lot-date">Added ' + escapeHtml(date) + "</span>" : "") +
+      "</div>"
+    );
+  }
+
   function displayPrice(price) {
     if (!isAuthenticated) {
       return (
@@ -356,8 +388,9 @@
           escapeHtml(p.product_name) +
           "</a></h3>" +
           '<div class="product-price">' +
-          displayPrice(p.price) +
+          priceHtml(p) +
           "</div>" +
+          lotMeta(p) +
           '<a class="product-details-btn" href="' +
           href +
           '">View details <i class="fa-solid fa-arrow-right"></i></a>' +
@@ -371,11 +404,7 @@
     document.title = (product.product_name || "Product") + " - My Laptop Market";
     els.breadcrumbName.textContent = product.product_name || "Product";
     els.name.textContent = product.product_name || "Product";
-    if (!isAuthenticated) {
-      els.price.innerHTML = displayPrice(product.price);
-    } else {
-      els.price.textContent = formatPrice(product.price);
-    }
+    els.price.innerHTML = priceHtml(product) + lotMeta(product);
     els.description.textContent =
       product.description || "No description provided by the vendor.";
 

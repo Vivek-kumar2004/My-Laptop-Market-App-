@@ -195,6 +195,20 @@ def read_product_image(name: str):
     return read_stored_image("products", name)
 
 
+def _prices(req) -> tuple[str, str, str]:
+    from price_lot import money_text
+
+    selling, selling_error = money_text(_field(req, "price"))
+    if selling_error or selling == "":
+        return "", "", selling_error or "Enter the selling price."
+    original, original_error = money_text(_field(req, "original_price"))
+    if original_error:
+        return "", "", original_error
+    if original and float(original) <= float(selling):
+        return "", "", "Original price must be higher than the selling price."
+    return selling, original, ""
+
+
 def add_product(req, vendor_id: int | None = None) -> tuple[dict, int]:
     vendor_raw = str(vendor_id) if vendor_id else _field(req, "vendor_id")
     name = _field(req, "product_name")
@@ -204,8 +218,10 @@ def add_product(req, vendor_id: int | None = None) -> tuple[dict, int]:
     stock = _field(req, "stock")
     if not vendor_raw.isdigit() or name == "" or category == "" or description == "" or price == "" or stock == "":
         return {"status": False, "message": "Check product name, category, description, price and stock."}, 422
+    selling, original, price_error = _prices(req)
+    if price_error:
+        return {"status": False, "message": price_error}, 422
     try:
-        price_value = float(price)
         stock_value = int(stock)
     except ValueError:
         return {"status": False, "message": "Price and stock must be numbers."}, 422
@@ -225,13 +241,19 @@ def add_product(req, vendor_id: int | None = None) -> tuple[dict, int]:
 
     status = _field(req, "status") or "1"
     product_id = _next_product_id()
+    from price_lot import today_ist
+
+    listed_on = today_ist()
     doc = {
         "id": product_id,
         "vendor_id": vendor_id,
         "product_name": name,
         "category": category,
         "description": description,
-        "price": str(price_value if "." in price else int(price_value) if price_value.is_integer() else price_value),
+        "price": selling,
+        "original_price": original,
+        "stock_date": listed_on,
+        "created_at": listed_on,
         "stock": stock_value,
         "youtube_video": _field(req, "youtube_video") or None,
         "images": images,
@@ -267,8 +289,10 @@ def update_product(req, product_id: int, vendor_id: int | None = None) -> tuple[
         allowed.append(current)
     if category not in allowed:
         return {"status": False, "message": "Invalid category"}, 422
+    selling, original, price_error = _prices(req)
+    if price_error:
+        return {"status": False, "message": price_error}, 422
     try:
-        price_value = float(price)
         stock_value = int(stock)
     except ValueError:
         return {"status": False, "message": "Price and stock must be numbers."}, 422
@@ -312,7 +336,8 @@ def update_product(req, product_id: int, vendor_id: int | None = None) -> tuple[
             "product_name": name,
             "category": category,
             "description": description,
-            "price": str(int(price_value) if price_value.is_integer() else price_value),
+            "price": selling,
+            "original_price": original,
             "stock": stock_value,
             "youtube_video": _field(req, "youtube_video") or None,
             "images": images,
