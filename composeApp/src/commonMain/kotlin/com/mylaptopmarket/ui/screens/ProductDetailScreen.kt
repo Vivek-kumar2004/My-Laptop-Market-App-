@@ -39,9 +39,6 @@ import com.mylaptopmarket.model.StockStatus
 import com.mylaptopmarket.network.SessionManager
 import com.mylaptopmarket.ui.components.ListingDate
 import com.mylaptopmarket.ui.components.ListingPrice
-import com.mylaptopmarket.ui.components.formatRupee
-import com.mylaptopmarket.ui.components.formatStockDate
-import com.mylaptopmarket.ui.components.showsCutPrice
 import com.mylaptopmarket.ui.theme.PrimaryBlue
 import com.mylaptopmarket.ui.theme.PrimaryLight
 import com.mylaptopmarket.ui.theme.SurfaceHover
@@ -668,33 +665,48 @@ fun DetailSectionHeader(title: String) {
 }
 
 private fun shareProductOnWhatsApp(product: Product) {
-    val priceText = if (showsCutPrice(product.price, product.originalPrice)) {
-        "${formatRupee(product.price)} (was ${formatRupee(product.originalPrice)})"
-    } else {
-        formatRupee(product.price)
+    val stockLine = when {
+        product.stockCount <= 0 -> "Out of Stock"
+        product.stockCount == 1 -> "1 Unit Available"
+        else -> "${product.stockCount} Units Available"
     }
-    val added = formatStockDate(product.stockDate)
-    val stockText = if (product.stockStatus == StockStatus.OUT_OF_STOCK) {
-        "Out of Stock"
-    } else {
-        "${product.stockCount} Available"
-    }
-    val productUrl = "https://mylaptopmarket.com/product.html?id=${product.id}"
+    val specs = product.description
+        .replace("\r\n", "\n")
+        .replace('\r', '\n')
+        .lineSequence()
+        .map { it.trim().trim('*', '`').trim() }
+        .filter { line ->
+            line.isNotBlank() &&
+                !line.equals(product.name.trim(), ignoreCase = true) &&
+                !line.startsWith("price", ignoreCase = true) &&
+                !line.startsWith("stock", ignoreCase = true) &&
+                !line.contains("₹")
+        }
+        .take(8)
+        .toList()
     val message = buildString {
-        appendLine(product.name)
-        appendLine(productUrl)
-        if (!product.category.isNullOrBlank()) appendLine("Category: ${product.category}")
-        appendLine("Price: $priceText")
-        if (added.isNotBlank()) appendLine("Added: $added")
-        appendLine("Stock: $stockText")
-        if (product.description.isNotBlank()) {
-            appendLine()
-            appendLine(product.description.trim())
-        }
-        if (!product.videoUrl.isNullOrBlank()) {
-            appendLine()
-            appendLine("Video: ${product.videoUrl}")
-        }
-    }.trim()
+        appendLine("💻 *NEW STOCK AVAILABLE!*")
+        appendLine()
+        appendLine("*${product.name.trim()}*")
+        appendLine()
+        specs.forEach { appendLine("🔹 $it") }
+        appendLine("🔹 Stock: $stockLine")
+        appendLine()
+        appendLine("━━━━━━━━━━━━━━")
+        appendLine()
+        appendLine("📲 *WANT TO CHECK THE PRICE?*")
+        appendLine()
+        appendLine("Install the *My Laptop Market* app to see the price, complete product details and connect directly with the dealer.")
+        appendLine()
+        appendLine("🤖 *Android App:*")
+        appendLine("https://play.google.com/store/apps/details?id=com.mylaptopmarket")
+        appendLine()
+        appendLine("🍎 *iOS App:*")
+        appendLine("https://apps.apple.com/in/app/my-laptop-market/id6811815946")
+        appendLine()
+        appendLine("*BUY • SELL • CONNECT • GROW*")
+        appendLine()
+        append("Join India's IT dealer network today!")
+    }
     openUrl("https://wa.me/?text=${message.encodeURLParameter()}")
 }
