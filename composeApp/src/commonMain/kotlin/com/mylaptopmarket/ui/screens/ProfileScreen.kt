@@ -521,5 +521,6 @@ fun ProfileScreen(
 
 private fun isCustomShopLogo(url: String?): Boolean {
     if (url.isNullOrBlank()) return false
-    return !url.contains("mylaptoplogo", ignoreCase = true)
+    val lower = url.lowercase()
+    return !lower.contains("mylaptoplogo") && !lower.contains("refurbit-logo")
 }

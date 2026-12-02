@@ -37,6 +37,7 @@ ASSET = "https://storage.googleapis.com/mylaptopmarket-app-web/mylaptop/assets"
 FA = "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css"
 VENDOR = "/api/vendor"
 LOGO = "https://storage.googleapis.com/mylaptopmarket-app-web/images/mylaptoplogo.png"
+DEFAULT_VENDOR_LOGO = "https://storage.googleapis.com/mylaptopmarket-app-web/images/refurbit-logo.jpg"
 
 
 def _firebase_config() -> dict:
@@ -223,7 +224,7 @@ def _logo_src(vendor: dict) -> str:
         return raw
     if raw:
         return f"{ASSET}/uploads/vendors/{raw.split('/')[-1]}"
-    return LOGO
+    return DEFAULT_VENDOR_LOGO
 
 
 def _unread_count(vendor_id: int) -> int:
@@ -251,7 +252,7 @@ def _sidebar(vendor: dict, current: str, unread: int) -> str:
     return f"""
 <aside class="main-sidebar sidebar-dark-primary elevation-4">
 <a href="{VENDOR}/dashboard" class="brand-link d-flex align-items-center" style="gap:10px; overflow:hidden;">
-<img src="{logo}" alt="" onerror="this.onerror=null;this.src='{LOGO}';" style="float:none !important; opacity:1; width:42px; height:42px; min-width:42px; object-fit:cover; border-radius:50%; background:#fff;">
+<img src="{logo}" alt="" onerror="this.onerror=null;this.src='{DEFAULT_VENDOR_LOGO}';" style="float:none !important; opacity:1; width:42px; height:42px; min-width:42px; object-fit:cover; border-radius:50%; background:#fff;">
 <span class="brand-text font-weight-light" style="max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="{shop}">{shop}</span>
 </a>
 <div class="sidebar"><nav class="mt-2"><ul class="nav nav-pills nav-sidebar flex-column" data-widget="treeview" role="menu" data-accordion="false">
@@ -728,7 +729,7 @@ def dashboard(req) -> Response:
 <div class="d-flex flex-wrap align-items-center justify-content-between mb-3">
 <div>
 <h3 class="mb-1 d-flex align-items-center flex-wrap" style="gap:12px;"><span>Welcome</span>
-<span class="d-inline-flex align-items-center" style="gap:8px;"><img src="{logo}" alt="" style="width:44px;height:44px;border-radius:50%;object-fit:cover;" onerror="this.onerror=null;this.src='{LOGO}';"><span>{shop}</span></span>
+<span class="d-inline-flex align-items-center" style="gap:8px;"><img src="{logo}" alt="" style="width:44px;height:44px;border-radius:50%;object-fit:cover;" onerror="this.onerror=null;this.src='{DEFAULT_VENDOR_LOGO}';"><span>{shop}</span></span>
 <span>👨‍💼</span></h3>
 <p class="text-muted mb-2">Your business snapshot — products, leads, messages & subscription</p>
 <a href="{VENDOR}/seller-verification" class="badge" style="background:{badge_bg};color:{badge_color};border:1px solid {badge_border};font-size:13px;padding:6px 10px;"><i class="fas {badge_icon}"></i> {badge}</a>

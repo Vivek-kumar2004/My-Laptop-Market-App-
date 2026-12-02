@@ -107,7 +107,7 @@ def _logo_src(vendor: dict | None) -> str:
         return logo
     if logo:
         return "https://storage.googleapis.com/mylaptopmarket-app-web/mylaptop/assets/uploads/vendors/" + logo.split("/")[-1]
-    return "https://storage.googleapis.com/mylaptopmarket-app-web/images/mylaptoplogo.png"
+    return "https://storage.googleapis.com/mylaptopmarket-app-web/images/refurbit-logo.jpg"
 
 
 def _avatar(vendor: dict | None, size: int) -> str:

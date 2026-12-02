@@ -69,7 +69,7 @@ def _form(req, vendor: dict, notice: str = "", error: str = "") -> str:
     mobile = _picked(req, vendor, "mobile")
     city = _picked(req, vendor, "city", _text(vendor.get("location")))
     state = _picked(req, vendor, "state")
-    logo = _logo_src(vendor) or "https://storage.googleapis.com/mylaptopmarket-app-web/images/mylaptoplogo.png"
+    logo = _logo_src(vendor) or "https://storage.googleapis.com/mylaptopmarket-app-web/images/refurbit-logo.jpg"
     shop_name = html.escape(shop or "Vendor")
     trusted = int(vendor.get("gst_verified") or 0) == 1 and _text(vendor.get("shop_photo")) != ""
     stamp = ""

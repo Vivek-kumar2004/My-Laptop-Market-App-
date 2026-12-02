@@ -8,7 +8,7 @@ from firebase_admin import auth as firebase_auth
 from firebase_admin import firestore
 
 SITE = "https://mylaptopmarket.com/mylaptop"
-DEFAULT_LOGO = "https://storage.googleapis.com/mylaptopmarket-app-web/images/mylaptoplogo.png"
+DEFAULT_LOGO = "https://storage.googleapis.com/mylaptopmarket-app-web/images/refurbit-logo.jpg"
 
 GST_KEYS = (
     "legal_name",

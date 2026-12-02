@@ -6,7 +6,7 @@ from firebase_admin import firestore
 
 from catalog import SITE
 
-DEFAULT_LOGO = "https://storage.googleapis.com/mylaptopmarket-app-web/images/mylaptoplogo.png"
+DEFAULT_LOGO = "https://storage.googleapis.com/mylaptopmarket-app-web/images/refurbit-logo.jpg"
 
 
 def _text(value) -> str:
