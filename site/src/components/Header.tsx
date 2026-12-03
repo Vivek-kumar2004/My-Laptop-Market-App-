@@ -96,17 +96,17 @@ export function Header({
   return (
     <>
       <header className="fixed inset-x-0 top-0 z-[60]">
-        <div className="relative z-10 px-3 pt-3 sm:px-5 sm:pt-4 xl:pl-20">
+        <div className="relative z-10 px-3 pt-3 sm:px-5 sm:pt-4 xl:pl-16">
           <div
             className={cn(
-              "mx-auto flex items-center justify-between gap-3 rounded-full border py-2.5 pl-3.5 pr-2.5 shadow-[0_12px_40px_-14px_rgba(5,7,11,0.2)] transition-[max-width,background-color,border-color,box-shadow] duration-700 sm:gap-4 sm:py-3 sm:pl-6 sm:pr-3",
+              "mx-auto flex items-center justify-between gap-4 rounded-full border py-2.5 pl-4 pr-3 shadow-[0_12px_40px_-14px_rgba(5,7,11,0.2)] transition-[max-width,background-color,border-color,box-shadow] duration-700 sm:gap-5 sm:py-3 sm:pl-6 sm:pr-4",
               solid
-                ? "max-w-[1180px] border-line/80 bg-white/88 backdrop-blur-xl"
-                : "max-w-[1380px] border-transparent bg-white/80 backdrop-blur-xl",
+                ? "max-w-[1280px] border-line/80 bg-white/88 backdrop-blur-xl"
+                : "max-w-[1480px] border-transparent bg-white/80 backdrop-blur-xl",
             )}
           >
             <Link to={routes.home} className="group flex shrink-0 items-center" aria-label="My Laptop Market home">
-              <BrandLogo className="h-10 max-w-[190px] sm:h-11 sm:max-w-[220px]" />
+              <BrandLogo className="h-[100px] max-w-[200px] sm:h-[128px] sm:max-w-[240px]" />
             </Link>
 
             <nav aria-label="Main navigation" className="hidden items-center xl:flex">
@@ -115,7 +115,7 @@ export function Header({
                   key={item.id}
                   to={item.href}
                   className={cn(
-                    "relative px-4 py-2.5 text-[15px] font-semibold transition-colors after:absolute after:inset-x-4 after:bottom-1 after:h-[2px] after:origin-left after:rounded-full after:bg-brand after:transition-transform after:duration-300",
+                    "relative px-3.5 py-3 text-[17px] font-semibold transition-colors after:absolute after:inset-x-3.5 after:bottom-1.5 after:h-[2.5px] after:origin-left after:rounded-full after:bg-brand after:transition-transform after:duration-300 xl:px-4 xl:text-[18px]",
                     active === item.id
                       ? "text-brand after:scale-x-100"
                       : "text-navy/70 after:scale-x-0 hover:text-navy hover:after:scale-x-100",
@@ -126,46 +126,46 @@ export function Header({
               ))}
             </nav>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={openPalette}
-                className="hidden h-11 w-11 items-center justify-center rounded-full text-navy/70 transition hover:bg-mist hover:text-navy md:inline-flex"
+                className="hidden h-12 w-12 items-center justify-center rounded-full text-navy/70 transition hover:bg-mist hover:text-navy md:inline-flex sm:h-14 sm:w-14"
                 aria-label="Search the marketplace"
               >
-                <Icon name="search" size={18} />
+                <Icon name="search" size={22} />
               </button>
               <a
                 href="https://mylaptopmarket.com/api/vendor/login"
-                className="hidden rounded-full px-5 py-2.5 text-[15px] font-semibold text-navy/75 transition hover:bg-mist hover:text-navy md:inline-flex"
+                className="hidden rounded-full px-5 py-3 text-[16px] font-semibold text-navy/75 transition hover:bg-mist hover:text-navy md:inline-flex sm:px-6 sm:text-[17px]"
               >
                 Login
               </a>
               <a
                 href="https://mylaptopmarket.com/api/vendor/register"
-                className="btn btn-primary hidden h-11 min-h-0 px-5 text-[14px] sm:inline-flex"
+                className="btn btn-primary hidden h-12 min-h-0 px-5 text-[15px] sm:inline-flex sm:h-14 sm:px-6 sm:text-[16px]"
               >
                 Register
-                <Icon name="arrow-up-right" size={15} className="arrow" />
+                <Icon name="arrow-up-right" size={18} className="arrow" />
               </a>
               <button
                 type="button"
                 onClick={() => setMenuOpen((value) => !value)}
-                className="grid h-11 w-11 place-items-center rounded-full bg-navy text-white xl:hidden"
+                className="grid h-12 w-12 place-items-center rounded-full bg-navy text-white sm:h-14 sm:w-14 xl:hidden"
                 aria-label={menuOpen ? "Close menu" : "Open menu"}
                 aria-expanded={menuOpen}
               >
-                <span className="relative block h-3 w-4">
+                <span className="relative block h-4 w-5">
                   <span
                     className={cn(
-                      "absolute left-0 top-0 h-[2px] w-4 bg-current transition-transform duration-300",
-                      menuOpen && "translate-y-[5px] rotate-45",
+                      "absolute left-0 top-0 h-[2.5px] w-5 bg-current transition-transform duration-300",
+                      menuOpen && "translate-y-[6.5px] rotate-45",
                     )}
                   />
                   <span
                     className={cn(
-                      "absolute bottom-0 left-0 h-[2px] w-4 bg-current transition-transform duration-300",
-                      menuOpen && "-translate-y-[5px] -rotate-45",
+                      "absolute bottom-0 left-0 h-[2.5px] w-5 bg-current transition-transform duration-300",
+                      menuOpen && "-translate-y-[6.5px] -rotate-45",
                     )}
                   />
                 </span>
@@ -194,7 +194,7 @@ export function Header({
                 key={item.id}
                 to={item.href}
                 onClick={() => setMenuOpen(false)}
-                className="flex items-center justify-between border-b border-line/60 py-3.5 text-[16px] font-semibold text-navy"
+                className="flex items-center justify-between border-b border-line/60 py-4 text-[18px] font-semibold text-navy"
                 style={{ animationDelay: `${index * 40}ms` }}
               >
                 {item.label}
@@ -221,7 +221,7 @@ export function Header({
       </header>
 
       {/* Spacer so content clears the fixed floating bar */}
-      <div className="h-[80px] sm:h-[92px]" aria-hidden />
+      <div className="h-[140px] sm:h-[176px]" aria-hidden />
 
       {paletteOpen && (
         <CommandPalette
