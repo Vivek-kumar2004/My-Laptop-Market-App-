@@ -95,7 +95,7 @@ export function Marketplace({
   };
 
   return (
-    <section id="marketplace" className="relative scroll-mt-24 border-y border-line/70 bg-mist py-14 sm:py-16 lg:py-20">
+    <section id="marketplace" className="relative scroll-mt-28 border-y border-line/70 bg-mist pb-14 pt-1 sm:pb-16 sm:pt-2 lg:pb-20 lg:pt-2">
       <div className="wrap">
         <div className="flex flex-col justify-between gap-7 md:flex-row md:items-end">
           <Reveal className="max-w-[560px]">
