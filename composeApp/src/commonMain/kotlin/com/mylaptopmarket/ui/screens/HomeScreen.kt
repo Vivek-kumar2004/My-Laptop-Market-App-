@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,11 +44,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.mylaptopmarket.model.Product
-import com.mylaptopmarket.model.coverImageUrl
-import com.mylaptopmarket.model.StockStatus
-import com.mylaptopmarket.ui.components.ListingDate
-import com.mylaptopmarket.ui.components.ListingPrice
+import com.mylaptopmarket.ui.components.ProductCard
 import com.mylaptopmarket.ui.components.PlaceFilterBar
+import com.mylaptopmarket.ui.components.productGridColumns
 import com.mylaptopmarket.ui.components.productMatchesPlace
 import com.mylaptopmarket.ui.tour.AppTour
 import com.mylaptopmarket.ui.tour.tourTarget
@@ -526,12 +525,13 @@ fun HomeScreen(
                 }
             }
         ) { scaffoldPadding ->
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(scaffoldPadding)
                 .background(BackgroundLight)
         ) {
+            val productColumns = productGridColumns(maxWidth.value)
             val gridState = rememberLazyGridState()
             val errorShown = errorMessage != null && topProducts.isEmpty()
             val offlineNote = showingSaved && (topProducts.isNotEmpty() || marketListings.isNotEmpty())
@@ -568,7 +568,7 @@ fun HomeScreen(
                         .background(BackgroundLight)
                 ) {
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
+                        columns = GridCells.Fixed(productColumns),
                         state = gridState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
@@ -580,7 +580,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                    item(span = { GridItemSpan(2) }) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         val vendorName = session?.shopName?.takeIf { it.isNotBlank() }
                         Text(
                             if (vendorName != null) "${homeGreeting()}, $vendorName" else homeGreeting(),
@@ -592,7 +592,7 @@ fun HomeScreen(
                         )
                     }
 
-                    item(span = { GridItemSpan(2) }) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(20.dp),
@@ -620,7 +620,7 @@ fun HomeScreen(
                         }
                     }
 
-                    item(span = { GridItemSpan(2) }) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         SectionTitle(title = "Quick Actions")
                     }
 
@@ -672,7 +672,7 @@ fun HomeScreen(
                     }
 
                     // Section: Recent Products
-                    item(span = { GridItemSpan(2) }) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             SectionTitle(title = "Recent Products", tourId = "products")
                             Spacer(Modifier.height(10.dp))
@@ -686,7 +686,7 @@ fun HomeScreen(
 
                     // Error message
                     if (errorMessage != null && topProducts.isEmpty()) {
-                        item(span = { GridItemSpan(2) }) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
                                 color = Color(0xFFFFEBEE),
@@ -724,7 +724,7 @@ fun HomeScreen(
                     }
 
                     if (topProducts.isNotEmpty() && shownProducts.isEmpty()) {
-                        item(span = { GridItemSpan(2) }) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
                                 "No products in this state",
                                 color = TextMuted,
@@ -736,7 +736,7 @@ fun HomeScreen(
                         }
                     }
 
-                    items(shownProducts) { product ->
+                    itemsIndexed(shownProducts, key = { index, product -> "product-$index-${product.id}" }) { _, product ->
                         ProductCard(
                             product = product,
                             onClick = { onProductClick(product.id) }
@@ -744,7 +744,7 @@ fun HomeScreen(
                     }
 
                     if (marketListings.isNotEmpty()) {
-                        item(span = { GridItemSpan(2) }) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             OpenMarketHeader(
                                 listings = marketListings,
                                 chip = marketChip,
@@ -752,7 +752,7 @@ fun HomeScreen(
                                 onChip = { marketChip = it }
                             )
                         }
-                        items(marketShown, key = { it.id }) { listing ->
+                        items(marketShown, key = { "market-${it.id}" }) { listing ->
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -769,7 +769,7 @@ fun HomeScreen(
                         }
                     }
 
-                    item(span = { GridItemSpan(2) }) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Spacer(Modifier.height(16.dp))
                     }
                 }
@@ -898,179 +898,6 @@ fun SectionTitle(title: String, subtitle: String? = null, tourId: String? = null
                 color = TextSecondary,
                 modifier = Modifier.padding(start = 12.dp, top = 2.dp)
             )
-        }
-    }
-}
-
-@Composable
-fun ProductCard(
-    product: Product,
-    onClick: () -> Unit
-) {
-    val session by com.mylaptopmarket.network.SessionManager.currentSession.collectAsState()
-    val showVendorDetails = session != null
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = SurfaceWhite,
-        border = BorderStroke(1.dp, CardBorder),
-        shadowElevation = 2.dp
-    ) {
-        Column {
-            // Image with Category Overlay
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(140.dp)
-                    .background(SurfaceHover)
-            ) {
-                val imageUrl = product.coverImageUrl()
-                if (imageUrl != null) {
-                    AsyncImage(
-                        model = imageUrl,
-                        contentDescription = product.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.Laptop,
-                            contentDescription = null,
-                            tint = TextMuted,
-                            modifier = Modifier.size(36.dp)
-                        )
-                    }
-                }
-
-                // Category Badge Overlay
-                if (!product.category.isNullOrBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = SurfaceWhite.copy(alpha = 0.92f),
-                        border = BorderStroke(0.5.dp, CardBorder),
-                        modifier = Modifier
-                            .padding(8.dp)
-                            .align(Alignment.TopStart)
-                    ) {
-                        Text(
-                            text = product.category,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = PrimaryBlue,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                            fontSize = 10.sp
-                        )
-                    }
-                }
-            }
-
-            // Info Content
-            Column(modifier = Modifier.padding(12.dp)) {
-                // Title
-                Text(
-                    text = product.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    lineHeight = 18.sp
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // Price & Stock
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ListingPrice(
-                        product.price,
-                        product.originalPrice,
-                        stacked = true,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    Spacer(Modifier.width(6.dp))
-
-                    // Stock Pill
-                    val isAvailable = product.stockStatus == StockStatus.AVAILABLE
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = if (isAvailable) SuccessGreenLight else SurfaceHover
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isAvailable) SuccessGreen else TextMuted)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = if (isAvailable) "In Stock" else "Out",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isAvailable) SuccessGreen else TextMuted,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                }
-
-                if (product.stockDate.isNotBlank() || product.isNewLot) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    ListingDate(product.stockDate, product.isNewLot)
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-
-                if (showVendorDetails) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            Icons.Default.Storefront,
-                            contentDescription = null,
-                            tint = TextMuted,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = product.providerName,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (product.shopTrusted) {
-                            Spacer(Modifier.width(4.dp))
-                            Icon(
-                                Icons.Default.Verified,
-                                contentDescription = "Verified",
-                                tint = PrimaryBlue,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 }

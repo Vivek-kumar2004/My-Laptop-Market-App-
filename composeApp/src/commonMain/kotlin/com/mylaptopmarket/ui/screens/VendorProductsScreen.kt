@@ -8,7 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,6 +42,8 @@ import com.mylaptopmarket.network.FavoriteDealersManager
 import com.mylaptopmarket.network.SessionManager
 import com.mylaptopmarket.network.VendorSession
 import com.mylaptopmarket.repository.ApiAuthRepository
+import com.mylaptopmarket.ui.components.ProductCard
+import com.mylaptopmarket.ui.components.productGridColumns
 import com.mylaptopmarket.ui.theme.*
 import com.mylaptopmarket.util.NetworkStatus
 import com.mylaptopmarket.util.OfflineSync
@@ -232,18 +234,23 @@ fun VendorProductsScreen(
                 }
             }
 
-            else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+            else -> BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .background(BackgroundLight),
-                contentPadding = PaddingValues(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .background(BackgroundLight)
             ) {
-                items(products, key = { it.id }) { product ->
-                    ProductCard(product = product, onClick = { onProductClick(product.id) })
+                val productColumns = productGridColumns(maxWidth.value)
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(productColumns),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    itemsIndexed(products, key = { index, product -> "product-$index-${product.id}" }) { _, product ->
+                        ProductCard(product = product, onClick = { onProductClick(product.id) })
+                    }
                 }
             }
         }
