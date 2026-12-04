@@ -99,14 +99,14 @@ export function Header({
         <div className="relative z-10 px-3 pt-3 sm:px-5 sm:pt-4 xl:pl-20">
           <div
             className={cn(
-              "mx-auto flex items-center justify-between gap-3 rounded-full border py-2.5 pl-3.5 pr-2.5 shadow-[0_12px_40px_-14px_rgba(5,7,11,0.2)] transition-[max-width,background-color,border-color,box-shadow] duration-700 sm:gap-4 sm:py-3 sm:pl-6 sm:pr-3",
+              "mx-auto flex items-center justify-between gap-3 rounded-full border py-2 pl-3.5 pr-2.5 shadow-[0_12px_40px_-14px_rgba(5,7,11,0.2)] transition-[max-width,background-color,border-color,box-shadow] duration-700 sm:gap-4 sm:py-2.5 sm:pl-5 sm:pr-3",
               solid
                 ? "max-w-[1180px] border-line/80 bg-white/88 backdrop-blur-xl"
                 : "max-w-[1380px] border-transparent bg-white/80 backdrop-blur-xl",
             )}
           >
             <Link to={routes.home} className="group flex shrink-0 items-center" aria-label="My Laptop Market home">
-              <BrandLogo className="h-10 max-w-[190px] sm:h-11 sm:max-w-[220px]" />
+              <BrandLogo className="h-14 max-w-[180px] sm:h-16 sm:max-w-[200px]" />
             </Link>
 
             <nav aria-label="Main navigation" className="hidden items-center xl:flex">
@@ -115,7 +115,7 @@ export function Header({
                   key={item.id}
                   to={item.href}
                   className={cn(
-                    "relative px-4 py-2.5 text-[15px] font-semibold transition-colors after:absolute after:inset-x-4 after:bottom-1 after:h-[2px] after:origin-left after:rounded-full after:bg-brand after:transition-transform after:duration-300",
+                    "relative px-3.5 py-2.5 text-[16px] font-semibold transition-colors after:absolute after:inset-x-3.5 after:bottom-1 after:h-[2px] after:origin-left after:rounded-full after:bg-brand after:transition-transform after:duration-300",
                     active === item.id
                       ? "text-brand after:scale-x-100"
                       : "text-navy/70 after:scale-x-0 hover:text-navy hover:after:scale-x-100",
@@ -137,7 +137,7 @@ export function Header({
               </button>
               <a
                 href="https://mylaptopmarket.com/api/vendor/login"
-                className="hidden rounded-full px-5 py-2.5 text-[15px] font-semibold text-navy/75 transition hover:bg-mist hover:text-navy md:inline-flex"
+                className="hidden rounded-full px-4 py-2.5 text-[15px] font-semibold text-navy/75 transition hover:bg-mist hover:text-navy md:inline-flex"
               >
                 Login
               </a>
@@ -221,7 +221,7 @@ export function Header({
       </header>
 
       {/* Spacer so content clears the fixed floating bar */}
-      <div className="h-[80px] sm:h-[92px]" aria-hidden />
+      <div className="h-[92px] sm:h-[108px]" aria-hidden />
 
       {paletteOpen && (
         <CommandPalette
