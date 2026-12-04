@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -129,7 +130,7 @@ fun ListingDate(
     val label = formatStockDate(stockDate)
     if (label.isBlank() && !isNew) return
     Row(
-        modifier = modifier,
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -139,13 +140,23 @@ fun ListingDate(
                 color = SuccessGreen,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier
                     .background(SuccessSoft, RoundedCornerShape(99.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             )
         }
         if (label.isNotBlank()) {
-            Text("Added $label", color = TextMuted, fontSize = 11.sp)
+            Text(
+                "Added $label",
+                color = TextMuted,
+                fontSize = 11.sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
         }
     }
 }
