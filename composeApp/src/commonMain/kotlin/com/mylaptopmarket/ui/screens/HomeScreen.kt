@@ -994,7 +994,14 @@ fun ProductCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ListingPrice(product.price, product.originalPrice)
+                    ListingPrice(
+                        product.price,
+                        product.originalPrice,
+                        stacked = true,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    Spacer(Modifier.width(6.dp))
 
                     // Stock Pill
                     val isAvailable = product.stockStatus == StockStatus.AVAILABLE
@@ -1017,7 +1024,9 @@ fun ProductCard(
                                 text = if (isAvailable) "In Stock" else "Out",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isAvailable) SuccessGreen else TextMuted
+                                color = if (isAvailable) SuccessGreen else TextMuted,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }

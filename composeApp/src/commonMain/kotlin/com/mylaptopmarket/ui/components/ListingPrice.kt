@@ -2,6 +2,7 @@ package com.mylaptopmarket.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,11 +63,51 @@ fun ListingPrice(
     original: String?,
     fontSize: TextUnit = 14.sp,
     color: Color = PrimaryBlue,
+    stacked: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val sellingText = formatRupee(selling)
     if (!showsCutPrice(selling, original)) {
-        Text(sellingText, fontWeight = FontWeight.ExtraBold, color = color, fontSize = fontSize, modifier = modifier)
+        Text(
+            sellingText,
+            fontWeight = FontWeight.ExtraBold,
+            color = color,
+            fontSize = fontSize,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = modifier
+        )
+        return
+    }
+    val was = @Composable {
+        Text(
+            formatRupee(original),
+            color = TextMuted,
+            fontSize = (fontSize.value - 2).sp,
+            fontWeight = FontWeight.Medium,
+            textDecoration = TextDecoration.LineThrough,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+    val now = @Composable {
+        Text(
+            sellingText,
+            fontWeight = FontWeight.ExtraBold,
+            color = color,
+            fontSize = fontSize,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+    if (stacked) {
+        Column(modifier = modifier) {
+            was()
+            now()
+        }
         return
     }
     Row(
@@ -73,14 +115,8 @@ fun ListingPrice(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            formatRupee(original),
-            color = TextMuted,
-            fontSize = (fontSize.value - 2).sp,
-            fontWeight = FontWeight.Medium,
-            textDecoration = TextDecoration.LineThrough
-        )
-        Text(sellingText, fontWeight = FontWeight.ExtraBold, color = color, fontSize = fontSize)
+        was()
+        now()
     }
 }
 
