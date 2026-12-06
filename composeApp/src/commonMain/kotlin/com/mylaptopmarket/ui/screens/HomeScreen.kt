@@ -981,6 +981,7 @@ fun ProductCard(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary,
+                    minLines = 2,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     lineHeight = 18.sp
@@ -998,6 +999,7 @@ fun ProductCard(
                         product.price,
                         product.originalPrice,
                         stacked = true,
+                        reserveCutLine = true,
                         modifier = Modifier.weight(1f)
                     )
 
@@ -1032,9 +1034,16 @@ fun ProductCard(
                     }
                 }
 
-                if (product.stockDate.isNotBlank() || product.isNewLot) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    ListingDate(product.stockDate, product.isNewLot)
+                Spacer(modifier = Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(18.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (product.stockDate.isNotBlank() || product.isNewLot) {
+                        ListingDate(product.stockDate, product.isNewLot)
+                    }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
 

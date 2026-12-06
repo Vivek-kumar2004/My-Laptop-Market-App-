@@ -64,10 +64,11 @@ fun ListingPrice(
     fontSize: TextUnit = 14.sp,
     color: Color = PrimaryBlue,
     stacked: Boolean = false,
+    reserveCutLine: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val sellingText = formatRupee(selling)
-    if (!showsCutPrice(selling, original)) {
+    if (!showsCutPrice(selling, original) && !(stacked && reserveCutLine)) {
         Text(
             sellingText,
             fontWeight = FontWeight.ExtraBold,
@@ -105,7 +106,15 @@ fun ListingPrice(
     }
     if (stacked) {
         Column(modifier = modifier) {
-            was()
+            if (showsCutPrice(selling, original)) was() else {
+                Text(
+                    " ",
+                    color = Color.Transparent,
+                    fontSize = (fontSize.value - 2).sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
             now()
         }
         return
