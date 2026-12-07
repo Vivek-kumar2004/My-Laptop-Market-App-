@@ -1,0 +1,239 @@
+package com.mylaptopmarket.designpreview
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+data class Dealer(
+    val id: String,
+    val name: String,
+    val city: String,
+    val badge: String,
+    val score: Int,
+    val initials: String,
+    val about: String,
+)
+
+data class Lot(
+    val id: String,
+    val brand: String,
+    val name: String,
+    val cpu: String,
+    val generation: String,
+    val ram: String,
+    val storage: String,
+    val gradeA: Int,
+    val gradeB: Int,
+    val units: Int,
+    val price: Int,
+    val city: String,
+    val dealerId: String,
+)
+
+data class Requirement(
+    val id: String,
+    val title: String,
+    val spec: String,
+    val budget: String,
+    val place: String,
+    val whenLabel: String,
+    val urgent: Boolean,
+)
+
+data class OfferDraft(
+    val lotId: String,
+    val quantity: Int,
+    val price: Int,
+)
+
+data class SellDraft(
+    val name: String,
+    val quantity: Int,
+    val price: Int,
+    val condition: String,
+)
+
+data class PreviewOrder(
+    val id: String,
+    val lotId: String,
+    val quantity: Int,
+    val price: Int,
+    val step: Int,
+)
+
+sealed interface PreviewRoute {
+    data object Home : PreviewRoute
+    data object Market : PreviewRoute
+    data object Saved : PreviewRoute
+    data object Sell : PreviewRoute
+    data object Orders : PreviewRoute
+    data object Profile : PreviewRoute
+    data object Videos : PreviewRoute
+    data class LotDetail(val id: String) : PreviewRoute
+    data class MakeOffer(val id: String) : PreviewRoute
+    data object MyOffers : PreviewRoute
+    data object Filters : PreviewRoute
+    data class RequirementDetail(val id: String) : PreviewRoute
+    data object PostRequirement : PreviewRoute
+    data class DealerProfile(val id: String) : PreviewRoute
+    data object DealerNetwork : PreviewRoute
+    data class Messages(val dealerId: String?) : PreviewRoute
+    data object Notifications : PreviewRoute
+    data class Checkout(val lotId: String) : PreviewRoute
+    data class Tracking(val orderId: String) : PreviewRoute
+    data class RaiseIssue(val orderId: String) : PreviewRoute
+}
+
+class PreviewStore {
+    var stack by mutableStateOf(listOf<PreviewRoute>(PreviewRoute.Home))
+    var hindi by mutableStateOf(false)
+    var saved by mutableStateOf(setOf<String>())
+    var followed by mutableStateOf(setOf<String>())
+    var brand by mutableStateOf("All stock")
+    var city by mutableStateOf("All locations")
+    var sort by mutableStateOf("Recommended")
+    var query by mutableStateOf("")
+    var offers by mutableStateOf(listOf<OfferDraft>())
+    var drafts by mutableStateOf(listOf<SellDraft>())
+    var posted by mutableStateOf(listOf<Requirement>())
+    var orders by mutableStateOf(listOf<PreviewOrder>())
+    var disputes by mutableStateOf(setOf<String>())
+    var notes by mutableStateOf(listOf<Pair<String, String>>())
+    var toast by mutableStateOf<String?>(null)
+    var ready by mutableStateOf(false)
+    var failed by mutableStateOf(false)
+    var orderSide by mutableStateOf("Buying")
+
+    val route: PreviewRoute get() = stack.last()
+
+    fun open(route: PreviewRoute) {
+        stack = stack + route
+    }
+
+    fun replace(route: PreviewRoute) {
+        stack = stack.dropLast(1) + route
+    }
+
+    fun back() {
+        if (stack.size > 1) stack = stack.dropLast(1)
+    }
+
+    fun tab(route: PreviewRoute) {
+        query = ""
+        stack = listOf(route)
+    }
+
+    fun show(message: String) {
+        toast = message
+    }
+
+    fun lots(): List<Lot> {
+        val needle = query.trim()
+        var list = previewLots.filter { lot ->
+            val dealer = dealer(lot.dealerId)
+            val brandOk = brand == "All stock" || lot.brand.equals(brand, ignoreCase = true) ||
+                (brand == "HP" && lot.brand == "HP") ||
+                (brand == "Dell" && lot.brand == "Dell") ||
+                (brand == "Lenovo" && lot.brand == "Lenovo")
+            val cityOk = city == "All locations" || lot.city == city
+            val text = "${lot.name} ${lot.brand} ${lot.cpu} ${lot.city} ${dealer.name}"
+            val queryOk = needle.isEmpty() || text.contains(needle, ignoreCase = true)
+            brandOk && cityOk && queryOk
+        }
+        if (route is PreviewRoute.Saved) list = list.filter { it.id in saved }
+        list = when (sort) {
+            "Price: low to high" -> list.sortedBy { it.price }
+            "Price: high to low" -> list.sortedByDescending { it.price }
+            else -> list
+        }
+        return list
+    }
+
+    fun requirements(): List<Requirement> = posted + previewRequirements
+}
+
+fun rupee(amount: Int): String {
+    val digits = amount.toString()
+    if (digits.length <= 3) return "₹$digits"
+    val head = digits.dropLast(3)
+    val tail = digits.takeLast(3)
+    val grouped = head.reversed().chunked(2).joinToString(",").reversed()
+    return "₹$grouped,$tail"
+}
+
+fun dealer(id: String): Dealer = previewDealers.first { it.id == id }
+
+fun lot(id: String): Lot = previewLots.first { it.id == id }
+
+val previewDealers = listOf(
+    Dealer(
+        id = "gts",
+        name = "Global Tech Solutions",
+        city = "New Delhi",
+        badge = "Trusted",
+        score = 95,
+        initials = "GTS",
+        about = "Explore refurbished business IT stock from Global Tech Solutions, based in New Delhi. Connect directly to discuss quantities, specifications and delivery.",
+    ),
+    Dealer(
+        id = "lw",
+        name = "Laptop World",
+        city = "Mumbai",
+        badge = "Verified",
+        score = 94,
+        initials = "LW",
+        about = "Laptop World lists refurbished business laptops from Mumbai. This is a sample profile for the design preview.",
+    ),
+    Dealer(
+        id = "ish",
+        name = "IT Stock Hub",
+        city = "Bengaluru",
+        badge = "Verified",
+        score = 93,
+        initials = "ISH",
+        about = "IT Stock Hub shares bulk refurbished stock from Bengaluru. This is a sample profile for the design preview.",
+    ),
+    Dealer(
+        id = "ngc",
+        name = "NextGen Computers",
+        city = "Pune",
+        badge = "Verified",
+        score = 92,
+        initials = "NGC",
+        about = "NextGen Computers lists refurbished laptops from Pune. This is a sample profile for the design preview.",
+    ),
+)
+
+val previewLots = listOf(
+    Lot("hp-840", "HP", "HP EliteBook 840 G7", "i5", "10th Gen", "16 GB", "512 GB SSD", 100, 20, 120, 24500, "New Delhi", "gts"),
+    Lot("dell-5420", "Dell", "Dell Latitude 5420", "i5", "11th Gen", "16 GB", "256 GB SSD", 71, 14, 85, 26800, "Mumbai", "lw"),
+    Lot("t490", "Lenovo", "Lenovo ThinkPad T490", "i5", "8th Gen", "8 GB", "256 GB SSD", 167, 33, 200, 19200, "Bengaluru", "ish"),
+    Lot("probook", "HP", "HP ProBook 440 G8", "i5", "11th Gen", "8 GB", "512 GB SSD", 50, 10, 60, 28500, "Pune", "ngc"),
+)
+
+val previewRequirements = listOf(
+    Requirement(
+        id = "req-hp",
+        title = "50 × HP business laptops",
+        spec = "i5 10th Gen+ · 16 GB · Grade A",
+        budget = "₹22,000–25,000 / unit",
+        place = "Delhi NCR",
+        whenLabel = "Today",
+        urgent = true,
+    ),
+    Requirement(
+        id = "req-mon",
+        title = "30 × Dell 24” monitors",
+        spec = "Full HD · Grade A/B · With stand",
+        budget = "₹4,500–6,000 / unit",
+        place = "Mumbai",
+        whenLabel = "This week",
+        urgent = false,
+    ),
+)
+
+val cities = listOf("All locations", "New Delhi", "Mumbai", "Bengaluru", "Pune")
+val sorts = listOf("Recommended", "Price: low to high", "Price: high to low")
+val brands = listOf("All stock", "HP", "Dell", "Lenovo")
+val conditions = listOf("Excellent — Grade A+", "Very good — Grade A", "Good — Grade B")
+val shipmentSteps = listOf("Offer accepted", "Packed", "Shipped", "Out for delivery", "Delivered")

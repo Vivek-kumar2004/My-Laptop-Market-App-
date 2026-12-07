@@ -1,0 +1,859 @@
+package com.mylaptopmarket.designpreview
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val fieldColors
+    @Composable get() = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = PreviewColor.Blue,
+        unfocusedBorderColor = Color(0xFFCBD5E1),
+        focusedContainerColor = Color.White,
+        unfocusedContainerColor = Color.White,
+        cursorColor = PreviewColor.Blue,
+    )
+
+@Composable
+private fun Page(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        content()
+    }
+}
+
+@Composable
+fun HomeScreen(store: PreviewStore) {
+    Column(Modifier.fillMaxSize()) {
+        AppHeader(store)
+        if (!store.ready) {
+            Page { SkeletonCards() }
+            return
+        }
+        if (store.failed) {
+            Page { ErrorState { store.failed = false } }
+            return
+        }
+        Page {
+            Text("Good morning, Shaizan", color = PreviewColor.Muted, fontSize = 14.sp)
+            Row(verticalAlignment = Alignment.Top) {
+                Text(
+                    "Your daily business edge.",
+                    modifier = Modifier.weight(1f),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 27.sp,
+                    lineHeight = 32.sp,
+                    color = PreviewColor.Ink,
+                )
+                StatusChip("B2B ONLY", filled = true)
+            }
+            SearchField(
+                store.query,
+                store.t("Search laptops, brand, CPU, city", "लैपटॉप, ब्रांड, CPU, शहर"),
+            ) {
+                store.query = it
+                store.failed = it.equals("error", ignoreCase = true)
+            }
+            ArrowRow(store.t("Stock Videos", "स्टॉक वीडियो")) { store.tab(PreviewRoute.Videos) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    store.t("New Lots Near You", "नए लॉट, आपके पास"),
+                    modifier = Modifier.weight(1f),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                )
+                Text(
+                    store.t("All lots →", "सभी लॉट →"),
+                    color = PreviewColor.Blue,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { store.tab(PreviewRoute.Market) },
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Icon(Icons.Outlined.Place, contentDescription = null, tint = PreviewColor.Blue, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Selected stock across India", modifier = Modifier.weight(1f), color = PreviewColor.Blue, fontSize = 13.sp)
+                Text("DEMO", color = PreviewColor.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                store.lots().forEach { lot ->
+                    LotCard(store, lot, Modifier.width(210.dp))
+                }
+            }
+            Text("Hot Requirements", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Row {
+                Text("Post yours →", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable {
+                    store.open(PreviewRoute.PostRequirement)
+                })
+            }
+            store.requirements().forEach { item ->
+                RequirementCard(store, item)
+            }
+            Text("Demo stock & dealers · Session-only preview", color = PreviewColor.Muted, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+fun MarketScreen(store: PreviewStore, savedOnly: Boolean) {
+    val lots = store.lots()
+    Column(Modifier.fillMaxSize()) {
+        AppHeader(store, savedAction = true)
+        Page {
+            Text("Your marketplace", color = PreviewColor.Muted, fontSize = 14.sp)
+            Text(if (savedOnly) "Saved lots" else "Market", fontWeight = FontWeight.Bold, fontSize = 27.sp)
+            Text(if (savedOnly) "Saved for later" else "Available stock", color = PreviewColor.Muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChip("Filters", selected = false) { store.open(PreviewRoute.Filters) }
+            }
+            SearchField(store.query, "Search stock") { store.query = it }
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                brands.forEach { brand ->
+                    ChoiceChip(brand, store.brand == brand) { store.brand = brand }
+                }
+            }
+            if (!store.ready) {
+                SkeletonCards()
+            } else if (lots.isEmpty()) {
+                EmptyState(
+                    title = if (savedOnly) "Your shortlist starts here" else "No matching stock",
+                    body = if (savedOnly) "Tap the heart on any product to save it." else "Try another brand, city, or search.",
+                    action = "Explore all stock",
+                ) {
+                    store.brand = "All stock"
+                    store.city = "All locations"
+                    store.query = ""
+                    store.tab(PreviewRoute.Market)
+                }
+            } else {
+                lots.chunked(2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        row.forEach { lot -> LotCard(store, lot, Modifier.weight(1f)) }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+            Text("Demo stock & dealers · Session-only preview", color = PreviewColor.Muted, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun RequirementCard(store: PreviewStore, item: Requirement) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White)
+            .border(1.dp, PreviewColor.Line, RoundedCornerShape(16.dp))
+            .clickable { store.open(PreviewRoute.RequirementDetail(item.id)) }
+            .padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("BUY REQUIREMENT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PreviewColor.Muted, modifier = Modifier.weight(1f))
+            StatusChip(if (item.urgent) "Urgent" else "Open", amber = item.urgent, filled = !item.urgent)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(item.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text(item.spec, color = PreviewColor.Muted, fontSize = 13.sp)
+        Text(item.budget, color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        Text("${item.place} · ${item.whenLabel}", color = PreviewColor.Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
+        Text("Send quote →", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun SellScreen(store: PreviewStore) {
+    var name by remember { mutableStateOf("") }
+    var qty by remember { mutableStateOf("") }
+    var price by remember { mutableStateOf("") }
+    var condition by remember { mutableStateOf(conditions.first()) }
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("Sell stock") { store.back() }
+        Page {
+            Note("Tell buyers what you have in stock. This is a session-only demo.")
+            FieldLabel("Product name")
+            OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("e.g. HP EliteBook 840 G7") }, shape = RoundedCornerShape(12.dp), colors = fieldColors, singleLine = true)
+            FieldLabel("Quantity")
+            OutlinedTextField(qty, { qty = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("e.g. 50") }, shape = RoundedCornerShape(12.dp), colors = fieldColors, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            FieldLabel("Price per unit (₹)")
+            OutlinedTextField(price, { price = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("e.g. 24500") }, shape = RoundedCornerShape(12.dp), colors = fieldColors, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            FieldLabel("Condition")
+            conditions.forEach { option ->
+                ChoiceChip(option, condition == option) { condition = option }
+            }
+            PrimaryButton("Create stock draft") {
+                val quantity = qty.toIntOrNull()
+                val unit = price.toIntOrNull()
+                if (name.isBlank() || quantity == null || unit == null) {
+                    store.show("Add a name, quantity, and price")
+                } else {
+                    store.drafts = store.drafts + SellDraft(name, quantity, unit, condition)
+                    store.show("Draft saved on this phone only")
+                    store.back()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun OrdersScreen(store: PreviewStore) {
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("Orders") { store.back() }
+        Page {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChip("Buying", store.orderSide == "Buying") { store.orderSide = "Buying" }
+                ChoiceChip("Selling", store.orderSide == "Selling") { store.orderSide = "Selling" }
+            }
+            if (store.orderSide == "Buying") {
+                if (store.orders.isEmpty()) {
+                    EmptyState(
+                        "No buying orders yet",
+                        "This preview does not process purchases, payments or escrow.",
+                        "Browse market",
+                    ) { store.tab(PreviewRoute.Market) }
+                } else {
+                    store.orders.forEach { order ->
+                        val item = lot(order.lotId)
+                        InfoCard(
+                            title = item.name,
+                            body = "${order.quantity} units · ${rupee(order.price)} / unit\n${shipmentSteps[order.step]}",
+                            action = "Track order",
+                        ) { store.open(PreviewRoute.Tracking(order.id)) }
+                    }
+                }
+            } else if (store.drafts.isEmpty()) {
+                EmptyState(
+                    "No selling orders yet",
+                    "This preview does not process purchases, payments or escrow.",
+                    "Create a draft",
+                ) { store.open(PreviewRoute.Sell) }
+            } else {
+                store.drafts.forEach { draft ->
+                    InfoCard(
+                        title = draft.name,
+                        body = "${draft.quantity} units · ${rupee(draft.price)} · ${draft.condition}\nDraft only. Not listed live.",
+                        action = "Edit is session-only",
+                    ) { store.show("Drafts stay on this phone until you close the preview") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ProfileScreen(store: PreviewStore) {
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("Your account") { store.back() }
+        Page {
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(PreviewColor.BlueSoft),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("SS", fontWeight = FontWeight.Bold, color = PreviewColor.BlueDeep, fontSize = 20.sp)
+            }
+            Text("Shaizan Siddiqui", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text("Dealer account · Preview profile", color = PreviewColor.Muted)
+            ArrowRow("Explore dealer profiles") { store.open(PreviewRoute.DealerNetwork) }
+            Note("This is a design prototype. Account settings and verification are not connected to a live service.")
+        }
+    }
+}
+
+@Composable
+fun VideosScreen(store: PreviewStore) {
+    val rooted = store.stack.size == 1
+    Column(Modifier.fillMaxSize()) {
+        if (rooted) {
+            AppHeader(store)
+        } else {
+            SheetHeader("Stock Videos") { store.back() }
+        }
+        Page {
+            Note("Sample stock walkthroughs. No dealer video files have been attached yet.")
+            previewLots.take(3).forEach { item ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White)
+                        .padding(12.dp),
+                ) {
+                    LaptopArt(item.brand, Modifier.fillMaxWidth().height(120.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text("Video preview unavailable", color = PreviewColor.Muted, fontSize = 12.sp)
+                    Text("✓ Verified", color = PreviewColor.Green, fontSize = 12.sp)
+                    Text(item.name, fontWeight = FontWeight.Bold)
+                    Text("${rupee(item.price)} / unit", color = PreviewColor.Ink)
+                    Spacer(Modifier.height(8.dp))
+                    OutlineButton("View Lot") { store.open(PreviewRoute.LotDetail(item.id)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LotDetailScreen(store: PreviewStore, item: Lot) {
+    val seller = dealer(item.dealerId)
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("Stock details") { store.back() }
+        Page {
+            LaptopArt(item.brand, Modifier.fillMaxWidth().height(160.dp)) { store.open(PreviewRoute.Videos) }
+            Text("Sample product · Grade A", color = PreviewColor.Muted, fontSize = 12.sp)
+            Text("Excellent", fontWeight = FontWeight.SemiBold, color = PreviewColor.Green)
+            Text("${item.units} units available", color = PreviewColor.Blue, fontWeight = FontWeight.Bold)
+            Text(item.name, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+            Text("Intel Core ${item.cpu} · ${item.generation}", color = PreviewColor.Muted)
+            Text("${rupee(item.price)} / unit + GST", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GradeChip("A: ${item.gradeA}", false)
+                GradeChip("B: ${item.gradeB}", true)
+                Text("Battery 80%+", color = PreviewColor.Muted, fontSize = 12.sp)
+            }
+            Text("Specifications", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Spec("Memory", "${item.ram} RAM")
+            Spec("Storage", item.storage)
+            Spec("Processor", "Intel Core ${item.cpu}")
+            Spec("Generation", item.generation)
+            Text("About this stock", fontWeight = FontWeight.Bold)
+            Note("Refurbished business laptops for your next order. Confirm the exact condition, warranty, minimum quantity and shipping terms directly with the dealer before purchase.")
+            Text("Meet the dealer", fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White)
+                    .clickable { store.open(PreviewRoute.DealerProfile(seller.id)) }
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Initials(seller.initials)
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(seller.name, fontWeight = FontWeight.Bold)
+                    Text(seller.city, color = PreviewColor.Muted, fontSize = 13.sp)
+                }
+            }
+            PrimaryButton("Make Offer") { store.open(PreviewRoute.MakeOffer(item.id)) }
+            OutlineButton("View dealer profile") { store.open(PreviewRoute.DealerProfile(seller.id)) }
+            OutlineButton("Contact dealer") { store.open(PreviewRoute.Messages(seller.id)) }
+        }
+    }
+}
+
+@Composable
+fun OfferScreen(store: PreviewStore, item: Lot) {
+    var qty by remember { mutableStateOf("10") }
+    var price by remember { mutableStateOf(item.price.toString()) }
+    val quantity = qty.toIntOrNull() ?: 0
+    val unit = price.toIntOrNull() ?: 0
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("Make Offer") { store.back() }
+        Page {
+            Text(item.name, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Note("Demo offer, not sent to seller")
+            FieldLabel("Quantity")
+            OutlinedTextField(qty, { qty = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = fieldColors, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            FieldLabel("Price per unit (₹)")
+            OutlinedTextField(price, { price = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = fieldColors, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            Text("Offer total", color = PreviewColor.Muted, fontSize = 13.sp)
+            Text(rupee(quantity * unit), fontWeight = FontWeight.Bold, fontSize = 24.sp)
+            PrimaryButton("Save demo offer") {
+                if (quantity < 1 || unit < 1) {
+                    store.show("Enter a quantity and a price")
+                } else {
+                    store.offers = store.offers + OfferDraft(item.id, quantity, unit)
+                    store.show("Saved on this phone only")
+                    store.replace(PreviewRoute.MyOffers)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MyOffersScreen(store: PreviewStore) {
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("My Offers") { store.back() }
+        Page {
+            Note("Session-only offers. Nothing is sent to real dealers.")
+            if (store.offers.isEmpty()) {
+                EmptyState("No offers yet", "Make an offer from a lot to see it here.", "Back to market") {
+                    store.tab(PreviewRoute.Market)
+                }
+            } else {
+                store.offers.forEach { offer ->
+                    val item = lot(offer.lotId)
+                    InfoCard(
+                        title = item.name,
+                        body = "${offer.quantity} units · ${rupee(offer.price)} / unit\nTotal ${rupee(offer.quantity * offer.price)}",
+                        action = "Review checkout",
+                    ) { store.open(PreviewRoute.Checkout(item.id)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FilterScreen(store: PreviewStore) {
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("Filter stock") { store.back() }
+        Page {
+            Text("Dealer location", fontWeight = FontWeight.SemiBold)
+            cities.forEach { city -> ChoiceChip(city, store.city == city) { store.city = city } }
+            Text("Sort by", fontWeight = FontWeight.SemiBold)
+            sorts.forEach { sort -> ChoiceChip(sort, store.sort == sort) { store.sort = sort } }
+            PrimaryButton("Show matching stock") { store.back() }
+        }
+    }
+}
+
+@Composable
+fun RequirementDetailScreen(store: PreviewStore, item: Requirement) {
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("Requirement details") { store.back() }
+        Page {
+            Text("SAMPLE BUY REQUIREMENT", color = PreviewColor.Amber, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text("Connect with a bulk buyer", fontWeight = FontWeight.Bold, fontSize = 24.sp)
+            Text(item.title, fontWeight = FontWeight.SemiBold)
+            Text(item.spec, color = PreviewColor.Muted)
+            Text(item.budget, color = PreviewColor.Blue, fontWeight = FontWeight.Bold)
+            Text("${item.place} · ${item.whenLabel}", color = PreviewColor.Muted)
+            Note("Requirements on Home are illustrative. Live quotes and buyer conversations are not connected in this preview.")
+            PrimaryButton("Post your requirement") { store.open(PreviewRoute.PostRequirement) }
+        }
+    }
+}
+
+@Composable
+fun PostRequirementScreen(store: PreviewStore) {
+    var name by remember { mutableStateOf("") }
+    var qty by remember { mutableStateOf("") }
+    var budget by remember { mutableStateOf("") }
+    var condition by remember { mutableStateOf(conditions.first()) }
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("Requirements") { store.back() }
+        Page {
+            Note("Tell dealers exactly what your business needs. This is a session-only demo.")
+            FieldLabel("Product name")
+            OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = fieldColors, singleLine = true)
+            FieldLabel("Quantity")
+            OutlinedTextField(qty, { qty = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = fieldColors, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            FieldLabel("Target budget per unit (₹)")
+            OutlinedTextField(budget, { budget = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = fieldColors, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            FieldLabel("Condition")
+            conditions.forEach { option -> ChoiceChip(option, condition == option) { condition = option } }
+            PrimaryButton("Post requirement") {
+                val quantity = qty.toIntOrNull()
+                val money = budget.toIntOrNull()
+                if (name.isBlank() || quantity == null || money == null) {
+                    store.show("Add a product, quantity, and budget")
+                } else {
+                    store.posted = listOf(
+                        Requirement(
+                            id = "local-${store.posted.size}",
+                            title = "$quantity × $name",
+                            spec = condition,
+                            budget = "${rupee(money)} / unit",
+                            place = "Your city",
+                            whenLabel = "Just now",
+                            urgent = false,
+                        ),
+                    ) + store.posted
+                    store.show("Requirement saved on this phone only")
+                    store.tab(PreviewRoute.Home)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun DealerScreen(store: PreviewStore, seller: Dealer) {
+    var tab by remember { mutableStateOf("Stock") }
+    var composing by remember { mutableStateOf(false) }
+    var post by remember { mutableStateOf("") }
+    var posts by remember { mutableStateOf(listOf("Fresh stock available. ${seller.name} has sample units ready to discuss.")) }
+    val stock = previewLots.filter { it.dealerId == seller.id }
+    val following = seller.id in store.followed
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("Dealer profile") { store.back() }
+        Page {
+            Text("THE PEOPLE BEHIND THE STOCK", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PreviewColor.Muted)
+            Initials(seller.initials)
+            Text("Demo dealer", color = PreviewColor.Muted, fontSize = 12.sp)
+            Text(seller.name, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+            Text("${seller.city}, India", color = PreviewColor.Muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column { Text("${stock.size}", fontWeight = FontWeight.Bold, fontSize = 18.sp); Text("Active listing", fontSize = 12.sp, color = PreviewColor.Muted) }
+                Column { Text("${stock.sumOf { it.units }}", fontWeight = FontWeight.Bold, fontSize = 18.sp); Text("Units available", fontSize = 12.sp, color = PreviewColor.Muted) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChip(if (following) "Following" else "Follow dealer", following) {
+                    store.followed = if (following) store.followed - seller.id else store.followed + seller.id
+                }
+                ChoiceChip("Message", false) { store.open(PreviewRoute.Messages(seller.id)) }
+            }
+            Text("About the business", fontWeight = FontWeight.Bold)
+            Note(seller.about)
+            Note("This is a sample profile. Business identity and verification have not been checked in this preview.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Stock", "Posts", "Videos").forEach { name ->
+                    ChoiceChip(name, tab == name) { tab = name }
+                }
+            }
+            when (tab) {
+                "Stock" -> stock.forEach { item ->
+                    InfoCard(item.name, "${item.units} units · ${rupee(item.price)}", "View lot") {
+                        store.open(PreviewRoute.LotDetail(item.id))
+                    }
+                }
+                "Posts" -> {
+                    Text("Dealer posts", fontWeight = FontWeight.Bold)
+                    ChoiceChip(if (composing) "Cancel" else "Create post", composing) { composing = !composing }
+                    Note("Sample business updates. Demo posts are local previews only and reset when you leave this profile.")
+                    if (composing) {
+                        OutlinedTextField(post, { post = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = fieldColors)
+                        PrimaryButton("Publish preview") {
+                            if (post.isBlank()) store.show("Write a short update")
+                            else {
+                                posts = listOf(post) + posts
+                                post = ""
+                                composing = false
+                            }
+                        }
+                    }
+                    posts.forEach { text ->
+                        InfoCard(seller.name, text, "Sample update") { store.show("Posts are not published") }
+                    }
+                }
+                else -> {
+                    Text("Dealer videos", fontWeight = FontWeight.Bold)
+                    Note("Stock walkthroughs from ${seller.name}. No published videos are attached yet.")
+                    EmptyState("No dealer videos yet", "Nothing will be uploaded or published.", "Back to stock") { tab = "Stock" }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun NetworkScreen(store: PreviewStore) {
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("Dealer network") { store.back() }
+        Page {
+            Note("Explore the sample dealer network.")
+            previewDealers.forEach { seller ->
+                InfoCard(seller.name, "${seller.city} · ${seller.badge} ${seller.score}/100", "View dealer profile") {
+                    store.open(PreviewRoute.DealerProfile(seller.id))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MessagesScreen(store: PreviewStore, dealerId: String?) {
+    val threads = listOf(
+        "gts" to "What quantity are you looking for?",
+        "lw" to "Our new stock is ready to explore.",
+        "ish" to "Happy to share the specifications.",
+    )
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("Messages") { store.back() }
+        Page {
+            if (dealerId == null) {
+                Note("Demo inbox · Messages are not sent to real dealers.")
+                threads.forEach { (id, preview) ->
+                    val seller = dealer(id)
+                    InfoCard(seller.name, preview, "Open") { store.open(PreviewRoute.Messages(id)) }
+                }
+            } else {
+                val seller = dealer(dealerId)
+                Note("Demo chat with ${seller.name}. Nothing is sent.")
+                threads.find { it.first == dealerId }?.let { (_, preview) ->
+                    Bubble(preview, mine = false)
+                }
+                store.notes.filter { it.first == dealerId }.forEach { (_, text) ->
+                    Bubble(text, mine = true)
+                }
+                var draft by remember { mutableStateOf("") }
+                OutlinedTextField(draft, { draft = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Write a demo reply") }, shape = RoundedCornerShape(12.dp), colors = fieldColors)
+                PrimaryButton("Send demo reply") {
+                    if (draft.isBlank()) store.show("Write a message first")
+                    else {
+                        store.notes = store.notes + (dealerId to draft)
+                        draft = ""
+                        store.show("Not sent to the dealer")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun NotificationsScreen(store: PreviewStore) {
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("Notifications") { store.back() }
+        Page {
+            InfoCard(
+                "Welcome",
+                "Welcome to your redesigned workspace. Explore stock, save your favourites, or try creating a listing.",
+                "These are sample notifications",
+            ) { store.show("Sample notification") }
+        }
+    }
+}
+
+@Composable
+fun CheckoutScreen(store: PreviewStore, item: Lot) {
+    val offer = store.offers.lastOrNull { it.lotId == item.id }
+    val quantity = offer?.quantity ?: 10
+    val price = offer?.price ?: item.price
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("Checkout") { store.back() }
+        Page {
+            PreviewBanner("This checkout screen is not in the Figma file. No payment is taken.")
+            Text(item.name, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text(dealer(item.dealerId).name, color = PreviewColor.Muted)
+            Spec("Quantity", quantity.toString())
+            Spec("Price / unit", rupee(price))
+            Spec("Order total", rupee(quantity * price))
+            Spec("Protection", "Escrow preview")
+            Note("In the live app this step would hold payment until inspection. Here the button only creates a sample order on this phone.")
+            PrimaryButton("Place demo order") {
+                val order = PreviewOrder(
+                    id = "MLM-${2400 + store.orders.size + 1}",
+                    lotId = item.id,
+                    quantity = quantity,
+                    price = price,
+                    step = 0,
+                )
+                store.orders = listOf(order) + store.orders
+                store.show("Demo order ${order.id} created")
+                store.replace(PreviewRoute.Tracking(order.id))
+            }
+        }
+    }
+}
+
+@Composable
+fun TrackingScreen(store: PreviewStore, order: PreviewOrder) {
+    val item = lot(order.lotId)
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("Order ${order.id}") { store.back() }
+        Page {
+            PreviewBanner("Tracking and the inspection timer are not in the Figma file yet.")
+            Text(item.name, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text("${order.quantity} units · ${rupee(order.price)} / unit", color = PreviewColor.Muted)
+            shipmentSteps.forEachIndexed { index, label ->
+                val done = index <= order.step
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(if (done) PreviewColor.Blue else PreviewColor.Line),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(if (done) "✓" else "${index + 1}", color = if (done) Color.White else PreviewColor.Muted, fontSize = 11.sp)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(label, fontWeight = if (index == order.step) FontWeight.Bold else FontWeight.Normal)
+                }
+            }
+            if (order.step >= shipmentSteps.lastIndex) {
+                InfoCard("Inspection window", "48 hours after delivery. 47h 12m left in this demo.", "Timer is sample data") {}
+            }
+            PrimaryButton("Demo: move shipment forward") {
+                store.orders = store.orders.map {
+                    if (it.id == order.id) it.copy(step = (it.step + 1).coerceAtMost(shipmentSteps.lastIndex)) else it
+                }
+            }
+            OutlineButton("Raise issue") { store.open(PreviewRoute.RaiseIssue(order.id)) }
+        }
+    }
+}
+
+@Composable
+fun RaiseIssueScreen(store: PreviewStore, order: PreviewOrder) {
+    var reason by remember { mutableStateOf("Item not as described") }
+    var note by remember { mutableStateOf("") }
+    var video by remember { mutableStateOf(false) }
+    val reasons = listOf("Item not as described", "Grade mismatch", "Damaged in transit", "Short quantity")
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("Raise issue") { store.back() }
+        Page {
+            PreviewBanner("The dispute screen is not in the Figma file. No video is uploaded.")
+            Text("Order ${order.id}", fontWeight = FontWeight.Bold)
+            reasons.forEach { option -> ChoiceChip(option, reason == option) { reason = option } }
+            FieldLabel("What happened")
+            OutlinedTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = fieldColors, minLines = 3)
+            OutlineButton(if (video) "Sample video attached" else "Attach unboxing video") { video = !video }
+            Note("The button only marks a sample clip. Nothing leaves this phone.")
+            PrimaryButton("Submit demo issue") {
+                if (note.isBlank()) {
+                    store.show("Add a short note")
+                } else {
+                    store.disputes = store.disputes + order.id
+                    store.show(if (video) "Issue saved with a sample video" else "Issue saved without a video")
+                    store.back()
+                }
+            }
+            if (order.id in store.disputes) {
+                Note("This order already has a demo issue.")
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkeletonCards() {
+    repeat(2) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(180.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFFE6EDF5))
+        )
+    }
+}
+
+@Composable
+private fun FieldLabel(text: String) {
+    Text(text, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = PreviewColor.Ink)
+}
+
+@Composable
+private fun Spec(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, color = PreviewColor.Muted, fontSize = 14.sp)
+        Text(value, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun InfoCard(title: String, body: String, action: String, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White)
+            .border(1.dp, PreviewColor.Line, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(14.dp),
+    ) {
+        Text(title, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Text(body, color = PreviewColor.Muted, fontSize = 13.sp, lineHeight = 18.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(action, color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun Initials(text: String) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .background(PreviewColor.BlueSoft),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, fontWeight = FontWeight.Bold, color = PreviewColor.BlueDeep, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun Bubble(text: String, mine: Boolean) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+        Text(
+            text,
+            color = if (mine) Color.White else PreviewColor.Ink,
+            modifier = Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (mine) PreviewColor.Blue else Color.White)
+                .padding(12.dp),
+        )
+    }
+}
+
+@Composable
+fun MissingScreen(store: PreviewStore) {
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("Not found") { store.back() }
+        Page {
+            EmptyState("That screen is no longer available", "It was only kept for this preview session.", "Back to home") {
+                store.tab(PreviewRoute.Home)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewBanner(text: String) {
+    Text(
+        text,
+        color = PreviewColor.Amber,
+        fontSize = 13.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(PreviewColor.AmberBg)
+            .padding(12.dp),
+    )
+}

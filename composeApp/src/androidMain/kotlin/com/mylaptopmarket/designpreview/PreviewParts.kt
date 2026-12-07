@@ -1,0 +1,518 @@
+package com.mylaptopmarket.designpreview
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+object PreviewColor {
+    val Page = Color(0xFFF5F8FC)
+    val Blue = Color(0xFF0767D8)
+    val BlueDeep = Color(0xFF17499C)
+    val BlueSoft = Color(0xFFEDF3FF)
+    val Ink = Color(0xFF172033)
+    val Muted = Color(0xFF687786)
+    val Line = Color(0xFFE0E6E9)
+    val AmberBg = Color(0xFFFFF4E5)
+    val Amber = Color(0xFF9A5B00)
+    val Green = Color(0xFF0F8A4B)
+    val White = Color.White
+    val Danger = Color(0xFFB42318)
+    val DangerBg = Color(0xFFFFF1F0)
+}
+
+fun PreviewStore.t(english: String, hindi: String): String = if (this.hindi) hindi else english
+
+@Composable
+fun LogoMark() {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(PreviewColor.Blue),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Outlined.ShoppingBag, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+fun AppHeader(store: PreviewStore, savedAction: Boolean = false) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.White)
+            .border(width = 1.dp, color = Color(0xFFE8ECEF))
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .clickable { store.tab(PreviewRoute.Home) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LogoMark()
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text("My Laptop", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = PreviewColor.Ink, lineHeight = 16.sp)
+                Text("Market.", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = PreviewColor.Blue, lineHeight = 16.sp)
+            }
+        }
+        if (savedAction) {
+            HeaderIcon(Icons.Outlined.FavoriteBorder, "Saved lots") { store.tab(PreviewRoute.Saved) }
+            Spacer(Modifier.width(8.dp))
+        } else {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, PreviewColor.Line, RoundedCornerShape(12.dp))
+                    .clickable { store.hindi = !store.hindi }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("EN / हिंदी", fontSize = 10.sp, color = PreviewColor.Muted)
+                    Text(if (store.hindi) "हिंदी" else "English", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = PreviewColor.BlueDeep)
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+        }
+        HeaderIcon(Icons.Outlined.Notifications, "Notifications") { store.open(PreviewRoute.Notifications) }
+    }
+}
+
+@Composable
+private fun HeaderIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = label, tint = PreviewColor.Ink)
+    }
+}
+
+@Composable
+fun SheetHeader(title: String, onBack: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.White)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onBack),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Go back", tint = PreviewColor.Ink)
+        }
+        Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = PreviewColor.Ink)
+    }
+}
+
+@Composable
+fun SearchField(value: String, placeholder: String, onChange: (String) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White)
+            .border(1.dp, PreviewColor.Line, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Search, contentDescription = null, tint = PreviewColor.Muted, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        androidx.compose.foundation.text.BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = PreviewColor.Ink),
+            modifier = Modifier.weight(1f),
+            decorationBox = { inner ->
+                if (value.isEmpty()) {
+                    Text(placeholder, color = PreviewColor.Muted, fontSize = 14.sp)
+                }
+                inner()
+            },
+        )
+    }
+}
+
+@Composable
+fun PrimaryButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(PreviewColor.Blue)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+    }
+}
+
+@Composable
+fun OutlineButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .border(1.dp, PreviewColor.Line, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    }
+}
+
+@Composable
+fun StatusChip(label: String, filled: Boolean = false, amber: Boolean = false) {
+    val bg = when {
+        amber -> PreviewColor.AmberBg
+        filled -> PreviewColor.BlueSoft
+        else -> Color.White
+    }
+    val fg = when {
+        amber -> PreviewColor.Amber
+        else -> PreviewColor.BlueDeep
+    }
+    Text(
+        label,
+        color = fg,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(bg)
+            .border(1.dp, if (amber) Color.Transparent else PreviewColor.BlueSoft, RoundedCornerShape(999.dp))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
+}
+
+@Composable
+fun GradeChip(label: String, amber: Boolean) {
+    Text(
+        label,
+        color = if (amber) PreviewColor.Amber else PreviewColor.Blue,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (amber) PreviewColor.AmberBg else PreviewColor.BlueSoft)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
+@Composable
+fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        color = if (selected) Color.White else PreviewColor.Ink,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (selected) PreviewColor.Blue else Color.White)
+            .border(1.dp, if (selected) PreviewColor.Blue else PreviewColor.Line, RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+fun LaptopArt(brand: String, modifier: Modifier = Modifier, onPlay: (() -> Unit)? = null) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFFE7EEF6)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                modifier = Modifier
+                    .width(72.dp)
+                    .height(46.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFF1E3A5F)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(brand.uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(4.dp))
+            Box(
+                Modifier
+                    .width(84.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color(0xFFB7C3D1))
+            )
+        }
+        if (onPlay != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(8.dp)
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .clickable(onClick = onPlay),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.PlayArrow, contentDescription = "Play", tint = PreviewColor.Blue, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
+    val dealer = dealer(lot.dealerId)
+    val saved = lot.id in store.saved
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White)
+            .border(1.dp, Color(0xFFE6ECF0), RoundedCornerShape(16.dp))
+            .clickable { store.open(PreviewRoute.LotDetail(lot.id)) }
+            .padding(10.dp),
+    ) {
+        Box {
+            LaptopArt(lot.brand, Modifier.fillMaxWidth().height(96.dp)) { store.open(PreviewRoute.Videos) }
+            Icon(
+                if (saved) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
+                contentDescription = "Save",
+                tint = if (saved) PreviewColor.Danger else PreviewColor.Muted,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(22.dp)
+                    .clickable {
+                        store.saved = if (saved) store.saved - lot.id else store.saved + lot.id
+                        store.show(if (saved) "Removed from saved" else "Saved for later")
+                    },
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(lot.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = PreviewColor.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text("${lot.cpu} · ${lot.generation}", fontSize = 12.sp, color = PreviewColor.Muted)
+        Text("${lot.ram} · ${lot.storage}", fontSize = 12.sp, color = PreviewColor.Muted)
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            GradeChip("A: ${lot.gradeA}", amber = false)
+            GradeChip("B: ${lot.gradeB}", amber = true)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text("Battery 80%+", fontSize = 12.sp, color = PreviewColor.Muted)
+        Text("${lot.units} units", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = PreviewColor.Blue)
+        Text(rupee(lot.price), fontWeight = FontWeight.Bold, fontSize = 16.sp, color = PreviewColor.Ink)
+        Text("/unit", fontSize = 11.sp, color = PreviewColor.Muted)
+        Text("${rupee(lot.price * lot.units)} total", fontSize = 11.sp, color = PreviewColor.Muted)
+        Text(lot.city, fontSize = 12.sp, color = PreviewColor.Muted)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            dealer.name,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = PreviewColor.Ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clickable { store.open(PreviewRoute.DealerProfile(dealer.id)) },
+        )
+        Text("✓ ${dealer.badge}  ${dealer.score}/100", fontSize = 11.sp, color = PreviewColor.Green)
+        Spacer(Modifier.height(8.dp))
+        PrimaryButton("Make Offer") { store.open(PreviewRoute.MakeOffer(lot.id)) }
+        Spacer(Modifier.height(6.dp))
+        OutlineButton("View Lot") { store.open(PreviewRoute.LotDetail(lot.id)) }
+    }
+}
+
+@Composable
+fun BottomNav(store: PreviewStore) {
+    val items = listOf(
+        Triple("Home", store.t("Home", "होम"), Icons.Outlined.GridView),
+        Triple("Market", store.t("Market", "मार्केट"), Icons.Outlined.ShoppingBag),
+        Triple("Sell", "Sell", Icons.Outlined.Add),
+        Triple("Videos", store.t("Videos", "वीडियो"), Icons.Outlined.PlayArrow),
+        Triple("Profile", "Profile", Icons.Outlined.Person),
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.White)
+            .navigationBarsPadding(),
+    ) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(width = 1.dp, color = PreviewColor.Line)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        items.forEach { (key, label, icon) ->
+            val selected = when (key) {
+                "Home" -> store.route is PreviewRoute.Home
+                "Market" -> store.route is PreviewRoute.Market || store.route is PreviewRoute.Saved
+                "Videos" -> store.route is PreviewRoute.Videos
+                else -> false
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable {
+                        when (key) {
+                            "Home" -> store.tab(PreviewRoute.Home)
+                            "Market" -> store.tab(PreviewRoute.Market)
+                            "Sell" -> store.open(PreviewRoute.Sell)
+                            "Videos" -> store.tab(PreviewRoute.Videos)
+                            "Profile" -> store.open(PreviewRoute.Profile)
+                        }
+                    },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (key == "Sell") {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(PreviewColor.Blue)
+                            .border(4.dp, PreviewColor.Page, RoundedCornerShape(16.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(icon, contentDescription = label, tint = Color.White)
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .height(32.dp)
+                            .width(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) PreviewColor.BlueSoft else Color.Transparent),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(icon, contentDescription = label, tint = if (selected) PreviewColor.Blue else PreviewColor.Muted)
+                    }
+                }
+                Text(
+                    label,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (selected || key == "Sell") PreviewColor.Blue else PreviewColor.Muted,
+                )
+            }
+        }
+    }
+    }
+}
+
+@Composable
+fun EmptyState(title: String, body: String, action: String, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = PreviewColor.Ink)
+        Spacer(Modifier.height(8.dp))
+        Text(body, fontSize = 14.sp, color = PreviewColor.Muted)
+        Spacer(Modifier.height(16.dp))
+        PrimaryButton(action, onClick = onClick)
+    }
+}
+
+@Composable
+fun ErrorState(onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(20.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(PreviewColor.DangerBg)
+            .padding(16.dp),
+    ) {
+        Text("Could not load stock", fontWeight = FontWeight.Bold, color = PreviewColor.Danger)
+        Spacer(Modifier.height(6.dp))
+        Text("This is a preview error state. Nothing was requested from the live server.", fontSize = 13.sp, color = PreviewColor.Ink)
+        Spacer(Modifier.height(12.dp))
+        PrimaryButton("Try again", onClick = onRetry)
+    }
+}
+
+@Composable
+fun Note(text: String) {
+    Text(text, fontSize = 13.sp, color = PreviewColor.Muted, lineHeight = 18.sp)
+}
+
+@Composable
+fun ArrowRow(title: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White)
+            .border(1.dp, PreviewColor.Line, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(PreviewColor.BlueSoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.PlayArrow, contentDescription = null, tint = PreviewColor.Blue)
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(title, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = PreviewColor.Ink)
+        Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = PreviewColor.Blue)
+    }
+}
