@@ -605,6 +605,91 @@ fun NetworkScreen(store: PreviewStore) {
 }
 
 @Composable
+fun MyStockScreen(store: PreviewStore) {
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("My stock") { store.back() }
+        Page {
+            Note("Stock you add stays on this phone for the preview.")
+            if (store.drafts.isEmpty()) {
+                EmptyState(
+                    "No stock yet",
+                    "Add a lot so other dealers can see what you have.",
+                    "Add stock",
+                ) { store.open(PreviewRoute.Sell) }
+            } else {
+                store.drafts.forEach { draft ->
+                    InfoCard(
+                        title = draft.name,
+                        body = "${draft.quantity} units · ${rupee(draft.price)} · ${draft.condition}",
+                        action = "Draft only",
+                    ) { store.show("This draft is not listed on the live market") }
+                }
+                PrimaryButton("Add stock") { store.open(PreviewRoute.Sell) }
+            }
+        }
+    }
+}
+
+@Composable
+fun RequirementsScreen(store: PreviewStore) {
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("Requirement") { store.back() }
+        Page {
+            PrimaryButton("Post a requirement") { store.open(PreviewRoute.PostRequirement) }
+            store.requirements().forEach { item -> RequirementCard(store, item) }
+        }
+    }
+}
+
+@Composable
+fun PartnerVerificationScreen(store: PreviewStore) {
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("Partner Verification") { store.back() }
+        Page {
+            StatusChip("Pending", amber = true)
+            Text("Partner verification", fontWeight = FontWeight.Bold, fontSize = 24.sp, color = PreviewColor.Ink)
+            Text("Shaizan Siddiqui · Dealer account", color = PreviewColor.Muted)
+            Note("These steps are the preview of partner verification. Nothing is submitted to a live check.")
+            InfoCard("Business details", "Name, city, and trade category are on this profile.", "On file") {
+                store.show("Business details stay on this preview profile")
+            }
+            InfoCard("GSTIN", "Tax registration for the business.", "Add GSTIN") {
+                store.show("GSTIN entry is not connected in this preview")
+            }
+            InfoCard("Address proof", "Shop or warehouse address.", "Upload") {
+                store.show("Document upload is not connected in this preview")
+            }
+        }
+    }
+}
+
+@Composable
+fun FavDealersScreen(store: PreviewStore) {
+    val favourites = previewDealers.filter { it.id in store.followed }
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("Fav dealer") { store.back() }
+        Page {
+            if (favourites.isEmpty()) {
+                EmptyState(
+                    "No favourite dealers",
+                    "Follow a dealer from their profile and they will show up here.",
+                    "Browse dealers",
+                ) { store.open(PreviewRoute.DealerNetwork) }
+            } else {
+                favourites.forEach { seller ->
+                    InfoCard(
+                        title = seller.name,
+                        body = "${seller.city} · ${seller.badge} ${seller.score}/100",
+                        action = "View profile",
+                    ) { store.open(PreviewRoute.DealerProfile(seller.id)) }
+                }
+                OutlineButton("Browse more dealers") { store.open(PreviewRoute.DealerNetwork) }
+            }
+        }
+    }
+}
+
+@Composable
 fun MessagesScreen(store: PreviewStore, dealerId: String?) {
     val threads = listOf(
         "gts" to "What quantity are you looking for?",
@@ -612,7 +697,7 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
         "ish" to "Happy to share the specifications.",
     )
     Column(Modifier.fillMaxSize()) {
-        SheetHeader("Messages") { store.back() }
+        SheetHeader(if (dealerId == null) "Message" else dealer(dealerId).name) { store.back() }
         Page {
             if (dealerId == null) {
                 Note("Demo inbox · Messages are not sent to real dealers.")

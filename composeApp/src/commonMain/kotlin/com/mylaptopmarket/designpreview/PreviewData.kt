@@ -77,6 +77,10 @@ sealed interface PreviewRoute {
     data object PostRequirement : PreviewRoute
     data class DealerProfile(val id: String) : PreviewRoute
     data object DealerNetwork : PreviewRoute
+    data object MyStock : PreviewRoute
+    data object Requirements : PreviewRoute
+    data object PartnerVerification : PreviewRoute
+    data object FavDealers : PreviewRoute
     data class Messages(val dealerId: String?) : PreviewRoute
     data object Notifications : PreviewRoute
     data class Checkout(val lotId: String) : PreviewRoute
@@ -100,6 +104,7 @@ class PreviewStore {
     var disputes by mutableStateOf(setOf<String>())
     var notes by mutableStateOf(listOf<Pair<String, String>>())
     var toast by mutableStateOf<String?>(null)
+    var menuOpen by mutableStateOf(false)
     var ready by mutableStateOf(false)
     var failed by mutableStateOf(false)
     var orderSide by mutableStateOf("Buying")
@@ -108,6 +113,11 @@ class PreviewStore {
 
     fun open(route: PreviewRoute) {
         stack = stack + route
+    }
+
+    fun openFromMenu(route: PreviewRoute) {
+        menuOpen = false
+        open(route)
     }
 
     fun replace(route: PreviewRoute) {

@@ -31,11 +31,14 @@ fun DesignPreviewApp() {
             store.toast = null
         }
     }
-    PreviewBackHandler(enabled = store.stack.size > 1) { store.back() }
+    PreviewBackHandler(enabled = store.menuOpen || store.stack.size > 1) {
+        if (store.menuOpen) store.menuOpen = false else store.back()
+    }
     val showTabs = store.route is PreviewRoute.Home ||
         store.route is PreviewRoute.Market ||
         store.route is PreviewRoute.Saved ||
         (store.route is PreviewRoute.Videos && store.stack.size == 1)
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = PreviewColor.Page,
         bottomBar = { if (showTabs) BottomNav(store) },
@@ -65,6 +68,10 @@ fun DesignPreviewApp() {
                 PreviewRoute.PostRequirement -> PostRequirementScreen(store)
                 is PreviewRoute.DealerProfile -> DealerScreen(store, dealer(route.id))
                 PreviewRoute.DealerNetwork -> NetworkScreen(store)
+                PreviewRoute.MyStock -> MyStockScreen(store)
+                PreviewRoute.Requirements -> RequirementsScreen(store)
+                PreviewRoute.PartnerVerification -> PartnerVerificationScreen(store)
+                PreviewRoute.FavDealers -> FavDealersScreen(store)
                 is PreviewRoute.Messages -> MessagesScreen(store, route.dealerId)
                 PreviewRoute.Notifications -> NotificationsScreen(store)
                 is PreviewRoute.Checkout -> CheckoutScreen(store, lot(route.lotId))
@@ -92,5 +99,7 @@ fun DesignPreviewApp() {
                 )
             }
         }
+    }
+        if (store.menuOpen) AppMenu(store)
     }
 }
