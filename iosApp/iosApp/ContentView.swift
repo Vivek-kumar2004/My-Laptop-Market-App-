@@ -5,6 +5,9 @@ import ComposeApp
 struct ComposeView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
         let bundleId = Bundle.main.bundleIdentifier ?? ""
+        if bundleId.contains("designpreview") {
+            return MainViewControllerKt.DesignPreviewViewController()
+        }
         if bundleId.contains("admin") {
             return MainViewControllerKt.AdminMainViewController()
         }

@@ -10,6 +10,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        if isDesignPreview { return true }
         UNUserNotificationCenter.current().delegate = self
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
             guard granted else { return }
@@ -75,6 +76,10 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         (Bundle.main.bundleIdentifier ?? "").contains("admin")
     }
 
+    private var isDesignPreview: Bool {
+        (Bundle.main.bundleIdentifier ?? "").contains("designpreview")
+    }
+
     private static func text(_ value: Any?) -> String {
         switch value {
         case let text as String:
@@ -93,8 +98,11 @@ struct iOSApp: App {
     @State private var storeUpdateURL: URL?
 
     init() {
-        PhoneAuthSetup.install()
-        FloorDeskSpeech.shared.install()
+        let bundleId = Bundle.main.bundleIdentifier ?? ""
+        if !bundleId.contains("designpreview") {
+            PhoneAuthSetup.install()
+            FloorDeskSpeech.shared.install()
+        }
     }
 
     var body: some Scene {
@@ -130,7 +138,7 @@ struct iOSApp: App {
 private enum StoreUpdate {
     static func newerVersionURL() async -> URL? {
         let bundleId = Bundle.main.bundleIdentifier ?? ""
-        guard !bundleId.contains("admin") else { return nil }
+        guard !bundleId.contains("admin"), !bundleId.contains("designpreview") else { return nil }
         guard let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String else { return nil }
         guard let lookup = URL(string: "https://itunes.apple.com/lookup?bundleId=\(bundleId)&country=in") else { return nil }
         guard let (data, _) = try? await URLSession.shared.data(from: lookup),

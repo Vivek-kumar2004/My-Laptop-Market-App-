@@ -13,6 +13,11 @@
 		1800A5CC3057E811002A8639 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7555FF82242A565900829871 /* ContentView.swift */; };
 		F1B0A0082F00000100A1B008 /* PhoneAuthSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1B0A0092F00000100A1B009 /* PhoneAuthSetup.swift */; };
 		F1B0A00A2F00000100A1B00A /* PhoneAuthSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1B0A0092F00000100A1B009 /* PhoneAuthSetup.swift */; };
+		B1E0000B242A565900829871 /* iOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2152FB032600AC8F00CF470E /* iOSApp.swift */; };
+		B1E0000C242A565900829871 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7555FF82242A565900829871 /* ContentView.swift */; };
+		B1E0000D242A565900829871 /* PhoneAuthSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1B0A0092F00000100A1B009 /* PhoneAuthSetup.swift */; };
+		B1E0000E242A565900829871 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 058557D8273AAEEB004C7B11 /* Preview Assets.xcassets */; };
+		B1E0000F242A565900829871 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 058557BA273AAA24004C7B11 /* Assets.xcassets */; };
 		1800A5CD3057E811002A8639 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 058557D8273AAEEB004C7B11 /* Preview Assets.xcassets */; };
 		1800A5CE3057E811002A8639 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 058557BA273AAA24004C7B11 /* Assets.xcassets */; };
 		2152FB042600AC8F00CF470E /* iOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2152FB032600AC8F00CF470E /* iOSApp.swift */; };
@@ -30,10 +35,19 @@
 		A11D01A0242A565900829871 /* MLMAdmin.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MLMAdmin.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A11D01A2242A565900829871 /* AdminConfig.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; path = AdminConfig.xcconfig; sourceTree = "<group>"; };
 		AB3632DC29227652001CCB65 /* Config.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
+		B1E00001242A565900829871 /* PreviewConfig.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; path = PreviewConfig.xcconfig; sourceTree = "<group>"; };
+		B1E00002242A565900829871 /* MLMDemo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MLMDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		A11D01A5242A565900829871 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1E00003242A565900829871 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -80,6 +94,7 @@
 			children = (
 				7555FF7B242A565900829871 /* MyLaptopMarket.app */,
 				A11D01A0242A565900829871 /* MLMAdmin.app */,
+				B1E00002242A565900829871 /* MLMDemo.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -102,6 +117,7 @@
 			children = (
 				AB3632DC29227652001CCB65 /* Config.xcconfig */,
 				A11D01A2242A565900829871 /* AdminConfig.xcconfig */,
+				B1E00001242A565900829871 /* PreviewConfig.xcconfig */,
 			);
 			path = Configuration;
 			sourceTree = "<group>";
@@ -145,6 +161,24 @@
 			productReference = A11D01A0242A565900829871 /* MLMAdmin.app */;
 			productType = "com.apple.product-type.application";
 		};
+		B1E00004242A565900829871 /* iosPreviewApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B1E0000A242A565900829871 /* Build configuration list for PBXNativeTarget "iosPreviewApp" */;
+			buildPhases = (
+				B1E00007242A565900829871 /* Compile Kotlin */,
+				B1E00005242A565900829871 /* Sources */,
+				B1E00006242A565900829871 /* Resources */,
+				B1E00003242A565900829871 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = iosPreviewApp;
+			productName = iosPreviewApp;
+			productReference = B1E00002242A565900829871 /* MLMDemo.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -159,6 +193,9 @@
 						CreatedOnToolsVersion = 11.3.1;
 					};
 					A11D01A1242A565900829871 = {
+						CreatedOnToolsVersion = 11.3.1;
+					};
+					B1E00004242A565900829871 = {
 						CreatedOnToolsVersion = 11.3.1;
 					};
 				};
@@ -178,6 +215,7 @@
 			targets = (
 				7555FF7A242A565900829871 /* iosApp */,
 				A11D01A1242A565900829871 /* iosAdminApp */,
+				B1E00004242A565900829871 /* iosPreviewApp */,
 			);
 		};
 /* End PBXProject section */
@@ -198,6 +236,15 @@
 			files = (
 				1800A5CD3057E811002A8639 /* Preview Assets.xcassets in Resources */,
 				1800A5CE3057E811002A8639 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1E00006242A565900829871 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B1E0000E242A565900829871 /* Preview Assets.xcassets in Resources */,
+				B1E0000F242A565900829871 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -240,6 +287,24 @@
 			shellPath = /bin/sh;
 			shellScript = "cd \"$SRCROOT/..\"\nif [ -n \"$MLM_GRADLE\" ] && [ -x \"$MLM_GRADLE\" ]; then\n  \"$MLM_GRADLE\" :composeApp:embedAndSignAppleFrameworkForXcode\nelse\n  ./gradlew :composeApp:embedAndSignAppleFrameworkForXcode\nfi\n";
 		};
+		B1E00007242A565900829871 /* Compile Kotlin */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Compile Kotlin";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "cd \"$SRCROOT/..\"\nif [ -n \"$MLM_GRADLE\" ] && [ -x \"$MLM_GRADLE\" ]; then\n  \"$MLM_GRADLE\" :composeApp:embedAndSignAppleFrameworkForXcode\nelse\n  ./gradlew :composeApp:embedAndSignAppleFrameworkForXcode\nfi\n";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -260,6 +325,16 @@
 				1800A5CB3057E811002A8639 /* iOSApp.swift in Sources */,
 				1800A5CC3057E811002A8639 /* ContentView.swift in Sources */,
 				F1B0A00A2F00000100A1B00A /* PhoneAuthSetup.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1E00005242A565900829871 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B1E0000B242A565900829871 /* iOSApp.swift in Sources */,
+				B1E0000C242A565900829871 /* ContentView.swift in Sources */,
+				B1E0000D242A565900829871 /* PhoneAuthSetup.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -520,6 +595,74 @@
 			};
 			name = Release;
 		};
+		B1E00008242A565900829871 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B1E00001242A565900829871 /* PreviewConfig.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = iosApp/Preview.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_ASSET_PATHS = "\"iosApp/Preview Content\"";
+				DEVELOPMENT_TEAM = BJ26LY7SPN;
+				ENABLE_PREVIEWS = YES;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../composeApp/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)",
+				);
+				INFOPLIST_FILE = iosApp/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					ComposeApp,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID)";
+				PRODUCT_NAME = "$(APP_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		B1E00009242A565900829871 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B1E00001242A565900829871 /* PreviewConfig.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = iosApp/Preview.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_ASSET_PATHS = "\"iosApp/Preview Content\"";
+				DEVELOPMENT_TEAM = BJ26LY7SPN;
+				ENABLE_PREVIEWS = YES;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../composeApp/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)",
+				);
+				INFOPLIST_FILE = iosApp/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					ComposeApp,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID)";
+				PRODUCT_NAME = "$(APP_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -546,6 +689,15 @@
 			buildConfigurations = (
 				A11D01A7242A565900829871 /* Debug */,
 				A11D01A8242A565900829871 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B1E0000A242A565900829871 /* Build configuration list for PBXNativeTarget "iosPreviewApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B1E00008242A565900829871 /* Debug */,
+				B1E00009242A565900829871 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

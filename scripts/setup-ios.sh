@@ -30,10 +30,11 @@ open "$PROJECT"
 cat <<'EOF'
 
 Next in Xcode:
-1. Select target "iosApp" → Signing & Capabilities
-2. Team: apna Apple ID (Add Account if needed)
-3. Connect iPhone (cable) → Trust → Developer Mode ON
-4. Top bar: choose your iPhone → Run (▶)
+1. Scheme menu (top bar): choose "MLM Demo" for the new design. iosApp is the store app.
+2. Select target "iosPreviewApp" → Signing & Capabilities
+3. Team: apna Apple ID (Add Account if needed). First run registers com.mylaptopmarket.designpreview.
+4. Connect iPhone (cable) → Trust → Developer Mode ON, or pick an iPhone simulator
+5. Run (▶). The demo uses sample stock and does not call the live server.
 
 First launch on phone:
 Settings → General → VPN & Device Management → Trust developer

@@ -1,6 +1,5 @@
 package com.mylaptopmarket.designpreview
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,7 +31,7 @@ fun DesignPreviewApp() {
             store.toast = null
         }
     }
-    BackHandler(enabled = store.stack.size > 1) { store.back() }
+    PreviewBackHandler(enabled = store.stack.size > 1) { store.back() }
     val showTabs = store.route is PreviewRoute.Home ||
         store.route is PreviewRoute.Market ||
         store.route is PreviewRoute.Saved ||
