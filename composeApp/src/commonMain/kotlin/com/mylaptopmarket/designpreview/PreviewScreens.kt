@@ -332,12 +332,17 @@ fun VideosScreen(store: PreviewStore) {
     val progress = remember { Animatable(0f) }
     var paused by remember { mutableStateOf(false) }
     val rooted = store.stack.size == 1
-    LaunchedEffect(pagerState.currentPage, paused) {
-        progress.snapTo(0f)
+    // Do not restart this when currentPage changes. That used to cancel the
+    // scroll halfway, at the moment the next short became the current page.
+    LaunchedEffect(paused) {
         if (paused) return@LaunchedEffect
-        progress.animateTo(1f, tween(durationMillis = 7000, easing = LinearEasing))
-        if (lots.size > 1) {
-            val next = (pagerState.currentPage + 1) % lots.size
+        while (true) {
+            val pageAtStart = pagerState.currentPage
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(durationMillis = 7000, easing = LinearEasing))
+            if (lots.size <= 1) continue
+            if (pagerState.isScrollInProgress || pagerState.currentPage != pageAtStart) continue
+            val next = (pageAtStart + 1) % lots.size
             pagerState.animateScrollToPage(next)
         }
     }
