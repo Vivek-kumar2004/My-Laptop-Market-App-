@@ -39,6 +39,12 @@ android {
             versionCode = 1
             versionName = "1.0.0"
         }
+        create("preview") {
+            dimension = "app"
+            applicationId = "com.mylaptopmarket.designpreview"
+            versionCode = 2
+            versionName = "design.2"
+        }
     }
 
     signingConfigs {
@@ -100,4 +106,10 @@ dependencies {
 
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
+}
+
+tasks.configureEach {
+    if (name.contains("Preview") && name.contains("GoogleServices")) {
+        enabled = false
+    }
 }
