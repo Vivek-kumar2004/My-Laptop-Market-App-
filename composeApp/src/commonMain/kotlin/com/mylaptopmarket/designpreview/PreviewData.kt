@@ -68,7 +68,7 @@ sealed interface PreviewRoute {
     data object Sell : PreviewRoute
     data object Orders : PreviewRoute
     data object Profile : PreviewRoute
-    data object Videos : PreviewRoute
+    data class Videos(val startId: String? = null) : PreviewRoute
     data class LotDetail(val id: String) : PreviewRoute
     data class MakeOffer(val id: String) : PreviewRoute
     data object MyOffers : PreviewRoute

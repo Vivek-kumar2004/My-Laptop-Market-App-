@@ -383,7 +383,7 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
             .padding(10.dp),
     ) {
         Box {
-            LaptopArt(lot.brand, Modifier.fillMaxWidth().height(96.dp)) { store.open(PreviewRoute.Videos) }
+            LaptopArt(lot.brand, Modifier.fillMaxWidth().height(96.dp)) { store.open(PreviewRoute.Videos(lot.id)) }
             Icon(
                 if (saved) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
                 contentDescription = "Save",
@@ -469,7 +469,7 @@ fun BottomNav(store: PreviewStore) {
                             "Home" -> store.tab(PreviewRoute.Home)
                             "Market" -> store.tab(PreviewRoute.Market)
                             "Sell" -> store.open(PreviewRoute.Sell)
-                            "Videos" -> store.tab(PreviewRoute.Videos)
+                            "Videos" -> store.tab(PreviewRoute.Videos())
                             "Profile" -> store.open(PreviewRoute.Profile)
                         }
                     },

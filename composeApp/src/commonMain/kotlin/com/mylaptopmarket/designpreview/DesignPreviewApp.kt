@@ -56,7 +56,7 @@ fun DesignPreviewApp() {
                 PreviewRoute.Sell -> SellScreen(store)
                 PreviewRoute.Orders -> OrdersScreen(store)
                 PreviewRoute.Profile -> ProfileScreen(store)
-                PreviewRoute.Videos -> VideosScreen(store)
+                is PreviewRoute.Videos -> VideosScreen(store)
                 is PreviewRoute.LotDetail -> LotDetailScreen(store, lot(route.id))
                 is PreviewRoute.MakeOffer -> OfferScreen(store, lot(route.id))
                 PreviewRoute.MyOffers -> MyOffersScreen(store)

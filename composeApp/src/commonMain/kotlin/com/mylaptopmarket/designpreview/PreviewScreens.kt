@@ -1,5 +1,8 @@
 package com.mylaptopmarket.designpreview
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,23 +12,32 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -93,7 +106,7 @@ fun HomeScreen(store: PreviewStore) {
                 store.query = it
                 store.failed = it.equals("error", ignoreCase = true)
             }
-            ArrowRow(store.t("Stock Videos", "स्टॉक वीडियो")) { store.tab(PreviewRoute.Videos) }
+            ArrowRow(store.t("Stock Videos", "स्टॉक वीडियो")) { store.tab(PreviewRoute.Videos()) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     store.t("New Lots Near You", "नए लॉट, आपके पास"),
@@ -312,32 +325,197 @@ fun ProfileScreen(store: PreviewStore) {
 
 @Composable
 fun VideosScreen(store: PreviewStore) {
+    val lots = previewLots
+    val startId = (store.route as? PreviewRoute.Videos)?.startId
+    val initial = lots.indexOfFirst { it.id == startId }.let { if (it < 0) 0 else it }
+    val pagerState = rememberPagerState(initialPage = initial, pageCount = { lots.size })
+    val progress = remember { Animatable(0f) }
+    var paused by remember { mutableStateOf(false) }
     val rooted = store.stack.size == 1
-    Column(Modifier.fillMaxSize()) {
-        if (rooted) {
-            AppHeader(store)
-        } else {
-            SheetHeader("Stock Videos") { store.back() }
+    LaunchedEffect(pagerState.currentPage, paused) {
+        progress.snapTo(0f)
+        if (paused) return@LaunchedEffect
+        progress.animateTo(1f, tween(durationMillis = 7000, easing = LinearEasing))
+        if (lots.size > 1) {
+            val next = (pagerState.currentPage + 1) % lots.size
+            pagerState.animateScrollToPage(next)
         }
-        Page {
-            Note("Sample stock walkthroughs. No dealer video files have been attached yet.")
-            previewLots.take(3).forEach { item ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.White)
-                        .padding(12.dp),
+    }
+    Box(Modifier.fillMaxSize().background(Color(0xFF0B1220))) {
+        VerticalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+            ShortPage(
+                store = store,
+                item = lots[page],
+                page = page,
+                pageCount = lots.size,
+                progress = if (page == pagerState.currentPage) progress.value else if (page < pagerState.currentPage) 1f else 0f,
+                paused = paused,
+                rooted = rooted,
+                onTogglePause = { paused = !paused },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShortPage(
+    store: PreviewStore,
+    item: Lot,
+    page: Int,
+    pageCount: Int,
+    progress: Float,
+    paused: Boolean,
+    rooted: Boolean,
+    onTogglePause: () -> Unit,
+) {
+    val seller = dealer(item.dealerId)
+    val saved = item.id in store.saved
+    val backdrop = when (item.brand) {
+        "HP" -> Color(0xFF102848)
+        "Dell" -> Color(0xFF0E2E38)
+        "Lenovo" -> Color(0xFF1C2436)
+        else -> Color(0xFF0B1220)
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(backdrop),
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.Center)
+                .clickable(onClick = onTogglePause),
+            contentAlignment = Alignment.Center,
+        ) {
+            LaptopArt(item.brand, Modifier.width(240.dp).height(150.dp))
+            if (paused) {
+                Box(
+                    Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.22f)),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    LaptopArt(item.brand, Modifier.fillMaxWidth().height(120.dp))
-                    Spacer(Modifier.height(8.dp))
-                    Text("Video preview unavailable", color = PreviewColor.Muted, fontSize = 12.sp)
-                    Text("✓ Verified", color = PreviewColor.Green, fontSize = 12.sp)
-                    Text(item.name, fontWeight = FontWeight.Bold)
-                    Text("${rupee(item.price)} / unit", color = PreviewColor.Ink)
-                    Spacer(Modifier.height(8.dp))
-                    OutlineButton("View Lot") { store.open(PreviewRoute.LotDetail(item.id)) }
+                    androidx.compose.material3.Icon(
+                        Icons.Outlined.PlayArrow,
+                        contentDescription = "Paused",
+                        tint = Color.White,
+                        modifier = Modifier.size(36.dp),
+                    )
                 }
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .height(220.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color(0xE60B1220)),
+                    ),
+                ),
+        )
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                repeat(pageCount) { index ->
+                    val fraction = when {
+                        index < page -> 1f
+                        index > page -> 0f
+                        else -> progress.coerceIn(0f, 1f)
+                    }
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Color.White.copy(alpha = 0.28f)),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(fraction)
+                                .background(Color.White),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (rooted) {
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable { store.menuOpen = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.material3.Icon(Icons.Outlined.Menu, contentDescription = "Menu", tint = Color.White)
+                    }
+                } else {
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable { store.back() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.material3.Icon(
+                            Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = "Go back",
+                            tint = Color.White,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Text("Shorts", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            }
+        }
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 16.dp, end = 72.dp, bottom = 20.dp),
+        ) {
+            Text(seller.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(item.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 24.sp)
+            Text("${rupee(item.price)} / unit · ${item.units} units", color = Color.White.copy(alpha = 0.86f), fontSize = 14.sp)
+            Text("Sample clip", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+            if (page == 0) {
+                Spacer(Modifier.height(8.dp))
+                Text("Swipe up for the next short", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(12.dp))
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White)
+                    .clickable { store.open(PreviewRoute.LotDetail(item.id)) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                Text("View lot", color = PreviewColor.Ink, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Column(
+            Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 12.dp, bottom = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.16f))
+                    .clickable {
+                        store.saved = if (saved) store.saved - item.id else store.saved + item.id
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.material3.Icon(
+                    if (saved) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
+                    contentDescription = "Save",
+                    tint = if (saved) Color(0xFFFF8A80) else Color.White,
+                )
             }
         }
     }
@@ -349,7 +527,7 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
     Column(Modifier.fillMaxSize()) {
         SheetHeader("Stock details") { store.back() }
         Page {
-            LaptopArt(item.brand, Modifier.fillMaxWidth().height(160.dp)) { store.open(PreviewRoute.Videos) }
+            LaptopArt(item.brand, Modifier.fillMaxWidth().height(160.dp)) { store.open(PreviewRoute.Videos(item.id)) }
             Text("Sample product · Grade A", color = PreviewColor.Muted, fontSize = 12.sp)
             Text("Excellent", fontWeight = FontWeight.SemiBold, color = PreviewColor.Green)
             Text("${item.units} units available", color = PreviewColor.Blue, fontWeight = FontWeight.Bold)
