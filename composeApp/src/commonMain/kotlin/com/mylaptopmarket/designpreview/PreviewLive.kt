@@ -18,7 +18,7 @@ fun productsToCatalog(products: List<Product>): Pair<List<Lot>, List<Dealer>> {
             id = id,
             name = name,
             city = city,
-            badge = if (first.shopTrusted) "Trusted" else "Dealer",
+            badge = "",
             score = 0,
             initials = initialsOf(name),
             about = buildString {
@@ -27,6 +27,7 @@ fun productsToCatalog(products: List<Product>): Pair<List<Lot>, List<Dealer>> {
                 if (phone.isNotBlank()) append(" Phone $phone.")
             },
             phone = phone,
+            verified = first.shopTrusted,
         )
     }
     val lots = products.map { product ->

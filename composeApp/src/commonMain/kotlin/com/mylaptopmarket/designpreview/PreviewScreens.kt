@@ -269,7 +269,7 @@ private val SellSoft = Color(0xFFF3F3FD)
 @Composable
 fun SellScreen(store: PreviewStore) {
     val form = store.sell
-    val condition = form.condition.ifBlank { sellConditions.first() }
+    val condition = form.condition
     val quantity = form.quantity.toIntOrNull() ?: 0
     val selling = form.sellingPrice.toIntOrNull() ?: 0
     Column(Modifier.fillMaxSize().background(Color(0xFFF4F7FB))) {
@@ -617,6 +617,11 @@ private fun Modifier.dashedBorder(color: Color, radius: androidx.compose.ui.unit
         style = Stroke(width = stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f)),
         cornerRadius = CornerRadius(radius.toPx(), radius.toPx()),
     )
+}
+
+private fun dealerLine(seller: Dealer): String = buildString {
+    append(seller.city)
+    if (seller.verified) append(" · Verified")
 }
 
 private fun sellDraftSummary(draft: SellDraft): String {
@@ -1033,6 +1038,9 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
                 Column {
                     Text(seller.name, fontWeight = FontWeight.Bold)
                     Text(seller.city, color = PreviewColor.Muted, fontSize = 13.sp)
+                    if (seller.verified) {
+                        Text("Verified", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    }
                 }
             }
             PrimaryButton("Make Offer") { store.open(PreviewRoute.MakeOffer(item.id)) }
@@ -1052,20 +1060,51 @@ fun OfferScreen(store: PreviewStore, item: Lot) {
         SheetHeader("Make Offer") { store.back() }
         Page {
             Text(item.name, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Note("Demo offer, not sent to seller")
+            Note("Your offer is sent to this dealer in Message.")
             FieldLabel("Quantity")
             OutlinedTextField(qty, { qty = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = fieldColors, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             FieldLabel("Price per unit (₹)")
             OutlinedTextField(price, { price = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = fieldColors, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             Text("Offer total", color = PreviewColor.Muted, fontSize = 13.sp)
             Text(rupee(quantity * unit), fontWeight = FontWeight.Bold, fontSize = 24.sp)
-            PrimaryButton("Save demo offer") {
-                if (quantity < 1 || unit < 1) {
-                    store.show("Enter a quantity and a price")
-                } else {
+            val session by SessionManager.currentSession.collectAsState()
+            val messages = remember { ApiMessageRepository() }
+            var sending by remember { mutableStateOf(false) }
+            var offerText by remember { mutableStateOf("") }
+            if (session == null) {
+                Note("Log in with your vendor account. The offer goes to this dealer’s Message inbox.")
+                VendorLoginForm(store)
+            }
+            PrimaryButton(if (sending) "Sending" else "Send your offer") {
+                if (sending) return@PrimaryButton
+                val vendor = session
+                val contactId = item.dealerId.toIntOrNull()
+                when {
+                    quantity < 1 || unit < 1 -> store.show("Enter a quantity and a price")
+                    vendor == null -> store.show("Log in to send your offer")
+                    contactId == null -> store.show("This dealer has no live inbox")
+                    else -> {
+                        offerText = "Offer for ${item.name}: $quantity units at ${rupee(unit)} per unit. Total ${rupee(quantity * unit)}."
+                        sending = true
+                    }
+                }
+            }
+            LaunchedEffect(sending) {
+                if (!sending) return@LaunchedEffect
+                val vendor = session
+                val contactId = item.dealerId.toIntOrNull()
+                if (vendor == null || contactId == null || offerText.isBlank()) {
+                    sending = false
+                    return@LaunchedEffect
+                }
+                val result = messages.sendMessage(SendMessageRequest(vendor.id, contactId, offerText))
+                sending = false
+                result.onSuccess {
                     store.offers = store.offers + OfferDraft(item.id, quantity, unit)
-                    store.show("Saved on this phone only")
-                    store.replace(PreviewRoute.MyOffers)
+                    store.show("Offer sent in Message")
+                    store.replace(PreviewRoute.Messages(item.dealerId))
+                }.onFailure { error ->
+                    store.show(error.message ?: "Offer was not sent")
                 }
             }
         }
@@ -1077,7 +1116,7 @@ fun MyOffersScreen(store: PreviewStore) {
     Column(Modifier.fillMaxSize()) {
         SheetHeader("My Offers") { store.back() }
         Page {
-            Note("Session-only offers. Nothing is sent to real dealers.")
+            Note("Offers you send also appear in Message.")
             if (store.offers.isEmpty()) {
                 EmptyState("No offers yet", "Make an offer from a lot to see it here.", "Back to market") {
                     store.tab(PreviewRoute.Market)
@@ -1187,7 +1226,9 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
         Page {
             Text("THE PEOPLE BEHIND THE STOCK", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PreviewColor.Muted)
             Initials(seller.initials)
-            Text(if (seller.badge.isBlank()) "Live dealer" else seller.badge, color = PreviewColor.Muted, fontSize = 12.sp)
+            if (seller.verified) {
+                Text("Verified", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            }
             Text(seller.name, fontWeight = FontWeight.Bold, fontSize = 22.sp)
             Text("${seller.city}, India", color = PreviewColor.Muted)
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1251,7 +1292,7 @@ fun NetworkScreen(store: PreviewStore) {
         Page {
             Note("Dealers from live stock.")
             store.dealers.forEach { seller ->
-                InfoCard(seller.name, "${seller.city} · ${seller.badge} ${seller.score}/100", "View dealer profile") {
+                InfoCard(seller.name, dealerLine(seller), "View dealer profile") {
                     store.open(PreviewRoute.DealerProfile(seller.id))
                 }
             }
@@ -1416,7 +1457,7 @@ fun FavDealersScreen(store: PreviewStore) {
                 favourites.forEach { seller ->
                     InfoCard(
                         title = seller.name,
-                        body = "${seller.city} · ${seller.badge} ${seller.score}/100",
+                        body = dealerLine(seller),
                         action = "View profile",
                     ) { store.open(PreviewRoute.DealerProfile(seller.id)) }
                 }

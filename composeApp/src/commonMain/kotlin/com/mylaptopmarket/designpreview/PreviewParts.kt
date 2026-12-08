@@ -478,11 +478,14 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.clickable { store.open(PreviewRoute.DealerProfile(dealer.id)) },
         )
-        Text(
-            if (dealer.score > 0) "✓ ${dealer.badge}  ${dealer.score}/100" else "✓ ${dealer.badge}",
-            fontSize = 11.sp,
-            color = PreviewColor.Green,
-        )
+        if (dealer.verified) {
+            Text(
+                "Verified",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = PreviewColor.Blue,
+            )
+        }
         Spacer(Modifier.height(8.dp))
         PrimaryButton("Make Offer") { store.open(PreviewRoute.MakeOffer(lot.id)) }
         Spacer(Modifier.height(6.dp))

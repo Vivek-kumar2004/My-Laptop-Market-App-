@@ -42,8 +42,8 @@ android {
         create("preview") {
             dimension = "app"
             applicationId = "com.mylaptopmarket.designpreview"
-            versionCode = 9
-            versionName = "design.9"
+            versionCode = 10
+            versionName = "design.10"
         }
     }
 

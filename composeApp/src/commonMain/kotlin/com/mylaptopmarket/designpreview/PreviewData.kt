@@ -13,6 +13,7 @@ data class Dealer(
     val initials: String,
     val about: String,
     val phone: String = "",
+    val verified: Boolean = false,
 )
 
 data class Lot(
