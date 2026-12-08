@@ -1,5 +1,6 @@
 package com.mylaptopmarket.designpreview
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,12 +40,18 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import com.mylaptopmarket.network.SessionManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import mylaptopmarket.composeapp.generated.resources.Res
+import mylaptopmarket.composeapp.generated.resources.app_icon
+import org.jetbrains.compose.resources.painterResource
 import coil3.compose.AsyncImage
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -72,15 +79,12 @@ fun PreviewStore.t(english: String, hindi: String): String = if (this.hindi) hin
 
 @Composable
 fun LogoMark() {
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(PreviewColor.Blue),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(Icons.Outlined.ShoppingBag, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-    }
+    Image(
+        painter = painterResource(Res.drawable.app_icon),
+        contentDescription = "My Laptop Market",
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.size(36.dp),
+    )
 }
 
 @Composable
@@ -102,11 +106,15 @@ fun AppHeader(store: PreviewStore, savedAction: Boolean = false) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LogoMark()
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text("My Laptop", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = PreviewColor.Ink, lineHeight = 16.sp)
-                Text("Market.", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = PreviewColor.Blue, lineHeight = 16.sp)
-            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "My Laptop Market",
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                color = PreviewColor.Ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         if (savedAction) {
             HeaderIcon(Icons.Outlined.FavoriteBorder, "Saved lots") { store.tab(PreviewRoute.Saved) }
@@ -150,8 +158,9 @@ fun AppMenu(store: PreviewStore) {
                 .clickable(interactionSource = panel, indication = null) {}
                 .padding(horizontal = 16.dp, vertical = 20.dp),
         ) {
+            val session by SessionManager.currentSession.collectAsState()
             Text("Menu", fontWeight = FontWeight.Bold, fontSize = 22.sp, color = PreviewColor.Ink)
-            Text("Shaizan Siddiqui", color = PreviewColor.Muted, fontSize = 13.sp)
+            Text(session?.shopName ?: "Log in from Profile", color = PreviewColor.Muted, fontSize = 13.sp)
             Spacer(Modifier.height(16.dp))
             MenuRow(Icons.Outlined.Email, "Message") { store.openFromMenu(PreviewRoute.Messages(null)) }
             MenuRow(Icons.Outlined.ShoppingBag, "My stock") { store.openFromMenu(PreviewRoute.MyStock) }

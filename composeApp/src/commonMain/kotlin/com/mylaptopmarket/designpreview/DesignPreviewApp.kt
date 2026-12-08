@@ -23,7 +23,9 @@ import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.disk.DiskCache
 import coil3.network.ktor3.KtorNetworkFetcherFactory
+import com.mylaptopmarket.network.SessionManager
 import com.mylaptopmarket.repository.ApiProductRepository
+import com.mylaptopmarket.repository.ApiRequirementRepository
 import com.mylaptopmarket.util.appCacheDir
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -33,6 +35,8 @@ import okio.Path.Companion.toPath
 fun DesignPreviewApp() {
     val store = remember { PreviewStore() }
     val products = remember { ApiProductRepository() }
+    val requirements = remember { ApiRequirementRepository() }
+    LaunchedEffect(Unit) { SessionManager.restore() }
     setSingletonImageLoaderFactory { context ->
         val cacheDir = appCacheDir()
         ImageLoader.Builder(context)
@@ -55,6 +59,9 @@ fun DesignPreviewApp() {
         try {
             val (lots, shops) = productsToCatalog(products.getAllProducts())
             store.applyCatalog(lots, shops)
+            store.liveRequirements = runCatching {
+                requirementGroupsToPreview(requirements.getFeed(SessionManager.currentSession.value?.id))
+            }.getOrDefault(emptyList())
             store.ready = true
         } catch (cancelled: CancellationException) {
             throw cancelled

@@ -1,6 +1,7 @@
 package com.mylaptopmarket.designpreview
 
 import com.mylaptopmarket.model.Product
+import com.mylaptopmarket.model.RequirementGroup
 import com.mylaptopmarket.model.coverImageUrl
 
 private val knownBrands = listOf(
@@ -51,6 +52,31 @@ fun productsToCatalog(products: List<Product>): Pair<List<Lot>, List<Dealer>> {
         )
     }
     return lots to dealers
+}
+
+fun requirementGroupsToPreview(groups: List<RequirementGroup>): List<Requirement> = groups.map { group ->
+    val vendors = group.vendors.joinToString("\n") { vendor ->
+        val qty = vendor.quantity?.let { "$it units" } ?: "Quantity open"
+        val note = vendor.description?.trim().orEmpty()
+        buildString {
+            append("${vendor.shopName} · $qty")
+            if (note.isNotBlank()) append("\n$note")
+        }
+    }
+    val whenLabel = group.latestAt?.take(16)?.replace('T', ' ')?.ifBlank { "Live" } ?: "Live"
+    Requirement(
+        id = group.titleKey.ifBlank { group.title },
+        title = group.title.ifBlank { "Requirement" },
+        spec = group.category.ifBlank { "Live requirement" },
+        budget = group.quantity?.let { "$it units asked" } ?: "Quantity open",
+        place = group.vendors.firstOrNull()?.shopName ?: "Dealers",
+        whenLabel = whenLabel,
+        urgent = (group.quantity ?: 0) >= 20,
+        category = group.category,
+        quantityLabel = group.quantity?.toString().orEmpty(),
+        description = group.description?.trim().orEmpty(),
+        vendors = vendors,
+    )
 }
 
 private fun place(city: String, state: String): String {

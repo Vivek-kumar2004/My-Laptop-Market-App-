@@ -43,6 +43,10 @@ data class Requirement(
     val place: String,
     val whenLabel: String,
     val urgent: Boolean,
+    val category: String = "",
+    val quantityLabel: String = "",
+    val description: String = "",
+    val vendors: String = "",
 )
 
 data class OfferDraft(
@@ -150,6 +154,7 @@ class PreviewStore {
     var reload by mutableStateOf(0)
     var catalog by mutableStateOf(emptyList<Lot>())
     var dealers by mutableStateOf(emptyList<Dealer>())
+    var liveRequirements by mutableStateOf(emptyList<Requirement>())
     var orderSide by mutableStateOf("Buying")
     val sell = SellWizard()
 
@@ -231,7 +236,7 @@ class PreviewStore {
         return list
     }
 
-    fun requirements(): List<Requirement> = posted + previewRequirements
+    fun requirements(): List<Requirement> = posted + liveRequirements.ifEmpty { previewRequirements }
 }
 
 fun rupee(amount: Int): String {

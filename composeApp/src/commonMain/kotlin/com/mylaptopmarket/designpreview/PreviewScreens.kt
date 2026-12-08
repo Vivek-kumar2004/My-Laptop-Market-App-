@@ -50,6 +50,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +67,15 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.mylaptopmarket.network.SessionManager
+import com.mylaptopmarket.repository.ApiAuthRepository
+import com.mylaptopmarket.repository.ApiMessageRepository
+import com.mylaptopmarket.repository.ChatMessage
+import com.mylaptopmarket.repository.Conversation
+import com.mylaptopmarket.repository.LoginRequest
+import com.mylaptopmarket.repository.SendMessageRequest
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -93,6 +103,7 @@ private fun Page(content: @Composable () -> Unit) {
 
 @Composable
 fun HomeScreen(store: PreviewStore) {
+    val session by SessionManager.currentSession.collectAsState()
     Column(Modifier.fillMaxSize()) {
         AppHeader(store)
         if (!store.ready) {
@@ -104,7 +115,11 @@ fun HomeScreen(store: PreviewStore) {
             return
         }
         Page {
-            Text("Good morning, Shaizan", color = PreviewColor.Muted, fontSize = 14.sp)
+            Text(
+                session?.shopName?.let { "Good morning, $it" } ?: "Good morning",
+                color = PreviewColor.Muted,
+                fontSize = 14.sp,
+            )
             Row(verticalAlignment = Alignment.Top) {
                 Text(
                     "Your daily business edge.",
@@ -233,6 +248,9 @@ private fun RequirementCard(store: PreviewStore, item: Requirement) {
         Spacer(Modifier.height(6.dp))
         Text(item.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
         Text(item.spec, color = PreviewColor.Muted, fontSize = 13.sp)
+        if (item.description.isNotBlank()) {
+            Text(item.description, color = PreviewColor.Ink, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
         Text(item.budget, color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         Text("${item.place} · ${item.whenLabel}", color = PreviewColor.Muted, fontSize = 12.sp)
         Spacer(Modifier.height(8.dp))
@@ -659,22 +677,94 @@ fun OrdersScreen(store: PreviewStore) {
 
 @Composable
 fun ProfileScreen(store: PreviewStore) {
+    val session by SessionManager.currentSession.collectAsState()
     Column(Modifier.fillMaxSize()) {
-        SheetHeader("Your account") { store.back() }
+        SheetHeader("My Profile") { store.back() }
         Page {
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(CircleShape)
-                    .background(PreviewColor.BlueSoft),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("SS", fontWeight = FontWeight.Bold, color = PreviewColor.BlueDeep, fontSize = 20.sp)
+            val vendor = session
+            if (vendor == null) {
+                Text("Vendor login", fontWeight = FontWeight.Bold, fontSize = 22.sp, color = PreviewColor.Ink)
+                Note("Sign in with the same vendor account as the live app. Profile, messages, and partner verification use that account.")
+                VendorLoginForm(store)
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(CircleShape)
+                        .background(PreviewColor.BlueSoft),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        vendor.shopName.take(1).ifBlank { "S" }.uppercase(),
+                        fontWeight = FontWeight.Bold,
+                        color = PreviewColor.BlueDeep,
+                        fontSize = 28.sp,
+                    )
+                }
+                Text(vendor.shopName, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = PreviewColor.Ink)
+                Text("@${vendor.username}", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold)
+                StatusChip(if (vendor.shopTrusted) "Verified seller" else "Verification pending", amber = !vendor.shopTrusted, filled = vendor.shopTrusted)
+                Spec("Mobile", vendor.mobile.ifBlank { "Not added" })
+                Spec("Email", vendor.email.ifBlank { "Not added" })
+                Spec("City", vendor.location.ifBlank { "Not added" })
+                Spec("State", vendor.state.ifBlank { "Not added" })
+                Spec("GSTIN", vendor.gstin.ifBlank { "Not added" })
+                Text("Account", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                ArrowRow("Message") { store.open(PreviewRoute.Messages(null)) }
+                ArrowRow("My stock") { store.open(PreviewRoute.MyStock) }
+                ArrowRow("Requirement") { store.open(PreviewRoute.Requirements) }
+                ArrowRow("Partner Verification") { store.open(PreviewRoute.PartnerVerification) }
+                ArrowRow("Fav dealer") { store.open(PreviewRoute.FavDealers) }
+                OutlineButton("Log out") { SessionManager.logout() }
             }
-            Text("Shaizan Siddiqui", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Text("Dealer account · Preview profile", color = PreviewColor.Muted)
-            ArrowRow("Explore dealer profiles") { store.open(PreviewRoute.DealerNetwork) }
-            Note("This is a design prototype. Account settings and verification are not connected to a live service.")
+        }
+    }
+}
+
+@Composable
+private fun VendorLoginForm(store: PreviewStore) {
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val auth = remember { ApiAuthRepository() }
+    FieldLabel("Username, email or mobile")
+    OutlinedTextField(
+        username,
+        { username = it },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        shape = RoundedCornerShape(12.dp),
+        colors = fieldColors,
+    )
+    FieldLabel("Password")
+    OutlinedTextField(
+        password,
+        { password = it },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        shape = RoundedCornerShape(12.dp),
+        colors = fieldColors,
+    )
+    PrimaryButton(if (busy) "Signing in" else "Vendor login") {
+        if (busy) return@PrimaryButton
+        if (username.isBlank() || password.isBlank()) {
+            store.show("Enter your username and password")
+            return@PrimaryButton
+        }
+        busy = true
+        store.show("Signing in")
+    }
+    LaunchedEffect(busy) {
+        if (!busy || username.isBlank()) return@LaunchedEffect
+        val result = auth.login(LoginRequest(username.trim(), password))
+        busy = false
+        result.onSuccess { session ->
+            SessionManager.login(session)
+            store.show("Logged in as ${session.shopName}")
+        }.onFailure { error ->
+            store.show(error.message ?: "Login failed")
         }
     }
 }
@@ -1025,13 +1115,17 @@ fun RequirementDetailScreen(store: PreviewStore, item: Requirement) {
     Column(Modifier.fillMaxSize()) {
         SheetHeader("Requirement details") { store.back() }
         Page {
-            Text("SAMPLE BUY REQUIREMENT", color = PreviewColor.Amber, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            Text("Connect with a bulk buyer", fontWeight = FontWeight.Bold, fontSize = 24.sp)
-            Text(item.title, fontWeight = FontWeight.SemiBold)
-            Text(item.spec, color = PreviewColor.Muted)
+            Text(item.category.ifBlank { item.spec }, color = PreviewColor.Blue, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text(item.title, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = PreviewColor.Ink)
             Text(item.budget, color = PreviewColor.Blue, fontWeight = FontWeight.Bold)
             Text("${item.place} · ${item.whenLabel}", color = PreviewColor.Muted)
-            Note("Requirements on Home are illustrative. Live quotes and buyer conversations are not connected in this preview.")
+            if (item.quantityLabel.isNotBlank()) Spec("Quantity", item.quantityLabel)
+            Text("What they need", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Note(item.description.ifBlank { item.spec.ifBlank { "No extra description was posted." } })
+            if (item.vendors.isNotBlank()) {
+                Text("Dealers asking", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Note(item.vendors)
+            }
             PrimaryButton("Post your requirement") { store.open(PreviewRoute.PostRequirement) }
         }
     }
@@ -1085,7 +1179,7 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
     var tab by remember { mutableStateOf("Stock") }
     var composing by remember { mutableStateOf(false) }
     var post by remember { mutableStateOf("") }
-    var posts by remember { mutableStateOf(listOf("Fresh stock available. ${seller.name} has sample units ready to discuss.")) }
+    var posts by remember { mutableStateOf(listOf("Fresh stock available from ${seller.name}.")) }
     val stock = store.catalog.filter { it.dealerId == seller.id }
     val following = seller.id in store.followed
     Column(Modifier.fillMaxSize()) {
@@ -1093,7 +1187,7 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
         Page {
             Text("THE PEOPLE BEHIND THE STOCK", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PreviewColor.Muted)
             Initials(seller.initials)
-            Text("Demo dealer", color = PreviewColor.Muted, fontSize = 12.sp)
+            Text(if (seller.badge.isBlank()) "Live dealer" else seller.badge, color = PreviewColor.Muted, fontSize = 12.sp)
             Text(seller.name, fontWeight = FontWeight.Bold, fontSize = 22.sp)
             Text("${seller.city}, India", color = PreviewColor.Muted)
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1101,14 +1195,15 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
                 Column { Text("${stock.sumOf { it.units }}", fontWeight = FontWeight.Bold, fontSize = 18.sp); Text("Units available", fontSize = 12.sp, color = PreviewColor.Muted) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceChip(if (following) "Following" else "Follow dealer", following) {
+                ChoiceChip(if (following) "Saved dealer" else "Fav dealer", following) {
                     store.followed = if (following) store.followed - seller.id else store.followed + seller.id
+                    store.show(if (following) "Removed from Fav dealer" else "Saved in Fav dealer")
                 }
                 ChoiceChip("Message", false) { store.open(PreviewRoute.Messages(seller.id)) }
             }
             Text("About the business", fontWeight = FontWeight.Bold)
             Note(seller.about)
-            Note("This is a sample profile. Business identity and verification have not been checked in this preview.")
+            if (seller.phone.isNotBlank()) Spec("Phone", seller.phone)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Stock", "Posts", "Videos").forEach { name ->
                     ChoiceChip(name, tab == name) { tab = name }
@@ -1154,7 +1249,7 @@ fun NetworkScreen(store: PreviewStore) {
     Column(Modifier.fillMaxSize()) {
         SheetHeader("Dealer network") { store.back() }
         Page {
-            Note("Explore the sample dealer network.")
+            Note("Dealers from live stock.")
             store.dealers.forEach { seller ->
                 InfoCard(seller.name, "${seller.city} · ${seller.badge} ${seller.score}/100", "View dealer profile") {
                     store.open(PreviewRoute.DealerProfile(seller.id))
@@ -1195,6 +1290,7 @@ fun RequirementsScreen(store: PreviewStore) {
     Column(Modifier.fillMaxSize()) {
         SheetHeader("Requirement") { store.back() }
         Page {
+            Note("Live buy requirements from dealers. Open one for the full description, quantity, and who is asking.")
             PrimaryButton("Post a requirement") { store.open(PreviewRoute.PostRequirement) }
             store.requirements().forEach { item -> RequirementCard(store, item) }
         }
@@ -1203,21 +1299,102 @@ fun RequirementsScreen(store: PreviewStore) {
 
 @Composable
 fun PartnerVerificationScreen(store: PreviewStore) {
+    val session by SessionManager.currentSession.collectAsState()
+    val auth = remember { ApiAuthRepository() }
+    var gstin by remember(session?.id) { mutableStateOf(session?.gstin.orEmpty()) }
+    var statusNote by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(session?.id) {
+        val id = session?.id ?: return@LaunchedEffect
+        auth.getVendorStatus(id).onSuccess { fresh ->
+            SessionManager.login(fresh)
+            gstin = fresh.gstin
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         SheetHeader("Partner Verification") { store.back() }
         Page {
-            StatusChip("Pending", amber = true)
-            Text("Partner verification", fontWeight = FontWeight.Bold, fontSize = 24.sp, color = PreviewColor.Ink)
-            Text("Shaizan Siddiqui · Dealer account", color = PreviewColor.Muted)
-            Note("These steps are the preview of partner verification. Nothing is submitted to a live check.")
-            InfoCard("Business details", "Name, city, and trade category are on this profile.", "On file") {
-                store.show("Business details stay on this preview profile")
-            }
-            InfoCard("GSTIN", "Tax registration for the business.", "Add GSTIN") {
-                store.show("GSTIN entry is not connected in this preview")
-            }
-            InfoCard("Address proof", "Shop or warehouse address.", "Upload") {
-                store.show("Document upload is not connected in this preview")
+            val vendor = session
+            if (vendor == null) {
+                Text("Partner verification", fontWeight = FontWeight.Bold, fontSize = 24.sp, color = PreviewColor.Ink)
+                Note("Log in with your vendor account. GST and shop status come from the live server.")
+                VendorLoginForm(store)
+            } else {
+                StatusChip(
+                    if (vendor.shopTrusted) "Verified" else "Pending",
+                    amber = !vendor.shopTrusted,
+                    filled = vendor.shopTrusted,
+                )
+                Text(vendor.shopName, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = PreviewColor.Ink)
+                Text("@${vendor.username}", color = PreviewColor.Muted)
+                InfoCard(
+                    "Active GSTIN",
+                    if (vendor.gstVerified) "GSTIN ${vendor.gstin} is active." else "GSTIN is not verified yet.",
+                    if (vendor.gstVerified) "Verified" else "Needed",
+                ) {}
+                InfoCard(
+                    "Shop photo",
+                    if (vendor.shopPhotoUrl.isNullOrBlank()) "A shop photo is still required for the verified stamp." else "A shop photo is on the account.",
+                    if (vendor.shopPhotoUrl.isNullOrBlank()) "Needed" else "On file",
+                ) {}
+                val profile = vendor.gstProfile
+                if (profile != null && (profile.legalName.isNotBlank() || profile.tradeName.isNotBlank())) {
+                    Text("GST record", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    if (profile.legalName.isNotBlank()) Spec("Legal name", profile.legalName)
+                    if (profile.tradeName.isNotBlank()) Spec("Trade name", profile.tradeName)
+                    if (profile.status.isNotBlank()) Spec("Status", profile.status)
+                    if (profile.address.isNotBlank()) Note(profile.address)
+                }
+                FieldLabel("GSTIN")
+                OutlinedTextField(
+                    gstin,
+                    { gstin = it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(15) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors,
+                )
+                if (statusNote.isNotBlank()) Note(statusNote)
+                PrimaryButton(if (busy) "Checking" else "Check and save GSTIN") {
+                    if (busy) return@PrimaryButton
+                    if (gstin.length != 15) {
+                        store.show("GSTIN must be 15 characters")
+                        return@PrimaryButton
+                    }
+                    busy = true
+                }
+                LaunchedEffect(busy) {
+                    if (!busy) return@LaunchedEffect
+                    val check = auth.gstCheck(gstin)
+                    val checked = check.getOrNull()
+                    if (checked == null || !checked.ok || !checked.verified) {
+                        statusNote = checked?.message?.ifBlank { null } ?: check.exceptionOrNull()?.message ?: "GSTIN was not verified"
+                        store.show(statusNote)
+                        busy = false
+                        return@LaunchedEffect
+                    }
+                    val saved = auth.updateProfile(
+                        vendorId = vendor.id,
+                        shopName = vendor.shopName,
+                        mobile = vendor.mobile,
+                        location = vendor.location,
+                        state = vendor.state,
+                        email = vendor.email,
+                        logo = null,
+                        removeLogo = false,
+                        gstin = gstin,
+                    )
+                    saved.onSuccess { fresh ->
+                        SessionManager.login(fresh)
+                        statusNote = checked.message.ifBlank { "GSTIN saved on the live account." }
+                        store.show("GSTIN saved")
+                    }.onFailure { error ->
+                        statusNote = error.message ?: "Could not save GSTIN"
+                        store.show(statusNote)
+                    }
+                    busy = false
+                }
+                Note("The verified stamp needs both an active GSTIN and a shop photo. The photo can be updated from My Profile in the live vendor app.")
             }
         }
     }
@@ -1232,7 +1409,7 @@ fun FavDealersScreen(store: PreviewStore) {
             if (favourites.isEmpty()) {
                 EmptyState(
                     "No favourite dealers",
-                    "Follow a dealer from their profile and they will show up here.",
+                    "Open a dealer and tap Fav dealer. They stay in this list.",
                     "Browse dealers",
                 ) { store.open(PreviewRoute.DealerNetwork) }
             } else {
@@ -1251,37 +1428,93 @@ fun FavDealersScreen(store: PreviewStore) {
 
 @Composable
 fun MessagesScreen(store: PreviewStore, dealerId: String?) {
-    val threads = listOf(
-        "gts" to "What quantity are you looking for?",
-        "lw" to "Our new stock is ready to explore.",
-        "ish" to "Happy to share the specifications.",
-    )
+    val session by SessionManager.currentSession.collectAsState()
+    val repo = remember { ApiMessageRepository() }
+    var conversations by remember { mutableStateOf<List<Conversation>>(emptyList()) }
+    var thread by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var reload by remember { mutableStateOf(0) }
+    var draft by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    val contactId = dealerId?.toIntOrNull()
+    val title = when {
+        dealerId == null -> "Message"
+        contactId == null -> store.dealer(dealerId).name
+        else -> store.dealers.firstOrNull { it.id == dealerId }?.name ?: "Message"
+    }
+    LaunchedEffect(session?.id, dealerId, reload) {
+        val vendorId = session?.id ?: return@LaunchedEffect
+        loading = true
+        error = ""
+        if (contactId == null) {
+            repo.getConversations(vendorId)
+                .onSuccess { conversations = it }
+                .onFailure { error = it.message ?: "Could not load messages" }
+        } else {
+            repo.getChat(vendorId, contactId)
+                .onSuccess { thread = it }
+                .onFailure { error = it.message ?: "Could not open this chat" }
+        }
+        loading = false
+    }
     Column(Modifier.fillMaxSize()) {
-        SheetHeader(if (dealerId == null) "Message" else store.dealer(dealerId).name) { store.back() }
+        SheetHeader(title) { store.back() }
         Page {
-            if (dealerId == null) {
-                Note("Demo inbox · Messages are not sent to real dealers.")
-                threads.forEach { (id, preview) ->
-                    val seller = store.dealer(id)
-                    InfoCard(seller.name, preview, "Open") { store.open(PreviewRoute.Messages(id)) }
+            val vendor = session
+            if (vendor == null) {
+                Note("Messages use your live vendor inbox. Log in with the same account as the live app.")
+                VendorLoginForm(store)
+            } else if (contactId == null && dealerId != null) {
+                Note("This dealer is not linked to a live vendor id, so a live chat cannot be opened.")
+            } else if (loading && conversations.isEmpty() && thread.isEmpty()) {
+                Note("Loading live messages")
+            } else if (contactId == null) {
+                if (error.isNotBlank()) Note(error)
+                if (conversations.isEmpty()) {
+                    EmptyState("No messages yet", "Chats with other dealers will show here.", "Refresh") {
+                        reload += 1
+                    }
+                } else {
+                    conversations.forEach { conversation ->
+                        InfoCard(
+                            title = conversation.contact_name,
+                            body = conversation.last_message.ifBlank { "No message yet" },
+                            action = if (conversation.unread_count > 0) "${conversation.unread_count} new" else "Open",
+                        ) { store.open(PreviewRoute.Messages(conversation.contact_id.toString())) }
+                    }
                 }
             } else {
-                val seller = store.dealer(dealerId)
-                Note("Demo chat with ${seller.name}. Nothing is sent.")
-                threads.find { it.first == dealerId }?.let { (_, preview) ->
-                    Bubble(preview, mine = false)
+                if (error.isNotBlank()) Note(error)
+                if (thread.isEmpty()) Note("No messages in this chat yet.")
+                thread.forEach { message ->
+                    Bubble(message.message, mine = message.sender_id == vendor.id)
                 }
-                store.notes.filter { it.first == dealerId }.forEach { (_, text) ->
-                    Bubble(text, mine = true)
+                OutlinedTextField(
+                    draft,
+                    { draft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Write a message") },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors,
+                )
+                PrimaryButton(if (sending) "Sending" else "Send") {
+                    if (sending || draft.isBlank()) {
+                        if (draft.isBlank()) store.show("Write a message first")
+                        return@PrimaryButton
+                    }
+                    sending = true
                 }
-                var draft by remember { mutableStateOf("") }
-                OutlinedTextField(draft, { draft = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Write a demo reply") }, shape = RoundedCornerShape(12.dp), colors = fieldColors)
-                PrimaryButton("Send demo reply") {
-                    if (draft.isBlank()) store.show("Write a message first")
-                    else {
-                        store.notes = store.notes + (dealerId to draft)
+                LaunchedEffect(sending) {
+                    if (!sending) return@LaunchedEffect
+                    val text = draft.trim()
+                    val result = repo.sendMessage(SendMessageRequest(vendor.id, contactId, text))
+                    sending = false
+                    result.onSuccess { sent ->
                         draft = ""
-                        store.show("Not sent to the dealer")
+                        thread = thread + sent
+                    }.onFailure { failure ->
+                        store.show(failure.message ?: "Message was not sent")
                     }
                 }
             }
