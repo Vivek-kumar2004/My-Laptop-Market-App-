@@ -3,6 +3,9 @@ package com.mylaptopmarket.designpreview
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -44,7 +48,9 @@ import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -57,6 +63,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -69,13 +76,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import coil3.compose.AsyncImage
 import com.mylaptopmarket.network.SessionManager
+import com.mylaptopmarket.network.VendorSession
 import com.mylaptopmarket.repository.ApiAuthRepository
 import com.mylaptopmarket.repository.ApiMessageRepository
+import com.mylaptopmarket.repository.ApiRequirementRepository
 import com.mylaptopmarket.repository.ChatMessage
 import com.mylaptopmarket.repository.Conversation
-import com.mylaptopmarket.repository.LoginRequest
 import com.mylaptopmarket.repository.SendMessageRequest
+import com.mylaptopmarket.ui.screens.AddRequirementScreen
+import com.mylaptopmarket.ui.screens.ForgotPasswordScreen
+import com.mylaptopmarket.ui.screens.GstDetailsCard
+import com.mylaptopmarket.ui.screens.LoginScreen
+import com.mylaptopmarket.ui.screens.RegisterScreen
+import com.mylaptopmarket.ui.screens.ShopVerifiedStamp
+import com.mylaptopmarket.viewmodel.AddRequirementViewModel
+import com.mylaptopmarket.viewmodel.AuthViewModel
+import com.mylaptopmarket.viewmodel.ProfileViewModel
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -682,95 +700,50 @@ fun OrdersScreen(store: PreviewStore) {
 
 @Composable
 fun ProfileScreen(store: PreviewStore) {
-    val session by SessionManager.currentSession.collectAsState()
-    Column(Modifier.fillMaxSize()) {
-        SheetHeader("My Profile") { store.back() }
-        Page {
-            val vendor = session
-            if (vendor == null) {
-                Text("Vendor login", fontWeight = FontWeight.Bold, fontSize = 22.sp, color = PreviewColor.Ink)
-                Note("Sign in with the same vendor account as the live app. Profile, messages, and partner verification use that account.")
-                VendorLoginForm(store)
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(CircleShape)
-                        .background(PreviewColor.BlueSoft),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        vendor.shopName.take(1).ifBlank { "S" }.uppercase(),
-                        fontWeight = FontWeight.Bold,
-                        color = PreviewColor.BlueDeep,
-                        fontSize = 28.sp,
-                    )
-                }
-                Text(vendor.shopName, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = PreviewColor.Ink)
-                Text("@${vendor.username}", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold)
-                StatusChip(if (vendor.shopTrusted) "Verified seller" else "Verification pending", amber = !vendor.shopTrusted, filled = vendor.shopTrusted)
-                Spec("Mobile", vendor.mobile.ifBlank { "Not added" })
-                Spec("Email", vendor.email.ifBlank { "Not added" })
-                Spec("City", vendor.location.ifBlank { "Not added" })
-                Spec("State", vendor.state.ifBlank { "Not added" })
-                Spec("GSTIN", vendor.gstin.ifBlank { "Not added" })
-                Text("Account", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                ArrowRow("Message") { store.open(PreviewRoute.Messages(null)) }
-                ArrowRow("My stock") { store.open(PreviewRoute.MyStock) }
-                ArrowRow("Requirement") { store.open(PreviewRoute.Requirements) }
-                ArrowRow("Partner Verification") { store.open(PreviewRoute.PartnerVerification) }
-                ArrowRow("Fav dealer") { store.open(PreviewRoute.FavDealers) }
-                OutlineButton("Log out") { SessionManager.logout() }
-            }
-        }
+    val session = SessionManager.currentSession.collectAsState().value
+    if (session == null) {
+        LiveLogin(store)
+    } else {
+        val model = remember(session.id) { ProfileViewModel(ApiAuthRepository()) }
+        com.mylaptopmarket.ui.screens.ProfileScreen(
+            viewModel = model,
+            onBackClick = { store.back() },
+            onAccountDeleted = {
+                SessionManager.logout()
+                store.tab(PreviewRoute.Home)
+            },
+        )
     }
 }
 
 @Composable
-private fun VendorLoginForm(store: PreviewStore) {
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    val auth = remember { ApiAuthRepository() }
-    FieldLabel("Username, email or mobile")
-    OutlinedTextField(
-        username,
-        { username = it },
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        shape = RoundedCornerShape(12.dp),
-        colors = fieldColors,
-    )
-    FieldLabel("Password")
-    OutlinedTextField(
-        password,
-        { password = it },
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        shape = RoundedCornerShape(12.dp),
-        colors = fieldColors,
-    )
-    PrimaryButton(if (busy) "Signing in" else "Vendor login") {
-        if (busy) return@PrimaryButton
-        if (username.isBlank() || password.isBlank()) {
-            store.show("Enter your username and password")
-            return@PrimaryButton
-        }
-        busy = true
-        store.show("Signing in")
-    }
-    LaunchedEffect(busy) {
-        if (!busy || username.isBlank()) return@LaunchedEffect
-        val result = auth.login(LoginRequest(username.trim(), password))
-        busy = false
-        result.onSuccess { session ->
-            SessionManager.login(session)
-            store.show("Logged in as ${session.shopName}")
-        }.onFailure { error ->
-            store.show(error.message ?: "Login failed")
-        }
+fun LiveLogin(store: PreviewStore) {
+    val auth = remember { AuthViewModel(ApiAuthRepository()) }
+    var page by remember { mutableStateOf("login") }
+    when (page) {
+        "register" -> RegisterScreen(
+            viewModel = auth,
+            onRegistered = {
+                page = "login"
+                store.show("Account created. Log in to continue.")
+            },
+            onLoginClick = { page = "login" },
+            onBackClick = { page = "login" },
+        )
+        "forgot" -> ForgotPasswordScreen(
+            viewModel = auth,
+            onResetDone = { page = "login" },
+            onBackClick = { page = "login" },
+        )
+        else -> LoginScreen(
+            viewModel = auth,
+            onLoginSuccess = {},
+            onRegisterClick = { page = "register" },
+            onForgotPasswordClick = { page = "forgot" },
+            onPendingVerification = { store.show("Check your email to finish verification") },
+            onNeedsProfile = { _, _, _ -> store.show("Finish the shop profile after login") },
+            onBackClick = { store.back() },
+        )
     }
 }
 
@@ -1072,8 +1045,7 @@ fun OfferScreen(store: PreviewStore, item: Lot) {
             var sending by remember { mutableStateOf(false) }
             var offerText by remember { mutableStateOf("") }
             if (session == null) {
-                Note("Log in with your vendor account. The offer goes to this dealer’s Message inbox.")
-                VendorLoginForm(store)
+                LiveLogin(store)
             }
             PrimaryButton(if (sending) "Sending" else "Send your offer") {
                 if (sending) return@PrimaryButton
@@ -1101,6 +1073,7 @@ fun OfferScreen(store: PreviewStore, item: Lot) {
                 sending = false
                 result.onSuccess {
                     store.offers = store.offers + OfferDraft(item.id, quantity, unit)
+                    store.messageNames = store.messageNames + (item.dealerId to store.dealer(item.dealerId).name)
                     store.show("Offer sent in Message")
                     store.replace(PreviewRoute.Messages(item.dealerId))
                 }.onFailure { error ->
@@ -1172,45 +1145,13 @@ fun RequirementDetailScreen(store: PreviewStore, item: Requirement) {
 
 @Composable
 fun PostRequirementScreen(store: PreviewStore) {
-    var name by remember { mutableStateOf("") }
-    var qty by remember { mutableStateOf("") }
-    var budget by remember { mutableStateOf("") }
-    var condition by remember { mutableStateOf(conditions.first()) }
-    Column(Modifier.fillMaxSize()) {
-        SheetHeader("Requirements") { store.back() }
-        Page {
-            Note("Tell dealers exactly what your business needs. This is a session-only demo.")
-            FieldLabel("Product name")
-            OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = fieldColors, singleLine = true)
-            FieldLabel("Quantity")
-            OutlinedTextField(qty, { qty = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = fieldColors, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            FieldLabel("Target budget per unit (₹)")
-            OutlinedTextField(budget, { budget = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = fieldColors, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            FieldLabel("Condition")
-            conditions.forEach { option -> ChoiceChip(option, condition == option) { condition = option } }
-            PrimaryButton("Post requirement") {
-                val quantity = qty.toIntOrNull()
-                val money = budget.toIntOrNull()
-                if (name.isBlank() || quantity == null || money == null) {
-                    store.show("Add a product, quantity, and budget")
-                } else {
-                    store.posted = listOf(
-                        Requirement(
-                            id = "local-${store.posted.size}",
-                            title = "$quantity × $name",
-                            spec = condition,
-                            budget = "${rupee(money)} / unit",
-                            place = "Your city",
-                            whenLabel = "Just now",
-                            urgent = false,
-                        ),
-                    ) + store.posted
-                    store.show("Requirement saved on this phone only")
-                    store.tab(PreviewRoute.Home)
-                }
-            }
-        }
+    val session by SessionManager.currentSession.collectAsState()
+    if (session == null) {
+        LiveLogin(store)
+        return
     }
+    val model = remember { AddRequirementViewModel(ApiRequirementRepository()) }
+    AddRequirementScreen(viewModel = model, onBackClick = { store.back() })
 }
 
 @Composable
@@ -1219,18 +1160,81 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
     var composing by remember { mutableStateOf(false) }
     var post by remember { mutableStateOf("") }
     var posts by remember { mutableStateOf(listOf("Fresh stock available from ${seller.name}.")) }
+    var profile by remember(seller.id) { mutableStateOf<VendorSession?>(null) }
+    val auth = remember { ApiAuthRepository() }
     val stock = store.catalog.filter { it.dealerId == seller.id }
     val following = seller.id in store.followed
-    Column(Modifier.fillMaxSize()) {
-        SheetHeader("Dealer profile") { store.back() }
-        Page {
-            Text("THE PEOPLE BEHIND THE STOCK", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PreviewColor.Muted)
-            Initials(seller.initials)
-            if (seller.verified) {
-                Text("Verified", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+    val mine = SessionManager.currentSession.collectAsState().value?.id?.toString() == seller.id
+    LaunchedEffect(seller.id) {
+        val id = seller.id.toIntOrNull() ?: return@LaunchedEffect
+        auth.getVendorStatus(id).onSuccess { profile = it }
+    }
+    val live = profile
+    val shopName = live?.shopName?.takeIf { it.isNotBlank() } ?: seller.name
+    val banner = live?.shopPhotoUrl
+    Column(Modifier.fillMaxSize().background(PreviewColor.Page)) {
+        SheetHeader(shopName) { store.back() }
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(168.dp)
+                    .background(Color(0xFFD6E6FB)),
+            ) {
+                if (!banner.isNullOrBlank()) {
+                    AsyncImage(
+                        model = banner,
+                        contentDescription = "Dealer banner",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
             }
-            Text(seller.name, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-            Text("${seller.city}, India", color = PreviewColor.Muted)
+            Column(
+                Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val logo = live?.logoUrl
+                Box(
+                    Modifier
+                        .size(72.dp)
+                        .clip(CircleShape)
+                        .background(PreviewColor.BlueSoft),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (!logo.isNullOrBlank()) {
+                        AsyncImage(
+                            model = logo,
+                            contentDescription = shopName,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
+                        )
+                    } else {
+                        Text(seller.initials, fontWeight = FontWeight.Bold, color = PreviewColor.BlueDeep)
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(shopName, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = PreviewColor.Ink)
+                    if (!live?.username.isNullOrBlank()) {
+                        Text("@${live?.username}", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold)
+                    }
+                    if (live?.shopTrusted == true || seller.verified) {
+                        Spacer(Modifier.height(6.dp))
+                        ShopVerifiedStamp()
+                    }
+                }
+            }
+            if (banner.isNullOrBlank() && mine) {
+                Note("Add a banner from My Profile. Other dealers see it here.")
+                OutlineButton("Add banner") { store.open(PreviewRoute.Profile) }
+            }
+            Text(live?.location?.ifBlank { seller.city } ?: seller.city, color = PreviewColor.Muted)
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column { Text("${stock.size}", fontWeight = FontWeight.Bold, fontSize = 18.sp); Text("Active listing", fontSize = 12.sp, color = PreviewColor.Muted) }
                 Column { Text("${stock.sumOf { it.units }}", fontWeight = FontWeight.Bold, fontSize = 18.sp); Text("Units available", fontSize = 12.sp, color = PreviewColor.Muted) }
@@ -1240,11 +1244,18 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
                     store.followed = if (following) store.followed - seller.id else store.followed + seller.id
                     store.show(if (following) "Removed from Fav dealer" else "Saved in Fav dealer")
                 }
-                ChoiceChip("Message", false) { store.open(PreviewRoute.Messages(seller.id)) }
+                ChoiceChip("Message", false) {
+                    store.messageNames = store.messageNames + (seller.id to shopName)
+                    store.open(PreviewRoute.Messages(seller.id))
+                }
             }
-            Text("About the business", fontWeight = FontWeight.Bold)
-            Note(seller.about)
-            if (seller.phone.isNotBlank()) Spec("Phone", seller.phone)
+            if (!live?.state.isNullOrBlank()) Spec("State", live?.state.orEmpty())
+            if (!live?.mobile.isNullOrBlank()) Spec("Phone", live?.mobile.orEmpty())
+            else if (seller.phone.isNotBlank()) Spec("Phone", seller.phone)
+            if (!live?.email.isNullOrBlank()) Spec("Email", live?.email.orEmpty())
+            if (!live?.gstin.isNullOrBlank()) Spec("GSTIN", live?.gstin.orEmpty())
+            live?.gstProfile?.let { registry -> GstDetailsCard(registry) }
+            Text("Stock", fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Stock", "Posts", "Videos").forEach { name ->
                     ChoiceChip(name, tab == name) { tab = name }
@@ -1280,6 +1291,7 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
                     Note("Stock walkthroughs from ${seller.name}. No published videos are attached yet.")
                     EmptyState("No dealer videos yet", "Nothing will be uploaded or published.", "Back to stock") { tab = "Stock" }
                 }
+            }
             }
         }
     }
@@ -1358,8 +1370,7 @@ fun PartnerVerificationScreen(store: PreviewStore) {
             val vendor = session
             if (vendor == null) {
                 Text("Partner verification", fontWeight = FontWeight.Bold, fontSize = 24.sp, color = PreviewColor.Ink)
-                Note("Log in with your vendor account. GST and shop status come from the live server.")
-                VendorLoginForm(store)
+                LiveLogin(store)
             } else {
                 StatusChip(
                     if (vendor.shopTrusted) "Verified" else "Pending",
@@ -1499,52 +1510,94 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
         }
         loading = false
     }
-    Column(Modifier.fillMaxSize()) {
-        SheetHeader(title) { store.back() }
-        Page {
-            val vendor = session
-            if (vendor == null) {
-                Note("Messages use your live vendor inbox. Log in with the same account as the live app.")
-                VendorLoginForm(store)
-            } else if (contactId == null && dealerId != null) {
+    val named = dealerId?.let { store.messageNames[it] }
+    val header = named ?: title
+    Column(Modifier.fillMaxSize().background(Color.White)) {
+        SheetHeader(if (contactId == null) "Messages" else header) { store.back() }
+        val vendor = session
+        when {
+            vendor == null -> LiveLogin(store)
+            contactId == null && dealerId != null -> Page {
                 Note("This dealer is not linked to a live vendor id, so a live chat cannot be opened.")
-            } else if (loading && conversations.isEmpty() && thread.isEmpty()) {
-                Note("Loading live messages")
-            } else if (contactId == null) {
-                if (error.isNotBlank()) Note(error)
-                if (conversations.isEmpty()) {
-                    EmptyState("No messages yet", "Chats with other dealers will show here.", "Refresh") {
-                        reload += 1
+            }
+            contactId == null -> {
+                if (loading && conversations.isEmpty()) {
+                    Page { Note("Loading live messages") }
+                } else if (conversations.isEmpty()) {
+                    Page {
+                        if (error.isNotBlank()) Note(error)
+                        EmptyState("No messages yet", "Chats with other dealers will show here.", "Refresh") {
+                            reload += 1
+                        }
                     }
                 } else {
-                    conversations.forEach { conversation ->
-                        InfoCard(
-                            title = conversation.contact_name,
-                            body = conversation.last_message.ifBlank { "No message yet" },
-                            action = if (conversation.unread_count > 0) "${conversation.unread_count} new" else "Open",
-                        ) { store.open(PreviewRoute.Messages(conversation.contact_id.toString())) }
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                        items(conversations, key = { it.contact_id }) { conversation ->
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        store.messageNames = store.messageNames + (conversation.contact_id.toString() to conversation.contact_name)
+                                        store.open(PreviewRoute.Messages(conversation.contact_id.toString()))
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                            ) {
+                                Text(conversation.contact_name, fontWeight = FontWeight.Bold, color = PreviewColor.Ink)
+                                Text(
+                                    conversation.last_message.ifBlank { "No message yet" },
+                                    color = PreviewColor.Muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                 }
-            } else {
-                if (error.isNotBlank()) Note(error)
-                if (thread.isEmpty()) Note("No messages in this chat yet.")
-                thread.forEach { message ->
-                    Bubble(message.message, mine = message.sender_id == vendor.id)
+            }
+            else -> {
+                val listState = rememberLazyListState()
+                LaunchedEffect(thread.size) {
+                    if (thread.isNotEmpty()) listState.animateScrollToItem(thread.lastIndex)
                 }
-                OutlinedTextField(
-                    draft,
-                    { draft = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Write a message") },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = fieldColors,
-                )
-                PrimaryButton(if (sending) "Sending" else "Send") {
-                    if (sending || draft.isBlank()) {
-                        if (draft.isBlank()) store.show("Write a message first")
-                        return@PrimaryButton
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
+                ) {
+                    items(thread, key = { it.id }) { message ->
+                        Bubble(message.message, mine = message.sender_id == vendor.id)
                     }
-                    sending = true
+                }
+                if (error.isNotBlank()) Text(error, color = PreviewColor.Danger, modifier = Modifier.padding(horizontal = 16.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        draft,
+                        { draft = it },
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text("Type a message...") },
+                        shape = RoundedCornerShape(24.dp),
+                        colors = fieldColors,
+                        maxLines = 4,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    IconButton(
+                        onClick = {
+                            if (sending || draft.isBlank()) return@IconButton
+                            sending = true
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(PreviewColor.Blue),
+                    ) {
+                        Icon(Icons.Filled.Send, contentDescription = "Send", tint = Color.White)
+                    }
                 }
                 LaunchedEffect(sending) {
                     if (!sending) return@LaunchedEffect
@@ -1744,9 +1797,17 @@ private fun Bubble(text: String, mine: Boolean) {
             text,
             color = if (mine) Color.White else PreviewColor.Ink,
             modifier = Modifier
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (mine) PreviewColor.Blue else Color.White)
-                .padding(12.dp),
+                .widthIn(max = 280.dp)
+                .clip(
+                    RoundedCornerShape(
+                        topStart = 16.dp,
+                        topEnd = 16.dp,
+                        bottomStart = if (mine) 16.dp else 4.dp,
+                        bottomEnd = if (mine) 4.dp else 16.dp,
+                    ),
+                )
+                .background(if (mine) Color(0xFF1A73E8) else Color(0xFFF1F3F4))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
         )
     }
 }

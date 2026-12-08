@@ -147,6 +147,7 @@ class PreviewStore {
     var orders by mutableStateOf(listOf<PreviewOrder>())
     var disputes by mutableStateOf(setOf<String>())
     var notes by mutableStateOf(listOf<Pair<String, String>>())
+    var messageNames by mutableStateOf(mapOf<String, String>())
     var toast by mutableStateOf<String?>(null)
     var menuOpen by mutableStateOf(false)
     var ready by mutableStateOf(false)

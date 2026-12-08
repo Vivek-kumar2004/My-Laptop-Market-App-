@@ -169,6 +169,45 @@ fun ProfileScreen(
                     modifier = Modifier.padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    val bannerModel = shopPhoto ?: vendor?.shopPhotoUrl
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(132.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(PrimaryLight),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (bannerModel != null) {
+                            AsyncImage(
+                                model = bannerModel,
+                                contentDescription = "Profile banner",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Text("Add a profile banner", color = TextSecondary, fontSize = 13.sp)
+                        }
+                    }
+                    ImagePicker(
+                        selectionLimit = 1,
+                        onImagesSelected = { bytes ->
+                            shopPhoto = bytes.firstOrNull()
+                            if (shopPhoto != null) dirty = true
+                        }
+                    ) { onClick ->
+                        TextButton(onClick = onClick) {
+                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Change banner", color = PrimaryBlue, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Text(
+                        "Other dealers see this banner when they open your profile.",
+                        fontSize = 12.sp,
+                        color = TextSecondary
+                    )
+                    Spacer(Modifier.height(8.dp))
                     Box(
                         modifier = Modifier
                             .size(96.dp)
@@ -345,7 +384,7 @@ fun ProfileScreen(
                 modifier = Modifier.fillMaxWidth()
             )
             Text(
-                "We check this number on the GST registry. An active GSTIN plus a shop photo adds the verified stamp.",
+                "We check this number on the GST registry. An active GSTIN plus a shop photo adds the verified stamp. The shop photo is also the banner on your dealer profile.",
                 fontSize = 12.sp,
                 color = TextSecondary
             )

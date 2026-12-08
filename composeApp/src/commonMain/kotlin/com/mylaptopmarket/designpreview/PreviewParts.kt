@@ -520,6 +520,7 @@ fun BottomNav(store: PreviewStore) {
                 "Home" -> store.route is PreviewRoute.Home
                 "Market" -> store.route is PreviewRoute.Market || store.route is PreviewRoute.Saved
                 "Videos" -> store.route is PreviewRoute.Videos
+                "Profile" -> store.route is PreviewRoute.Profile
                 else -> false
             }
             Column(

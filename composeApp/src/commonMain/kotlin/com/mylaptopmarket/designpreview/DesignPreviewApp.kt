@@ -84,6 +84,7 @@ fun DesignPreviewApp() {
     val showTabs = store.route is PreviewRoute.Home ||
         store.route is PreviewRoute.Market ||
         store.route is PreviewRoute.Saved ||
+        store.route is PreviewRoute.Profile ||
         (store.route is PreviewRoute.Videos && store.stack.size == 1)
     Box(Modifier.fillMaxSize()) {
     Scaffold(
