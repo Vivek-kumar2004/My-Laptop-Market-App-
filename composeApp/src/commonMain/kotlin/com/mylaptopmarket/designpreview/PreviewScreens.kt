@@ -28,11 +28,21 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AddAPhoto
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.LaptopMac
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Monitor
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Usb
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -45,8 +55,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -221,39 +236,539 @@ private fun RequirementCard(store: PreviewStore, item: Requirement) {
     }
 }
 
+private val SellBlue = Color(0xFF0B57D0)
+private val SellInk = Color(0xFF191B23)
+private val SellMuted = Color(0xFF5C5E67)
+private val SellLine = Color(0xFFE2E8F0)
+private val SellTrack = Color(0xFFE7E7F2)
+private val SellPill = Color(0xFFEEF0FF)
+private val SellSoft = Color(0xFFF3F3FD)
+
 @Composable
 fun SellScreen(store: PreviewStore) {
-    var name by remember { mutableStateOf("") }
-    var qty by remember { mutableStateOf("") }
-    var price by remember { mutableStateOf("") }
-    var condition by remember { mutableStateOf(conditions.first()) }
-    Column(Modifier.fillMaxSize()) {
-        SheetHeader("Sell stock") { store.back() }
-        Page {
-            Note("Tell buyers what you have in stock. This is a session-only demo.")
-            FieldLabel("Product name")
-            OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("e.g. HP EliteBook 840 G7") }, shape = RoundedCornerShape(12.dp), colors = fieldColors, singleLine = true)
-            FieldLabel("Quantity")
-            OutlinedTextField(qty, { qty = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("e.g. 50") }, shape = RoundedCornerShape(12.dp), colors = fieldColors, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            FieldLabel("Price per unit (₹)")
-            OutlinedTextField(price, { price = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("e.g. 24500") }, shape = RoundedCornerShape(12.dp), colors = fieldColors, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            FieldLabel("Condition")
-            conditions.forEach { option ->
-                ChoiceChip(option, condition == option) { condition = option }
+    val form = store.sell
+    val step = form.step
+    Column(Modifier.fillMaxSize().background(Color(0xFFF4F7FB))) {
+        SellHeader(step) { store.back() }
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+        ) {
+            SellCard(
+                title = sellStepTitle(step),
+                required = step !in setOf(5, 7, 9),
+                hint = sellStepHint(step),
+            ) {
+                when (step) {
+                    1 -> SellInput(
+                        value = form.name,
+                        onValue = { form.name = it },
+                        placeholder = "e.g. HP EliteBook 840 G7",
+                    )
+                    2 -> SellInput(
+                        value = form.quantity,
+                        onValue = { form.quantity = it.filter(Char::isDigit) },
+                        placeholder = "e.g. 50",
+                        number = true,
+                        suffix = "units",
+                    )
+                    3 -> SellCategoryMenu(form.category) { form.category = it }
+                    4 -> SellInput(
+                        value = form.description,
+                        onValue = { form.description = it },
+                        placeholder = "e.g. Core i5 10th Gen, 16 GB RAM, 512 GB NVMe SSD, 80%+ battery health, original adapters included.",
+                        singleLine = false,
+                    )
+                    5 -> SellConditionPicker(form.condition) { form.condition = it }
+                    6 -> {
+                        Text("Original price (₹)", color = SellInk, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        SellInput(
+                            value = form.originalPrice,
+                            onValue = { form.originalPrice = it.filter(Char::isDigit) },
+                            placeholder = "e.g. 28500",
+                            number = true,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Text("Selling price (₹)", color = SellInk, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        SellInput(
+                            value = form.sellingPrice,
+                            onValue = { form.sellingPrice = it.filter(Char::isDigit) },
+                            placeholder = "e.g. 24500",
+                            number = true,
+                        )
+                    }
+                    7 -> SellUploadTile(
+                        icon = if (form.frontPhoto) Icons.Outlined.Check else Icons.Outlined.AddAPhoto,
+                        title = if (form.frontPhoto) "Front photo added" else "Tap to upload front photo",
+                        subtitle = if (form.frontPhoto) "Tap to remove" else "JPG or PNG, up to 10 MB",
+                        added = form.frontPhoto,
+                    ) { form.frontPhoto = !form.frontPhoto }
+                    8 -> SellImageGrid(form.images, { if (form.images < sellImageSlots.size) form.images += 1 }) {
+                        if (form.images > 0) form.images -= 1
+                    }
+                    else -> SellUploadTile(
+                        icon = if (form.video) Icons.Outlined.Check else Icons.Outlined.Videocam,
+                        title = if (form.video) "Stock video added" else "Tap to upload stock video",
+                        subtitle = if (form.video) "Tap to remove · demo clip" else "MP4 or MOV, up to 60 seconds",
+                        added = form.video,
+                    ) { form.video = !form.video }
+                }
             }
-            PrimaryButton("Create stock draft") {
-                val quantity = qty.toIntOrNull()
-                val unit = price.toIntOrNull()
-                if (name.isBlank() || quantity == null || unit == null) {
-                    store.show("Add a name, quantity, and price")
-                } else {
-                    store.drafts = store.drafts + SellDraft(name, quantity, unit, condition)
-                    store.show("Draft saved on this phone only")
-                    store.back()
+        }
+        Column(
+            Modifier
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (step == 9) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SellPrevious { store.back() }
+                    SellContinue("Create stock draft", Modifier.weight(1f)) { publishSell(store, keepVideo = true) }
+                }
+                SellSkip("Skip video & publish") { publishSell(store, keepVideo = false) }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (step > 1) SellPrevious { store.back() }
+                    SellContinue("Continue", Modifier.weight(1f)) { advanceSell(store) }
+                }
+                if (step == 5 || step == 7) {
+                    SellSkip("Skip this optional step") { skipSellOptional(store) }
                 }
             }
         }
     }
+}
+
+private fun sellDraftSummary(draft: SellDraft): String {
+    val grade = draft.condition.ifBlank { "Condition skipped" }
+    val media = buildList {
+        if (draft.frontPhoto) add("front photo")
+        if (draft.imageCount > 0) add("${draft.imageCount} photos")
+        if (draft.video) add("video")
+    }.joinToString(", ").ifBlank { "no media" }
+    val category = draft.category.ifBlank { "Uncategorised" }
+    return "$category · ${draft.quantity} units\n${rupee(draft.price)} selling · $grade\n$media · Draft only"
+}
+
+private fun sellStepTitle(step: Int): String = when (step) {
+    1 -> "Product"
+    2 -> "Stock quantity"
+    3 -> "Category"
+    4 -> "Description"
+    5 -> "Condition"
+    6 -> "Price"
+    7 -> "Front photo"
+    8 -> "Product images"
+    else -> "Video"
+}
+
+private fun sellStepHint(step: Int): String = when (step) {
+    1 -> "Name the lot buyers will see on the market."
+    2 -> "Enter total available units in this lot manually."
+    3 -> "Choose the hardware category from the dropdown menu."
+    4 -> "Add CPU, RAM, SSD, battery health, and adapter details manually."
+    5 -> "Select the cosmetic and hardware grade of the stock."
+    6 -> "Set both original reference price and your B2B selling price per unit."
+    7 -> "Upload a clean cover photo of the laptop lid or front view."
+    8 -> "Add photos of keyboard, ports, screen, and bulk lot stack."
+    else -> "Upload a 15–30s inspection clip to feature in Stock Shorts."
+}
+
+private fun advanceSell(store: PreviewStore) {
+    val form = store.sell
+    val problem = when (form.step) {
+        1 -> if (form.name.isBlank()) "Add the product name" else null
+        2 -> if ((form.quantity.toIntOrNull() ?: 0) < 1) "Enter the number of units" else null
+        3 -> if (form.category.isBlank()) "Choose a category" else null
+        4 -> if (form.description.isBlank()) "Add a description" else null
+        6 -> when {
+            form.originalPrice.isBlank() -> "Enter the original price"
+            form.sellingPrice.isBlank() -> "Enter the selling price"
+            else -> null
+        }
+        8 -> if (form.images < 1) "Add at least one product photo" else null
+        else -> null
+    }
+    if (problem != null) store.show(problem) else if (form.step < 9) form.step += 1
+}
+
+private fun skipSellOptional(store: PreviewStore) {
+    val form = store.sell
+    when (form.step) {
+        5 -> {
+            form.condition = ""
+            form.step = 6
+        }
+        7 -> {
+            form.frontPhoto = false
+            form.step = 8
+        }
+    }
+}
+
+private fun publishSell(store: PreviewStore, keepVideo: Boolean) {
+    val form = store.sell
+    val quantity = form.quantity.toIntOrNull()
+    val price = form.sellingPrice.toIntOrNull()
+    if (form.name.isBlank() || quantity == null || price == null || form.category.isBlank() || form.images < 1) {
+        store.show("Finish the required steps before publishing")
+        return
+    }
+    store.drafts = store.drafts + SellDraft(
+        name = form.name.trim(),
+        quantity = quantity,
+        price = price,
+        condition = form.condition,
+        category = form.category,
+        description = form.description.trim(),
+        originalPrice = form.originalPrice.toIntOrNull() ?: 0,
+        frontPhoto = form.frontPhoto,
+        imageCount = form.images,
+        video = keepVideo && form.video,
+    )
+    form.reset()
+    store.show("Draft saved on this phone only")
+    store.back()
+}
+
+@Composable
+private fun SellHeader(step: Int, onBack: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Color.White)
+            .border(width = 1.dp, color = SellLine)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = SellInk)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text("Sell stock", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 22.sp, color = SellInk)
+            Text(
+                "Step $step of 9",
+                color = Color(0xFF0041A2),
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(SellPill)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(SellTrack),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(step / 9f)
+                    .background(SellBlue),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SellCard(
+    title: String,
+    required: Boolean,
+    hint: String,
+    content: @Composable () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White)
+            .border(1.dp, SellLine, RoundedCornerShape(16.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 20.sp, color = SellInk)
+            if (required) {
+                Text("Required", color = Color(0xFF0041A2), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            } else {
+                Text(
+                    "Optional",
+                    color = SellMuted,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(SellSoft)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+        }
+        Text(hint, color = SellMuted, fontSize = 14.sp, lineHeight = 20.sp)
+        content()
+    }
+}
+
+@Composable
+private fun SellInput(
+    value: String,
+    onValue: (String) -> Unit,
+    placeholder: String,
+    number: Boolean = false,
+    singleLine: Boolean = true,
+    suffix: String? = null,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValue,
+        modifier = Modifier.fillMaxWidth(),
+        placeholder = { Text(placeholder, color = SellMuted) },
+        suffix = suffix?.let { label -> { Text(label, color = SellMuted, fontWeight = FontWeight.SemiBold) } },
+        shape = RoundedCornerShape(12.dp),
+        colors = fieldColors,
+        singleLine = singleLine,
+        minLines = if (singleLine) 1 else 5,
+        keyboardOptions = KeyboardOptions(keyboardType = if (number) KeyboardType.Number else KeyboardType.Text),
+    )
+}
+
+@Composable
+private fun SellCategoryMenu(selected: String, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.White)
+                .border(1.dp, if (open) SellBlue else SellLine, RoundedCornerShape(12.dp))
+                .clickable { open = !open }
+                .padding(horizontal = 14.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (selected.isBlank()) "Choose category" else selected,
+                modifier = Modifier.weight(1f),
+                color = if (selected.isBlank()) SellMuted else SellInk,
+                fontSize = 16.sp,
+            )
+            Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = SellMuted)
+        }
+        if (open) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, SellLine, RoundedCornerShape(12.dp))
+                    .background(Color.White),
+            ) {
+                sellCategories.forEach { option ->
+                    Text(
+                        option,
+                        color = if (option == selected) SellBlue else SellInk,
+                        fontWeight = if (option == selected) FontWeight.SemiBold else FontWeight.Normal,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onSelect(option)
+                                open = false
+                            }
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SellConditionPicker(selected: String, onSelect: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        sellConditions.forEach { option ->
+            val on = option == selected
+            Text(
+                option,
+                color = if (on) Color.White else SellInk,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (on) SellBlue else Color.White)
+                    .border(1.dp, if (on) SellBlue else SellLine, RoundedCornerShape(999.dp))
+                    .clickable { onSelect(option) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SellUploadTile(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    added: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (added) Color(0xFFE8F0FE) else SellSoft)
+            .dashedBorder(if (added) SellBlue else SellLine, 16.dp)
+            .clickable(onClick = onClick)
+            .padding(vertical = 28.dp, horizontal = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(SellPill),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = SellBlue)
+        }
+        Text(title, color = SellInk, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text(subtitle, color = SellMuted, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun SellImageGrid(count: Int, onAdd: () -> Unit, onRemove: () -> Unit) {
+    val cells = listOf("add") + sellImageSlots
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        cells.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { cell ->
+                    if (cell == "add") {
+                        SellImageCell(
+                            icon = Icons.Outlined.AddPhotoAlternate,
+                            label = "Add photos",
+                            filled = false,
+                            modifier = Modifier.weight(1f),
+                            onClick = onAdd,
+                        )
+                    } else {
+                        val index = sellImageSlots.indexOf(cell)
+                        val filled = index < count
+                        SellImageCell(
+                            icon = sellSlotIcon(cell),
+                            label = cell,
+                            filled = filled,
+                            modifier = Modifier.weight(1f),
+                            onClick = { if (filled) onRemove() },
+                        )
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        Text(
+            if (count == 0) "Tap Add photos for each view." else "$count of ${sellImageSlots.size} added. Tap a filled photo to remove the last one.",
+            color = SellMuted,
+            fontSize = 12.sp,
+        )
+    }
+}
+
+@Composable
+private fun SellImageCell(
+    icon: ImageVector,
+    label: String,
+    filled: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier
+            .height(96.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (filled) Color(0xFFE8F0FE) else SellSoft)
+            .then(if (filled) Modifier.border(1.dp, SellBlue, RoundedCornerShape(12.dp)) else Modifier.dashedBorder(SellLine, 12.dp))
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = if (label == "Add photos" || filled) SellBlue else SellMuted)
+        Spacer(Modifier.height(4.dp))
+        Text(label, color = if (label == "Add photos") SellBlue else SellMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+private fun sellSlotIcon(slot: String): ImageVector = when (slot) {
+    "Keyboard" -> Icons.Outlined.LaptopMac
+    "Ports" -> Icons.Outlined.Usb
+    "Screen" -> Icons.Outlined.Monitor
+    else -> Icons.Outlined.Inventory2
+}
+
+@Composable
+private fun SellPrevious(onClick: () -> Unit) {
+    Text(
+        "Previous",
+        color = SellInk,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 15.sp,
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color.White)
+            .border(1.dp, SellLine, RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+    )
+}
+
+@Composable
+private fun SellContinue(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(SellBlue)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+    }
+}
+
+@Composable
+private fun SellSkip(label: String, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Text(
+            label,
+            color = SellMuted,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 15.sp,
+            modifier = Modifier
+                .clickable(onClick = onClick)
+                .padding(vertical = 8.dp, horizontal = 12.dp),
+        )
+    }
+}
+
+private fun Modifier.dashedBorder(color: Color, radius: androidx.compose.ui.unit.Dp): Modifier = drawBehind {
+    val stroke = 2.dp.toPx()
+    drawRoundRect(
+        color = color,
+        style = Stroke(width = stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f)),
+        cornerRadius = CornerRadius(radius.toPx(), radius.toPx()),
+    )
 }
 
 @Composable
@@ -292,7 +807,7 @@ fun OrdersScreen(store: PreviewStore) {
                 store.drafts.forEach { draft ->
                     InfoCard(
                         title = draft.name,
-                        body = "${draft.quantity} units · ${rupee(draft.price)} · ${draft.condition}\nDraft only. Not listed live.",
+                        body = sellDraftSummary(draft),
                         action = "Edit is session-only",
                     ) { store.show("Drafts stay on this phone until you close the preview") }
                 }
@@ -803,7 +1318,7 @@ fun MyStockScreen(store: PreviewStore) {
                 store.drafts.forEach { draft ->
                     InfoCard(
                         title = draft.name,
-                        body = "${draft.quantity} units · ${rupee(draft.price)} · ${draft.condition}",
+                        body = sellDraftSummary(draft),
                         action = "Draft only",
                     ) { store.show("This draft is not listed on the live market") }
                 }

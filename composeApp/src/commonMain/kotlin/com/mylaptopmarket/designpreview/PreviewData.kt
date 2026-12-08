@@ -51,7 +51,41 @@ data class SellDraft(
     val quantity: Int,
     val price: Int,
     val condition: String,
+    val category: String = "",
+    val description: String = "",
+    val originalPrice: Int = 0,
+    val frontPhoto: Boolean = false,
+    val imageCount: Int = 0,
+    val video: Boolean = false,
 )
+
+class SellWizard {
+    var step by mutableStateOf(1)
+    var name by mutableStateOf("")
+    var quantity by mutableStateOf("")
+    var category by mutableStateOf("")
+    var description by mutableStateOf("")
+    var condition by mutableStateOf("")
+    var originalPrice by mutableStateOf("")
+    var sellingPrice by mutableStateOf("")
+    var frontPhoto by mutableStateOf(false)
+    var images by mutableStateOf(0)
+    var video by mutableStateOf(false)
+
+    fun reset() {
+        step = 1
+        name = ""
+        quantity = ""
+        category = ""
+        description = ""
+        condition = ""
+        originalPrice = ""
+        sellingPrice = ""
+        frontPhoto = false
+        images = 0
+        video = false
+    }
+}
 
 data class PreviewOrder(
     val id: String,
@@ -108,6 +142,7 @@ class PreviewStore {
     var ready by mutableStateOf(false)
     var failed by mutableStateOf(false)
     var orderSide by mutableStateOf("Buying")
+    val sell = SellWizard()
 
     val route: PreviewRoute get() = stack.last()
 
@@ -125,6 +160,10 @@ class PreviewStore {
     }
 
     fun back() {
+        if (route is PreviewRoute.Sell && sell.step > 1) {
+            sell.step -= 1
+            return
+        }
         if (stack.size > 1) stack = stack.dropLast(1)
     }
 
@@ -246,4 +285,20 @@ val cities = listOf("All locations", "New Delhi", "Mumbai", "Bengaluru", "Pune")
 val sorts = listOf("Recommended", "Price: low to high", "Price: high to low")
 val brands = listOf("All stock", "HP", "Dell", "Lenovo")
 val conditions = listOf("Excellent — Grade A+", "Very good — Grade A", "Good — Grade B")
+val sellCategories = listOf(
+    "Business Laptops",
+    "Workstations",
+    "Monitors",
+    "Desktops & Mini PCs",
+    "Accessories & Parts",
+)
+val sellConditions = listOf(
+    "Excellent — Grade A+",
+    "Very good — Grade A",
+    "Good — Grade B",
+    "Fair — Grade C",
+    "Poor",
+    "Scrap",
+)
+val sellImageSlots = listOf("Keyboard", "Ports", "Screen", "Lot stack")
 val shipmentSteps = listOf("Offer accepted", "Packed", "Shipped", "Out for delivery", "Delivered")
