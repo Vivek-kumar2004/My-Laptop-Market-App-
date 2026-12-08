@@ -169,10 +169,6 @@ class PreviewStore {
     }
 
     fun back() {
-        if (route is PreviewRoute.Sell && sell.step > 1) {
-            sell.step -= 1
-            return
-        }
         if (stack.size > 1) stack = stack.dropLast(1)
     }
 
