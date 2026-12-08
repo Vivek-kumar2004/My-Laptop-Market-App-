@@ -12,6 +12,7 @@ data class Dealer(
     val score: Int,
     val initials: String,
     val about: String,
+    val phone: String = "",
 )
 
 data class Lot(
@@ -28,6 +29,10 @@ data class Lot(
     val price: Int,
     val city: String,
     val dealerId: String,
+    val imageUrl: String = "",
+    val description: String = "",
+    val category: String = "",
+    val originalPrice: Int = 0,
 )
 
 data class Requirement(
@@ -141,6 +146,10 @@ class PreviewStore {
     var menuOpen by mutableStateOf(false)
     var ready by mutableStateOf(false)
     var failed by mutableStateOf(false)
+    var loadError by mutableStateOf("")
+    var reload by mutableStateOf(0)
+    var catalog by mutableStateOf(emptyList<Lot>())
+    var dealers by mutableStateOf(emptyList<Dealer>())
     var orderSide by mutableStateOf("Buying")
     val sell = SellWizard()
 
@@ -176,10 +185,38 @@ class PreviewStore {
         toast = message
     }
 
+    fun retry() {
+        failed = false
+        ready = false
+        loadError = ""
+        reload += 1
+    }
+
+    fun applyCatalog(lots: List<Lot>, shops: List<Dealer>) {
+        catalog = lots
+        dealers = shops
+        if (brand != "All stock" && brandOptions().none { it == brand }) brand = "All stock"
+        if (city != "All locations" && locationOptions().none { it == city }) city = "All locations"
+    }
+
+    fun brandOptions(): List<String> {
+        val names = catalog.map { it.brand }.filter { it.isNotBlank() }
+            .groupingBy { it }.eachCount().entries
+            .sortedByDescending { it.value }
+            .map { it.key }
+            .take(6)
+        return listOf("All stock") + names
+    }
+
+    fun locationOptions(): List<String> {
+        val names = catalog.map { it.city }.filter { it.isNotBlank() && it != "India" }.distinct().sorted()
+        return listOf("All locations") + names
+    }
+
     fun lots(): List<Lot> {
         val needle = query.trim()
-        var list = previewLots.filter { lot ->
-            val dealer = dealer(lot.dealerId)
+        var list = catalog.filter { lot ->
+            val dealer = this.dealer(lot.dealerId)
             val brandOk = brand == "All stock" || lot.brand.equals(brand, ignoreCase = true) ||
                 (brand == "HP" && lot.brand == "HP") ||
                 (brand == "Dell" && lot.brand == "Dell") ||
@@ -210,9 +247,11 @@ fun rupee(amount: Int): String {
     return "₹$grouped,$tail"
 }
 
-fun dealer(id: String): Dealer = previewDealers.first { it.id == id }
+fun PreviewStore.dealer(id: String): Dealer = dealers.firstOrNull { it.id == id }
+    ?: Dealer(id, "Dealer", "India", "Live", 0, "DL", "This shop is not in the current stock list.")
 
-fun lot(id: String): Lot = previewLots.first { it.id == id }
+fun PreviewStore.lot(id: String): Lot = catalog.firstOrNull { it.id == id }
+    ?: Lot(id, "", "Stock unavailable", "", "", "", "", 0, 0, 0, 0, "", id)
 
 val previewDealers = listOf(
     Dealer(

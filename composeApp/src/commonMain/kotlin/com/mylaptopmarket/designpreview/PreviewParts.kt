@@ -44,6 +44,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -371,8 +373,38 @@ fun LaptopArt(brand: String, modifier: Modifier = Modifier, onPlay: (() -> Unit)
 }
 
 @Composable
+fun LotPhoto(lot: Lot, modifier: Modifier = Modifier, onPlay: (() -> Unit)? = null) {
+    if (lot.imageUrl.isBlank()) {
+        LaptopArt(lot.brand, modifier, onPlay)
+        return
+    }
+    Box(modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFFE7EEF6))) {
+        AsyncImage(
+            model = lot.imageUrl,
+            contentDescription = lot.name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (onPlay != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(8.dp)
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .clickable(onClick = onPlay),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.PlayArrow, contentDescription = "Play", tint = PreviewColor.Blue, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
 fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
-    val dealer = dealer(lot.dealerId)
+    val dealer = store.dealer(lot.dealerId)
     val saved = lot.id in store.saved
     Column(
         modifier = modifier
@@ -383,7 +415,7 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
             .padding(10.dp),
     ) {
         Box {
-            LaptopArt(lot.brand, Modifier.fillMaxWidth().height(96.dp)) { store.open(PreviewRoute.Videos(lot.id)) }
+            LotPhoto(lot, Modifier.fillMaxWidth().height(96.dp)) { store.open(PreviewRoute.Videos(lot.id)) }
             Icon(
                 if (saved) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
                 contentDescription = "Save",
@@ -400,15 +432,28 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.height(8.dp))
         Text(lot.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = PreviewColor.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text("${lot.cpu} · ${lot.generation}", fontSize = 12.sp, color = PreviewColor.Muted)
-        Text("${lot.ram} · ${lot.storage}", fontSize = 12.sp, color = PreviewColor.Muted)
-        Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            GradeChip("A: ${lot.gradeA}", amber = false)
-            GradeChip("B: ${lot.gradeB}", amber = true)
+        Text(
+            listOf(lot.cpu, lot.generation).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { lot.category.ifBlank { "Live stock" } },
+            fontSize = 12.sp,
+            color = PreviewColor.Muted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val memory = listOf(lot.ram, lot.storage).filter { it.isNotBlank() }.joinToString(" · ")
+        if (memory.isNotBlank()) {
+            Text(memory, fontSize = 12.sp, color = PreviewColor.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(6.dp))
-        Text("Battery 80%+", fontSize = 12.sp, color = PreviewColor.Muted)
+        if (lot.gradeA > 0 || lot.gradeB > 0) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                GradeChip("A: ${lot.gradeA}", amber = false)
+                GradeChip("B: ${lot.gradeB}", amber = true)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("Battery 80%+", fontSize = 12.sp, color = PreviewColor.Muted)
+        } else if (lot.category.isNotBlank()) {
+            GradeChip(lot.category, amber = false)
+        }
         Text("${lot.units} units", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = PreviewColor.Blue)
         Text(rupee(lot.price), fontWeight = FontWeight.Bold, fontSize = 16.sp, color = PreviewColor.Ink)
         Text("/unit", fontSize = 11.sp, color = PreviewColor.Muted)
@@ -424,7 +469,11 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.clickable { store.open(PreviewRoute.DealerProfile(dealer.id)) },
         )
-        Text("✓ ${dealer.badge}  ${dealer.score}/100", fontSize = 11.sp, color = PreviewColor.Green)
+        Text(
+            if (dealer.score > 0) "✓ ${dealer.badge}  ${dealer.score}/100" else "✓ ${dealer.badge}",
+            fontSize = 11.sp,
+            color = PreviewColor.Green,
+        )
         Spacer(Modifier.height(8.dp))
         PrimaryButton("Make Offer") { store.open(PreviewRoute.MakeOffer(lot.id)) }
         Spacer(Modifier.height(6.dp))
@@ -527,7 +576,7 @@ fun EmptyState(title: String, body: String, action: String, onClick: () -> Unit)
 }
 
 @Composable
-fun ErrorState(onRetry: () -> Unit) {
+fun ErrorState(detail: String = "", onRetry: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -536,9 +585,13 @@ fun ErrorState(onRetry: () -> Unit) {
             .background(PreviewColor.DangerBg)
             .padding(16.dp),
     ) {
-        Text("Could not load stock", fontWeight = FontWeight.Bold, color = PreviewColor.Danger)
+        Text("Could not load live stock", fontWeight = FontWeight.Bold, color = PreviewColor.Danger)
         Spacer(Modifier.height(6.dp))
-        Text("This is a preview error state. Nothing was requested from the live server.", fontSize = 13.sp, color = PreviewColor.Ink)
+        Text(
+            detail.ifBlank { "Check the internet connection and try again." },
+            fontSize = 13.sp,
+            color = PreviewColor.Ink,
+        )
         Spacer(Modifier.height(12.dp))
         PrimaryButton("Try again", onClick = onRetry)
     }

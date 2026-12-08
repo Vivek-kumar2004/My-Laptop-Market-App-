@@ -98,7 +98,7 @@ fun HomeScreen(store: PreviewStore) {
             return
         }
         if (store.failed) {
-            Page { ErrorState { store.failed = false } }
+            Page { ErrorState(store.loadError) { store.retry() } }
             return
         }
         Page {
@@ -140,7 +140,7 @@ fun HomeScreen(store: PreviewStore) {
                 androidx.compose.material3.Icon(Icons.Outlined.Place, contentDescription = null, tint = PreviewColor.Blue, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Selected stock across India", modifier = Modifier.weight(1f), color = PreviewColor.Blue, fontSize = 13.sp)
-                Text("DEMO", color = PreviewColor.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("LIVE", color = PreviewColor.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -159,7 +159,7 @@ fun HomeScreen(store: PreviewStore) {
             store.requirements().forEach { item ->
                 RequirementCard(store, item)
             }
-            Text("Demo stock & dealers · Session-only preview", color = PreviewColor.Muted, fontSize = 12.sp)
+            Text("Live stock from My Laptop Market", color = PreviewColor.Muted, fontSize = 12.sp)
         }
     }
 }
@@ -181,12 +181,14 @@ fun MarketScreen(store: PreviewStore, savedOnly: Boolean) {
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                brands.forEach { brand ->
+                store.brandOptions().forEach { brand ->
                     ChoiceChip(brand, store.brand == brand) { store.brand = brand }
                 }
             }
             if (!store.ready) {
                 SkeletonCards()
+            } else if (store.failed) {
+                ErrorState(store.loadError) { store.retry() }
             } else if (lots.isEmpty()) {
                 EmptyState(
                     title = if (savedOnly) "Your shortlist starts here" else "No matching stock",
@@ -206,7 +208,7 @@ fun MarketScreen(store: PreviewStore, savedOnly: Boolean) {
                     }
                 }
             }
-            Text("Demo stock & dealers · Session-only preview", color = PreviewColor.Muted, fontSize = 12.sp)
+            Text("Live stock from My Laptop Market", color = PreviewColor.Muted, fontSize = 12.sp)
         }
     }
 }
@@ -789,7 +791,7 @@ fun OrdersScreen(store: PreviewStore) {
                     ) { store.tab(PreviewRoute.Market) }
                 } else {
                     store.orders.forEach { order ->
-                        val item = lot(order.lotId)
+                        val item = store.lot(order.lotId)
                         InfoCard(
                             title = item.name,
                             body = "${order.quantity} units · ${rupee(order.price)} / unit\n${shipmentSteps[order.step]}",
@@ -840,7 +842,26 @@ fun ProfileScreen(store: PreviewStore) {
 
 @Composable
 fun VideosScreen(store: PreviewStore) {
-    val lots = previewLots
+    val lots = store.catalog
+    if (lots.isEmpty()) {
+        Column(Modifier.fillMaxSize()) {
+            if (!store.ready) {
+                Page { SkeletonCards() }
+            } else if (store.failed) {
+                Page { ErrorState(store.loadError) { store.retry() } }
+            } else {
+                Page {
+                    EmptyState("No live stock yet", "The server returned an empty catalogue.", "Reload") { store.retry() }
+                }
+            }
+        }
+        return
+    }
+    VideoFeed(store, lots)
+}
+
+@Composable
+private fun VideoFeed(store: PreviewStore, lots: List<Lot>) {
     val startId = (store.route as? PreviewRoute.Videos)?.startId
     val initial = lots.indexOfFirst { it.id == startId }.let { if (it < 0) 0 else it }
     val pagerState = rememberPagerState(initialPage = initial, pageCount = { lots.size })
@@ -888,7 +909,7 @@ private fun ShortPage(
     rooted: Boolean,
     onTogglePause: () -> Unit,
 ) {
-    val seller = dealer(item.dealerId)
+    val seller = store.dealer(item.dealerId)
     val saved = item.id in store.saved
     val backdrop = when (item.brand) {
         "HP" -> Color(0xFF102848)
@@ -907,7 +928,7 @@ private fun ShortPage(
                 .clickable(onClick = onTogglePause),
             contentAlignment = Alignment.Center,
         ) {
-            LaptopArt(item.brand, Modifier.width(240.dp).height(150.dp))
+            LotPhoto(item, Modifier.width(260.dp).height(180.dp))
             if (paused) {
                 Box(
                     Modifier
@@ -999,7 +1020,7 @@ private fun ShortPage(
             Text(seller.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Text(item.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 24.sp)
             Text("${rupee(item.price)} / unit · ${item.units} units", color = Color.White.copy(alpha = 0.86f), fontSize = 14.sp)
-            Text("Sample clip", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+            Text(item.category.ifBlank { "Live stock" }, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
             if (page == 0) {
                 Spacer(Modifier.height(8.dp))
                 Text("Swipe up for the next short", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
@@ -1043,29 +1064,31 @@ private fun ShortPage(
 
 @Composable
 fun LotDetailScreen(store: PreviewStore, item: Lot) {
-    val seller = dealer(item.dealerId)
+    val seller = store.dealer(item.dealerId)
     Column(Modifier.fillMaxSize()) {
         SheetHeader("Stock details") { store.back() }
         Page {
-            LaptopArt(item.brand, Modifier.fillMaxWidth().height(160.dp)) { store.open(PreviewRoute.Videos(item.id)) }
-            Text("Sample product · Grade A", color = PreviewColor.Muted, fontSize = 12.sp)
-            Text("Excellent", fontWeight = FontWeight.SemiBold, color = PreviewColor.Green)
-            Text("${item.units} units available", color = PreviewColor.Blue, fontWeight = FontWeight.Bold)
+            LotPhoto(item, Modifier.fillMaxWidth().height(220.dp)) { store.open(PreviewRoute.Videos(item.id)) }
+            Text(item.category.ifBlank { "Live stock" }, color = PreviewColor.Muted, fontSize = 12.sp)
+            Text("${item.units} units in stock", color = PreviewColor.Blue, fontWeight = FontWeight.Bold)
             Text(item.name, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-            Text("Intel Core ${item.cpu} · ${item.generation}", color = PreviewColor.Muted)
-            Text("${rupee(item.price)} / unit + GST", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GradeChip("A: ${item.gradeA}", false)
-                GradeChip("B: ${item.gradeB}", true)
-                Text("Battery 80%+", color = PreviewColor.Muted, fontSize = 12.sp)
+            val specLine = listOf(item.cpu, item.generation, item.ram, item.storage).filter { it.isNotBlank() }
+            if (specLine.isNotEmpty()) {
+                Text(specLine.joinToString(" · "), color = PreviewColor.Muted)
             }
-            Text("Specifications", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Spec("Memory", "${item.ram} RAM")
-            Spec("Storage", item.storage)
-            Spec("Processor", "Intel Core ${item.cpu}")
-            Spec("Generation", item.generation)
-            Text("About this stock", fontWeight = FontWeight.Bold)
-            Note("Refurbished business laptops for your next order. Confirm the exact condition, warranty, minimum quantity and shipping terms directly with the dealer before purchase.")
+            if (item.originalPrice > item.price && item.price > 0) {
+                Text("Original ${rupee(item.originalPrice)}", color = PreviewColor.Muted)
+            }
+            Text(
+                if (item.price > 0) "${rupee(item.price)} / unit" else "Ask for price",
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+            )
+            Text("About this stock", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Note(item.description.ifBlank { "The dealer has not added a written description for this lot." })
+            if (seller.phone.isNotBlank()) {
+                Text("Dealer phone ${seller.phone}", fontWeight = FontWeight.SemiBold, color = PreviewColor.Ink)
+            }
             Text("Meet the dealer", fontWeight = FontWeight.Bold)
             Row(
                 modifier = Modifier
@@ -1132,7 +1155,7 @@ fun MyOffersScreen(store: PreviewStore) {
                 }
             } else {
                 store.offers.forEach { offer ->
-                    val item = lot(offer.lotId)
+                    val item = store.lot(offer.lotId)
                     InfoCard(
                         title = item.name,
                         body = "${offer.quantity} units · ${rupee(offer.price)} / unit\nTotal ${rupee(offer.quantity * offer.price)}",
@@ -1150,7 +1173,7 @@ fun FilterScreen(store: PreviewStore) {
         SheetHeader("Filter stock") { store.back() }
         Page {
             Text("Dealer location", fontWeight = FontWeight.SemiBold)
-            cities.forEach { city -> ChoiceChip(city, store.city == city) { store.city = city } }
+            store.locationOptions().forEach { city -> ChoiceChip(city, store.city == city) { store.city = city } }
             Text("Sort by", fontWeight = FontWeight.SemiBold)
             sorts.forEach { sort -> ChoiceChip(sort, store.sort == sort) { store.sort = sort } }
             PrimaryButton("Show matching stock") { store.back() }
@@ -1224,7 +1247,7 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
     var composing by remember { mutableStateOf(false) }
     var post by remember { mutableStateOf("") }
     var posts by remember { mutableStateOf(listOf("Fresh stock available. ${seller.name} has sample units ready to discuss.")) }
-    val stock = previewLots.filter { it.dealerId == seller.id }
+    val stock = store.catalog.filter { it.dealerId == seller.id }
     val following = seller.id in store.followed
     Column(Modifier.fillMaxSize()) {
         SheetHeader("Dealer profile") { store.back() }
@@ -1293,7 +1316,7 @@ fun NetworkScreen(store: PreviewStore) {
         SheetHeader("Dealer network") { store.back() }
         Page {
             Note("Explore the sample dealer network.")
-            previewDealers.forEach { seller ->
+            store.dealers.forEach { seller ->
                 InfoCard(seller.name, "${seller.city} · ${seller.badge} ${seller.score}/100", "View dealer profile") {
                     store.open(PreviewRoute.DealerProfile(seller.id))
                 }
@@ -1363,7 +1386,7 @@ fun PartnerVerificationScreen(store: PreviewStore) {
 
 @Composable
 fun FavDealersScreen(store: PreviewStore) {
-    val favourites = previewDealers.filter { it.id in store.followed }
+    val favourites = store.dealers.filter { it.id in store.followed }
     Column(Modifier.fillMaxSize()) {
         SheetHeader("Fav dealer") { store.back() }
         Page {
@@ -1395,16 +1418,16 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
         "ish" to "Happy to share the specifications.",
     )
     Column(Modifier.fillMaxSize()) {
-        SheetHeader(if (dealerId == null) "Message" else dealer(dealerId).name) { store.back() }
+        SheetHeader(if (dealerId == null) "Message" else store.dealer(dealerId).name) { store.back() }
         Page {
             if (dealerId == null) {
                 Note("Demo inbox · Messages are not sent to real dealers.")
                 threads.forEach { (id, preview) ->
-                    val seller = dealer(id)
+                    val seller = store.dealer(id)
                     InfoCard(seller.name, preview, "Open") { store.open(PreviewRoute.Messages(id)) }
                 }
             } else {
-                val seller = dealer(dealerId)
+                val seller = store.dealer(dealerId)
                 Note("Demo chat with ${seller.name}. Nothing is sent.")
                 threads.find { it.first == dealerId }?.let { (_, preview) ->
                     Bubble(preview, mine = false)
@@ -1451,7 +1474,7 @@ fun CheckoutScreen(store: PreviewStore, item: Lot) {
         Page {
             PreviewBanner("This checkout screen is not in the Figma file. No payment is taken.")
             Text(item.name, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-            Text(dealer(item.dealerId).name, color = PreviewColor.Muted)
+            Text(store.dealer(item.dealerId).name, color = PreviewColor.Muted)
             Spec("Quantity", quantity.toString())
             Spec("Price / unit", rupee(price))
             Spec("Order total", rupee(quantity * price))
@@ -1475,7 +1498,7 @@ fun CheckoutScreen(store: PreviewStore, item: Lot) {
 
 @Composable
 fun TrackingScreen(store: PreviewStore, order: PreviewOrder) {
-    val item = lot(order.lotId)
+    val item = store.lot(order.lotId)
     Column(Modifier.fillMaxSize()) {
         SheetHeader("Order ${order.id}") { store.back() }
         Page {
