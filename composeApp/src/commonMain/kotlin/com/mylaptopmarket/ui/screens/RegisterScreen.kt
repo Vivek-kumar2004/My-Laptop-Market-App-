@@ -120,7 +120,10 @@ fun RegisterScreen(
     viewModel: AuthViewModel,
     onRegistered: (Int) -> Unit,
     onLoginClick: () -> Unit,
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    googleEmail: String = "",
+    googleVendorId: Int = 0,
+    googleSignupToken: String = "",
 ) {
     var step by remember { mutableIntStateOf(1) }
     var stepError by remember { mutableStateOf<String?>(null) }
@@ -131,7 +134,8 @@ fun RegisterScreen(
     var state by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var usernameTouched by remember { mutableStateOf(false) }
-    var email by remember { mutableStateOf("") }
+    val fromGoogle = googleVendorId > 0 || googleSignupToken.isNotBlank() || googleEmail.isNotBlank()
+    var email by remember { mutableStateOf(googleEmail) }
     var emailOtp by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
@@ -206,7 +210,7 @@ fun RegisterScreen(
                     mobile.length != 10 -> "Enter a 10-digit mobile number."
                     SHOW_VENDOR_OTP && !mobileVerified -> "Verify your mobile to continue."
                     !email.isValidEmail() -> "Enter a valid email address."
-                    SHOW_VENDOR_OTP && !emailVerified -> "Verify your email to continue."
+                    SHOW_VENDOR_OTP && !fromGoogle && !emailVerified -> "Verify your email to continue."
                     else -> null
                 }
                 if (problem != null) stepError = problem else step = 3
@@ -216,12 +220,26 @@ fun RegisterScreen(
                 val problem = when {
                     !usernameOk -> "Use 4–20 letters, numbers, dots or underscores."
                     usernameStatus?.available == false -> usernameStatus?.message ?: "That username is taken."
-                    password.length < 6 -> "Use at least 6 characters."
+                    !fromGoogle && password.length < 6 -> "Use at least 6 characters."
+                    fromGoogle && password.isNotBlank() && password.length < 6 -> "Use at least 6 characters, or leave the password blank."
                     !termsAccepted -> "Accept the terms to create your account."
                     else -> null
                 }
                 if (problem != null) {
                     stepError = problem
+                } else if (fromGoogle) {
+                    viewModel.completeProfile(
+                        vendorId = googleVendorId,
+                        signupToken = googleSignupToken,
+                        shopName = shopName,
+                        username = username,
+                        city = city,
+                        state = state,
+                        mobile = mobile,
+                        mobileOtp = mobileOtp,
+                        password = password,
+                        gstin = gstin,
+                    )
                 } else {
                     viewModel.register(
                         shopName, username, city, state, mobile, email, password, emailOtp, mobileOtp, gstin
@@ -267,10 +285,12 @@ fun RegisterScreen(
                 )
             }
             Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
-                GoogleContinue(enabled = !isLoading)
-                Spacer(modifier = Modifier.height(20.dp))
-                OrDivider()
-                Spacer(modifier = Modifier.height(20.dp))
+                if (!fromGoogle) {
+                    GoogleContinue(enabled = !isLoading)
+                    Spacer(modifier = Modifier.height(20.dp))
+                    OrDivider()
+                    Spacer(modifier = Modifier.height(20.dp))
+                }
                 AnimatedContent(
                     targetState = step,
                     transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) },
@@ -291,7 +311,8 @@ fun RegisterScreen(
                                     stepError = null
                                 },
                                 gstMessage = gstStatus?.message?.takeIf { gstin.isNotBlank() && gstStatus?.empty != true },
-                                gstVerified = gstStatus?.verified == true && gstin.isNotBlank()
+                                gstVerified = gstStatus?.verified == true && gstin.isNotBlank(),
+                                fromGoogle = fromGoogle,
                             )
                             2 -> ContactStep(
                                 mobile = mobile,
@@ -317,7 +338,8 @@ fun RegisterScreen(
                                 onVerifyEmail = { viewModel.verifyRegisterOtp(email, emailOtp) },
                                 mobileChanged = otpMobile != null && !mobileMatches,
                                 emailChanged = otpEmail != null && !otpMatchesEmail,
-                                infoMessage = infoMessage
+                                infoMessage = infoMessage,
+                                emailLocked = fromGoogle,
                             )
                             else -> LoginStep(
                                 username = username,
@@ -346,7 +368,8 @@ fun RegisterScreen(
                                 passwordVisible = passwordVisible,
                                 onTogglePassword = { passwordVisible = !passwordVisible },
                                 termsAccepted = termsAccepted,
-                                onTerms = { termsAccepted = it; stepError = null }
+                                onTerms = { termsAccepted = it; stepError = null },
+                                passwordOptional = fromGoogle,
                             )
                         }
                     }
@@ -381,7 +404,7 @@ fun RegisterScreen(
                         CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
                     } else {
                         Text(
-                            if (step == 3) "Create account" else "Continue",
+                            if (step < 3) "Continue" else if (fromGoogle) "Save details" else "Create account",
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 16.sp
                         )
@@ -417,7 +440,8 @@ private fun BusinessStep(
     gstin: String,
     onGstin: (String) -> Unit,
     gstMessage: String?,
-    gstVerified: Boolean
+    gstVerified: Boolean,
+    fromGoogle: Boolean = false,
 ) {
     Row(
         modifier = Modifier
@@ -439,7 +463,11 @@ private fun BusinessStep(
     Text("Tell us about your business", color = Ink, fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold)
     Spacer(modifier = Modifier.height(8.dp))
     Text(
-        "Takes about 2 minutes. Or start with Google above — then add shop details.",
+        if (fromGoogle) {
+            "Your Google account is connected. Add the shop details to finish."
+        } else {
+            "Takes about 2 minutes. Or start with Google above — then add shop details."
+        },
         color = Muted,
         fontSize = 15.sp,
         lineHeight = 22.sp
@@ -483,7 +511,8 @@ private fun ContactStep(
     onVerifyEmail: () -> Unit,
     mobileChanged: Boolean,
     emailChanged: Boolean,
-    infoMessage: String?
+    infoMessage: String?,
+    emailLocked: Boolean = false,
 ) {
     Text("Verify your contact", color = Ink, fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold)
     Spacer(modifier = Modifier.height(8.dp))
@@ -520,7 +549,11 @@ private fun ContactStep(
         Text("Mobile number changed. Send a new OTP.", color = Danger, fontSize = 13.sp)
         Spacer(modifier = Modifier.height(8.dp))
     }
-    if (showEmail) {
+    if (showEmail && emailLocked) {
+        Spacer(modifier = Modifier.height(8.dp))
+        RegisterField(email, {}, "Email", KeyboardOptions(keyboardType = KeyboardType.Email), readOnly = true)
+        VerifiedChip("Verified with Google")
+    } else if (showEmail) {
         Spacer(modifier = Modifier.height(8.dp))
         OtpField(
             value = email,
@@ -566,11 +599,17 @@ private fun LoginStep(
     passwordVisible: Boolean,
     onTogglePassword: () -> Unit,
     termsAccepted: Boolean,
-    onTerms: (Boolean) -> Unit
+    onTerms: (Boolean) -> Unit,
+    passwordOptional: Boolean = false,
 ) {
     Text("Create your login", color = Ink, fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold)
     Spacer(modifier = Modifier.height(8.dp))
-    Text("You'll use this to sign in on any device.", color = Muted, fontSize = 15.sp, lineHeight = 22.sp)
+    Text(
+        if (passwordOptional) "Add a username. A password is optional because Google can sign you in." else "You'll use this to sign in on any device.",
+        color = Muted,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
+    )
     Spacer(modifier = Modifier.height(20.dp))
     RegisterField(
         value = username,
@@ -597,7 +636,7 @@ private fun LoginStep(
     RegisterField(
         value = password,
         onValueChange = onPassword,
-        label = "Password",
+        label = if (passwordOptional) "Password (optional)" else "Password",
         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
         trailing = {
             TextButton(onClick = onTogglePassword) {
@@ -731,13 +770,15 @@ private fun RegisterField(
     label: String,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
-    trailing: (@Composable () -> Unit)? = null
+    trailing: (@Composable () -> Unit)? = null,
+    readOnly: Boolean = false,
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        readOnly = readOnly,
         singleLine = true,
         shape = RoundedCornerShape(12.dp),
         keyboardOptions = keyboardOptions,

@@ -36,7 +36,7 @@ import com.mylaptopmarket.repository.ApiProductRepository
 import com.mylaptopmarket.repository.ApiRequirementRepository
 import com.mylaptopmarket.repository.AuthNeedsProfileException
 import com.mylaptopmarket.repository.AuthPendingException
-import com.mylaptopmarket.ui.screens.CompleteProfileScreen
+import com.mylaptopmarket.ui.screens.RegisterScreen
 import com.mylaptopmarket.viewmodel.AuthViewModel
 import com.mylaptopmarket.util.appCacheDir
 import kotlinx.coroutines.CancellationException
@@ -227,12 +227,9 @@ fun DesignPreviewApp(
         if (store.menuOpen) AppMenu(store)
         store.finishProfile?.let { draft ->
             val auth = remember(draft.vendorId, draft.signupToken) { AuthViewModel(ApiAuthRepository()) }
-            CompleteProfileScreen(
-                vendorId = draft.vendorId,
-                email = draft.email,
-                signupToken = draft.signupToken,
+            RegisterScreen(
                 viewModel = auth,
-                onCompleted = { id ->
+                onRegistered = { id ->
                     scope.launch {
                         ApiAuthRepository().getVendorStatus(id).onSuccess { SessionManager.login(it) }
                         store.finishProfile = null
@@ -240,7 +237,11 @@ fun DesignPreviewApp(
                         store.show("Shop details saved")
                     }
                 },
+                onLoginClick = { store.finishProfile = null },
                 onBackClick = { store.finishProfile = null },
+                googleEmail = draft.email,
+                googleVendorId = draft.vendorId,
+                googleSignupToken = draft.signupToken,
             )
         }
     }

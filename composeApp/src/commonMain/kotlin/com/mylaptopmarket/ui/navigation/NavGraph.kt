@@ -326,17 +326,18 @@ fun NavGraph(navController: NavHostController) {
             val email = backStackEntry.arguments?.getString("email").orEmpty()
             val signupToken = backStackEntry.arguments?.getString("signup").orEmpty()
             val viewModel = remember { AuthViewModel(authRepository) }
-            CompleteProfileScreen(
-                vendorId = vendorId,
-                email = email,
-                signupToken = signupToken,
+            RegisterScreen(
                 viewModel = viewModel,
-                onCompleted = { id ->
+                onRegistered = { id ->
                     navController.navigate(Screen.SellerVerification.createRoute(id)) {
                         popUpTo(Screen.CompleteProfile.route) { inclusive = true }
                     }
                 },
-                onBackClick = { navController.popBackStack() }
+                onLoginClick = { navController.popBackStack() },
+                onBackClick = { navController.popBackStack() },
+                googleEmail = email,
+                googleVendorId = vendorId,
+                googleSignupToken = signupToken,
             )
         }
 
