@@ -34,6 +34,8 @@ data class Lot(
     val description: String = "",
     val category: String = "",
     val originalPrice: Int = 0,
+    val stockDate: String = "",
+    val isNewLot: Boolean = false,
 )
 
 data class Requirement(

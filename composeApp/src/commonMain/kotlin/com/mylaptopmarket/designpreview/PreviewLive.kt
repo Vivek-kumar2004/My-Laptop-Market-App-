@@ -50,6 +50,8 @@ fun productsToCatalog(products: List<Product>): Pair<List<Lot>, List<Dealer>> {
             description = product.description.trim(),
             category = product.category?.trim().orEmpty(),
             originalPrice = amountOf(product.originalPrice),
+            stockDate = product.stockDate,
+            isNewLot = product.isNewLot,
         )
     }
     return lots to dealers

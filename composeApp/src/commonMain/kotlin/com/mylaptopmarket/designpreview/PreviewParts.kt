@@ -48,6 +48,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.mylaptopmarket.network.SessionManager
+import com.mylaptopmarket.ui.components.ListingDate
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -426,7 +427,7 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
             .padding(10.dp),
     ) {
         Box {
-            LotPhoto(lot, Modifier.fillMaxWidth().height(96.dp)) { store.open(PreviewRoute.Videos(lot.id)) }
+            LotPhoto(lot, Modifier.fillMaxWidth().height(96.dp))
             Icon(
                 if (saved) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
                 contentDescription = "Save",
@@ -442,6 +443,10 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
             )
         }
         Spacer(Modifier.height(8.dp))
+        if (lot.stockDate.isNotBlank() || lot.isNewLot) {
+            ListingDate(lot.stockDate, lot.isNewLot)
+            Spacer(Modifier.height(4.dp))
+        }
         Text(lot.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = PreviewColor.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(
             listOf(lot.cpu, lot.generation).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { lot.category.ifBlank { "Live stock" } },
