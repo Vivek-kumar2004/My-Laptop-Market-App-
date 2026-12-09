@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -30,16 +31,26 @@ import coil3.compose.setSingletonImageLoaderFactory
 import coil3.disk.DiskCache
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import com.mylaptopmarket.network.SessionManager
+import com.mylaptopmarket.repository.ApiAuthRepository
 import com.mylaptopmarket.repository.ApiProductRepository
 import com.mylaptopmarket.repository.ApiRequirementRepository
+import com.mylaptopmarket.repository.AuthNeedsProfileException
+import com.mylaptopmarket.repository.AuthPendingException
+import com.mylaptopmarket.ui.screens.CompleteProfileScreen
+import com.mylaptopmarket.viewmodel.AuthViewModel
 import com.mylaptopmarket.util.appCacheDir
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import okio.Path.Companion.toPath
 
 @Composable
-fun DesignPreviewApp() {
+fun DesignPreviewApp(
+    deepLinkUri: String? = null,
+    onDeepLinkConsumed: () -> Unit = {},
+) {
     val store = remember { PreviewStore() }
+    val scope = rememberCoroutineScope()
     val products = remember { ApiProductRepository() }
     val requirements = remember { ApiRequirementRepository() }
     LaunchedEffect(Unit) { SessionManager.restore() }
@@ -78,14 +89,53 @@ fun DesignPreviewApp() {
             store.ready = true
         }
     }
+    LaunchedEffect(deepLinkUri) {
+        val uri = deepLinkUri ?: return@LaunchedEffect
+        if (uri.startsWith("mylaptopmarket://auth")) {
+            val code = uri.substringAfter("code=", "").substringBefore("&")
+            if (code.isBlank()) {
+                store.show("Google sign-in could not be finished.")
+            } else {
+                ApiAuthRepository().loginWithFirebaseCode(code)
+                    .onSuccess { session ->
+                        SessionManager.login(session, promptShopTrust = true)
+                        store.finishProfile = null
+                        store.tab(PreviewRoute.Profile)
+                        store.show("Signed in")
+                    }
+                    .onFailure { error ->
+                        when {
+                            error is AuthNeedsProfileException &&
+                                (error.vendorId > 0 || error.signupToken.isNotBlank()) -> {
+                                store.finishProfile = FinishProfile(
+                                    vendorId = error.vendorId,
+                                    email = error.email,
+                                    signupToken = error.signupToken,
+                                )
+                            }
+                            error is AuthPendingException && error.pending.vendorId > 0 -> {
+                                store.show(error.message ?: "Seller verification is still pending")
+                                store.open(PreviewRoute.PartnerVerification)
+                            }
+                            else -> store.show(error.message ?: "Google sign-in could not be finished.")
+                        }
+                    }
+            }
+        }
+        onDeepLinkConsumed()
+    }
     LaunchedEffect(store.toast) {
         if (store.toast != null) {
             delay(2200)
             store.toast = null
         }
     }
-    PreviewBackHandler(enabled = store.menuOpen || store.stack.size > 1) {
-        if (store.menuOpen) store.menuOpen = false else store.back()
+    PreviewBackHandler(enabled = store.menuOpen || store.finishProfile != null || store.stack.size > 1) {
+        when {
+            store.menuOpen -> store.menuOpen = false
+            store.finishProfile != null -> store.finishProfile = null
+            else -> store.back()
+        }
     }
     val showTabs = store.route is PreviewRoute.Home ||
         store.route is PreviewRoute.Market ||
@@ -173,8 +223,26 @@ fun DesignPreviewApp() {
             }
         }
     }
-        if (showTabs) BottomNav(Modifier.align(Alignment.BottomCenter), store)
+        if (showTabs && store.finishProfile == null) BottomNav(Modifier.align(Alignment.BottomCenter), store)
         if (store.menuOpen) AppMenu(store)
+        store.finishProfile?.let { draft ->
+            val auth = remember(draft.vendorId, draft.signupToken) { AuthViewModel(ApiAuthRepository()) }
+            CompleteProfileScreen(
+                vendorId = draft.vendorId,
+                email = draft.email,
+                signupToken = draft.signupToken,
+                viewModel = auth,
+                onCompleted = { id ->
+                    scope.launch {
+                        ApiAuthRepository().getVendorStatus(id).onSuccess { SessionManager.login(it) }
+                        store.finishProfile = null
+                        store.tab(PreviewRoute.Profile)
+                        store.show("Shop details saved")
+                    }
+                },
+                onBackClick = { store.finishProfile = null },
+            )
+        }
     }
 }
 

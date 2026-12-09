@@ -745,7 +745,9 @@ fun LiveLogin(store: PreviewStore) {
             onRegisterClick = { page = "register" },
             onForgotPasswordClick = { page = "forgot" },
             onPendingVerification = { store.show("Check your email to finish verification") },
-            onNeedsProfile = { _, _, _ -> store.show("Finish the shop profile after login") },
+            onNeedsProfile = { vendorId, email, signupToken ->
+                store.finishProfile = FinishProfile(vendorId, email, signupToken)
+            },
             onBackClick = { store.back() },
         )
     }

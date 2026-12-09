@@ -134,6 +134,12 @@ sealed interface PreviewRoute {
     data class RaiseIssue(val orderId: String) : PreviewRoute
 }
 
+data class FinishProfile(
+    val vendorId: Int,
+    val email: String,
+    val signupToken: String = "",
+)
+
 class PreviewStore {
     var stack by mutableStateOf(listOf<PreviewRoute>(PreviewRoute.Home))
     var hindi by mutableStateOf(false)
@@ -152,6 +158,7 @@ class PreviewStore {
     var messageNames by mutableStateOf(mapOf<String, String>())
     var toast by mutableStateOf<String?>(null)
     var menuOpen by mutableStateOf(false)
+    var finishProfile by mutableStateOf<FinishProfile?>(null)
     var ready by mutableStateOf(false)
     var failed by mutableStateOf(false)
     var loadError by mutableStateOf("")

@@ -20,5 +20,9 @@ fun AdminMainViewController(): UIViewController = ComposeUIViewController {
 
 /** Local design demo. Sample data only, same screens as the Android preview flavor. */
 fun DesignPreviewViewController(): UIViewController = ComposeUIViewController {
-    DesignPreviewApp()
+    val deepLink by IosDeepLinkBus.uri.collectAsState()
+    DesignPreviewApp(
+        deepLinkUri = deepLink,
+        onDeepLinkConsumed = { IosDeepLinkBus.consume() },
+    )
 }
