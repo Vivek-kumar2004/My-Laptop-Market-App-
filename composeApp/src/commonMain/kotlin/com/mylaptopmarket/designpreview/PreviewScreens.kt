@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -240,8 +241,11 @@ fun MarketScreen(store: PreviewStore, savedOnly: Boolean) {
                 }
             } else {
                 lots.chunked(2).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { lot -> LotCard(store, lot, Modifier.weight(1f)) }
+                    Row(
+                        modifier = Modifier.height(IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        row.forEach { lot -> LotCard(store, lot, Modifier.weight(1f).fillMaxHeight()) }
                         if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }

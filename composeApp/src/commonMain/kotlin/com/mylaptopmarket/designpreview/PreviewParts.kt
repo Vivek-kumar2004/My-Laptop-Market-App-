@@ -435,6 +435,7 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
     val saved = lot.id in store.saved
     Column(
         modifier = modifier
+            .fillMaxHeight()
             .clip(RoundedCornerShape(16.dp))
             .background(Color.White)
             .border(1.dp, Color(0xFFE6ECF0), RoundedCornerShape(16.dp))
@@ -458,56 +459,78 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
             )
         }
         Spacer(Modifier.height(8.dp))
-        if (lot.stockDate.isNotBlank() || lot.isNewLot) {
-            ListingDate(lot.stockDate, lot.isNewLot)
-            Spacer(Modifier.height(4.dp))
+        Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.CenterStart) {
+            if (lot.stockDate.isNotBlank() || lot.isNewLot) {
+                ListingDate(lot.stockDate, lot.isNewLot)
+            }
         }
-        Text(lot.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = PreviewColor.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(
-            listOf(lot.cpu, lot.generation).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { lot.category.ifBlank { "Live stock" } },
+            lot.name.ifBlank { " " },
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            color = PreviewColor.Ink,
+            minLines = 2,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            listOf(lot.cpu, lot.generation).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { lot.category.ifBlank { " " } },
             fontSize = 12.sp,
             color = PreviewColor.Muted,
+            minLines = 1,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         val memory = listOf(lot.ram, lot.storage).filter { it.isNotBlank() }.joinToString(" · ")
-        if (memory.isNotBlank()) {
-            Text(memory, fontSize = 12.sp, color = PreviewColor.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        Text(
+            memory.ifBlank { " " },
+            fontSize = 12.sp,
+            color = if (memory.isBlank()) Color.Transparent else PreviewColor.Muted,
+            minLines = 1,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         Spacer(Modifier.height(6.dp))
-        if (lot.gradeA > 0 || lot.gradeB > 0) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                GradeChip("A: ${lot.gradeA}", amber = false)
-                GradeChip("B: ${lot.gradeB}", amber = true)
+        Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.CenterStart) {
+            if (lot.gradeA > 0 || lot.gradeB > 0) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GradeChip("A: ${lot.gradeA}", amber = false)
+                    GradeChip("B: ${lot.gradeB}", amber = true)
+                }
+            } else if (lot.category.isNotBlank()) {
+                GradeChip(lot.category, amber = false)
             }
-            Spacer(Modifier.height(6.dp))
-            Text("Battery 80%+", fontSize = 12.sp, color = PreviewColor.Muted)
-        } else if (lot.category.isNotBlank()) {
-            GradeChip(lot.category, amber = false)
         }
-        Text("${lot.units} units", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = PreviewColor.Blue)
-        Text(rupee(lot.price), fontWeight = FontWeight.Bold, fontSize = 16.sp, color = PreviewColor.Ink)
-        Text("/unit", fontSize = 11.sp, color = PreviewColor.Muted)
-        Text("${rupee(lot.price * lot.units)} total", fontSize = 11.sp, color = PreviewColor.Muted)
-        Text(lot.city, fontSize = 12.sp, color = PreviewColor.Muted)
+        Text("${lot.units} units", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = PreviewColor.Blue, maxLines = 1)
+        Text(rupee(lot.price), fontWeight = FontWeight.Bold, fontSize = 16.sp, color = PreviewColor.Ink, maxLines = 1)
+        Text("/unit", fontSize = 11.sp, color = PreviewColor.Muted, maxLines = 1)
+        Text("${rupee(lot.price * lot.units)} total", fontSize = 11.sp, color = PreviewColor.Muted, maxLines = 1)
+        Text(
+            lot.city.ifBlank { " " },
+            fontSize = 12.sp,
+            color = PreviewColor.Muted,
+            minLines = 2,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
         Spacer(Modifier.height(6.dp))
         Text(
-            dealer.name,
+            dealer.name.ifBlank { " " },
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             color = PreviewColor.Ink,
+            minLines = 1,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.clickable { store.open(PreviewRoute.DealerProfile(dealer.id)) },
         )
-        if (dealer.verified) {
-            Text(
-                "Verified",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = PreviewColor.Blue,
-            )
-        }
+        Text(
+            "Verified",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (dealer.verified) PreviewColor.Blue else Color.Transparent,
+            maxLines = 1,
+        )
         Spacer(Modifier.height(8.dp))
         PrimaryButton("Make Offer") { store.open(PreviewRoute.MakeOffer(lot.id)) }
         Spacer(Modifier.height(6.dp))
