@@ -56,7 +56,7 @@ def _firebase_config() -> dict:
         return {}
     return {
         "apiKey": _text(raw.get("apiKey")),
-        "authDomain": _text(raw.get("authDomain")),
+        "authDomain": "auth.mylaptopmarket.com",
         "projectId": _text(raw.get("projectId")),
     }
 
@@ -538,11 +538,11 @@ def _firebase_login_script() -> str:
 def google_auth_page() -> Response:
     page = """<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="0;url=https://mylaptopmarket-app.firebaseapp.com/google-auth.html">
+<meta http-equiv="refresh" content="0;url=https://auth.mylaptopmarket.com/google-auth.html">
 <title>Google sign-in</title></head>
 <body style="font-family:sans-serif;padding:24px;color:#0767d8;">
 <p>Opening Google…</p>
-<script>window.location.replace("https://mylaptopmarket-app.firebaseapp.com/google-auth.html");</script>
+<script>window.location.replace("https://auth.mylaptopmarket.com/google-auth.html");</script>
 </body></html>"""
     return Response(page, status=200, mimetype="text/html")
 

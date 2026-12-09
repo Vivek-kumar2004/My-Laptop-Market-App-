@@ -249,7 +249,7 @@ fun LoginScreen(
                 OutlinedButton(
                     onClick = {
                         SignInNotice.clear()
-                        openUrl("https://mylaptopmarket-app.firebaseapp.com/google-auth.html")
+                        openUrl("https://auth.mylaptopmarket.com/google-auth.html")
                     },
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     enabled = !isLoading,
