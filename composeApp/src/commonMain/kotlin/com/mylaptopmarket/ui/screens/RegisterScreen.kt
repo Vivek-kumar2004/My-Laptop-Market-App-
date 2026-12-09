@@ -374,7 +374,7 @@ fun RegisterScreen(
                         }
                     }
                 }
-                val notice = stepError ?: if (step == 3) errorMessage else null
+                val notice = stepError ?: errorMessage
                 if (!notice.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(

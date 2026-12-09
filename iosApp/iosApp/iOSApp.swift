@@ -99,8 +99,8 @@ struct iOSApp: App {
 
     init() {
         let bundleId = Bundle.main.bundleIdentifier ?? ""
+        PhoneAuthSetup.install()
         if !bundleId.contains("designpreview") {
-            PhoneAuthSetup.install()
             FloorDeskSpeech.shared.install()
         }
     }
