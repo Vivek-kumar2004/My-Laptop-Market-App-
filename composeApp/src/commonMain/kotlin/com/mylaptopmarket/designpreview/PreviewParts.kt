@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Notifications
@@ -176,12 +177,33 @@ fun AppMenu(store: PreviewStore) {
             MenuRow(Icons.Outlined.List, "Requirement") { store.openFromMenu(PreviewRoute.Requirements) }
             MenuRow(Icons.Outlined.CheckCircle, "Partner Verification") { store.openFromMenu(PreviewRoute.PartnerVerification) }
             MenuRow(Icons.Outlined.Favorite, "Fav dealer") { store.openFromMenu(PreviewRoute.FavDealers) }
+            Spacer(Modifier.weight(1f))
+            if (session != null) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(PreviewColor.Line))
+                MenuRow(
+                    Icons.AutoMirrored.Outlined.Logout,
+                    "Log out",
+                    tint = PreviewColor.Danger,
+                    labelColor = PreviewColor.Danger,
+                ) {
+                    SessionManager.logout()
+                    store.menuOpen = false
+                    store.tab(PreviewRoute.Home)
+                    store.show("Logged out")
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun MenuRow(
+    icon: ImageVector,
+    label: String,
+    tint: Color = PreviewColor.Blue,
+    labelColor: Color = PreviewColor.Ink,
+    onClick: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -190,9 +212,9 @@ private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
             .padding(horizontal = 8.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = PreviewColor.Blue, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(14.dp))
-        Text(label, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = PreviewColor.Ink)
+        Text(label, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = labelColor)
     }
 }
 
