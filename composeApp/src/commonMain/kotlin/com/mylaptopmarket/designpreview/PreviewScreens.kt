@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -187,12 +189,23 @@ fun HomeScreen(store: PreviewStore) {
                 Text("Selected stock across India", modifier = Modifier.weight(1f), color = PreviewColor.Blue, fontSize = 13.sp)
                 Text("LIVE", color = PreviewColor.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
+            val density = LocalDensity.current
+            var lotRowHeight by remember { mutableStateOf(800.dp) }
             LazyRow(
-                modifier = Modifier.fillMaxWidth().height(560.dp),
+                modifier = Modifier.fillMaxWidth().height(lotRowHeight),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(store.lots(), key = { it.id }) { lot ->
-                    LotCard(store, lot, Modifier.width(210.dp).fillMaxHeight())
+                    LotCard(
+                        store,
+                        lot,
+                        Modifier
+                            .width(210.dp)
+                            .onSizeChanged { size ->
+                                val measured = with(density) { size.height.toDp() }
+                                if (measured > 0.dp && lotRowHeight - measured > 1.dp) lotRowHeight = measured
+                            },
+                    )
                 }
             }
             Text("Hot Requirements", fontWeight = FontWeight.Bold, fontSize = 18.sp)
