@@ -8,9 +8,9 @@ import platform.UIKit.UIViewController
 
 fun MainViewController(): UIViewController = ComposeUIViewController {
     val deepLink by IosDeepLinkBus.uri.collectAsState()
-    App(
+    DesignPreviewApp(
         deepLinkUri = deepLink,
-        onDeepLinkConsumed = { IosDeepLinkBus.consume() }
+        onDeepLinkConsumed = { IosDeepLinkBus.consume() },
     )
 }
 
