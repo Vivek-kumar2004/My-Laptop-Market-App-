@@ -294,13 +294,11 @@ fun SellScreen(store: PreviewStore) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(Color.White)
-                .border(width = 1.dp, color = SellLine)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(40.dp).clip(CircleShape).clickable { store.back() },
+                Modifier.size(44.dp).clip(CircleShape).clickable { store.back() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = SellInk)

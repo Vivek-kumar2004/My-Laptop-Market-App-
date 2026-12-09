@@ -92,9 +92,7 @@ fun AppHeader(store: PreviewStore, savedAction: Boolean = false) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.White)
-            .border(width = 1.dp, color = Color(0xFFE8ECEF))
-            .padding(horizontal = 12.dp, vertical = 14.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         HeaderIcon(Icons.Outlined.Menu, "Menu") { store.menuOpen = true }
@@ -122,10 +120,11 @@ fun AppHeader(store: PreviewStore, savedAction: Boolean = false) {
         } else {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, PreviewColor.Line, RoundedCornerShape(12.dp))
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(22.dp))
                     .clickable { store.hindi = !store.hindi }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("EN / हिंदी", fontSize = 10.sp, color = PreviewColor.Muted)
@@ -191,7 +190,7 @@ private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
 private fun HeaderIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(44.dp)
             .clip(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -205,8 +204,7 @@ fun SheetHeader(title: String, onBack: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.White)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -227,10 +225,9 @@ fun SearchField(value: String, placeholder: String, onChange: (String) -> Unit) 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White)
-            .border(1.dp, PreviewColor.Line, RoundedCornerShape(14.dp))
+            .height(44.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color(0xFFE8EDF2))
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -257,8 +254,8 @@ fun PrimaryButton(label: String, modifier: Modifier = Modifier, onClick: () -> U
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(48.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .height(50.dp)
+            .clip(RoundedCornerShape(25.dp))
             .background(PreviewColor.Blue)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -272,9 +269,9 @@ fun OutlineButton(label: String, modifier: Modifier = Modifier, onClick: () -> U
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(44.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .border(1.dp, PreviewColor.Line, RoundedCornerShape(12.dp))
+            .height(50.dp)
+            .clip(RoundedCornerShape(25.dp))
+            .background(PreviewColor.BlueSoft)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -502,18 +499,19 @@ fun BottomNav(store: PreviewStore) {
         Triple("Videos", store.t("Videos", "वीडियो"), Icons.Outlined.PlayArrow),
         Triple("Profile", "Profile", Icons.Outlined.Person),
     )
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.White)
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .border(width = 1.dp, color = PreviewColor.Line)
-            .padding(horizontal = 6.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.Bottom,
+            .clip(RoundedCornerShape(28.dp))
+            .background(Color.White.copy(alpha = 0.94f))
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEach { (key, label, icon) ->
             val selected = when (key) {
@@ -526,6 +524,8 @@ fun BottomNav(store: PreviewStore) {
             Column(
                 modifier = Modifier
                     .weight(1f)
+                    .height(56.dp)
+                    .clip(RoundedCornerShape(22.dp))
                     .clickable {
                         when (key) {
                             "Home" -> store.tab(PreviewRoute.Home)
@@ -536,29 +536,25 @@ fun BottomNav(store: PreviewStore) {
                         }
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
                 if (key == "Sell") {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(PreviewColor.Blue)
-                            .border(4.dp, PreviewColor.Page, RoundedCornerShape(16.dp)),
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(PreviewColor.Blue),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(icon, contentDescription = label, tint = Color.White)
+                        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(20.dp))
                     }
                 } else {
-                    Box(
-                        modifier = Modifier
-                            .height(32.dp)
-                            .width(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) PreviewColor.BlueSoft else Color.Transparent),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(icon, contentDescription = label, tint = if (selected) PreviewColor.Blue else PreviewColor.Muted)
-                    }
+                    Icon(
+                        icon,
+                        contentDescription = label,
+                        tint = if (selected) PreviewColor.Blue else PreviewColor.Muted,
+                        modifier = Modifier.size(22.dp),
+                    )
                 }
                 Text(
                     label,
@@ -622,7 +618,6 @@ fun ArrowRow(title: String, onClick: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(Color.White)
-            .border(1.dp, PreviewColor.Line, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
