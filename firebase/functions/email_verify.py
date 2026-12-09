@@ -8,7 +8,7 @@ from email.message import EmailMessage
 import bcrypt
 from firebase_admin import firestore
 
-from password_reset import _aware, _fail, _safe_mail_error, _smtp, _text, _valid_email
+from password_reset import _aware, _fail, _smtp, _text, _valid_email, deliver_message
 
 
 def _ref(email: str):
@@ -19,7 +19,7 @@ def _send(address: str, otp: str) -> str | None:
     settings = _smtp()
     if settings is None:
         return "Email is not set up on the server. Add SMTP mail settings, then try again."
-    host, port, user, password, sender = settings
+    sender = settings[4]
     message = EmailMessage()
     message["Subject"] = "My Laptop Market email verification code"
     message["From"] = sender
@@ -29,23 +29,7 @@ def _send(address: str, otp: str) -> str | None:
         "Enter this code in the app to finish creating your vendor account. "
         "It expires in 10 minutes. If you did not ask for this, ignore this email."
     )
-    try:
-        import smtplib
-
-        if port == 465:
-            with smtplib.SMTP_SSL(host, port, timeout=20) as smtp:
-                smtp.login(user, password)
-                smtp.send_message(message)
-        else:
-            with smtplib.SMTP(host, port, timeout=20) as smtp:
-                smtp.ehlo()
-                smtp.starttls()
-                smtp.ehlo()
-                smtp.login(user, password)
-                smtp.send_message(message)
-    except Exception as exc:
-        return "Could not send the OTP email. " + _safe_mail_error(exc)
-    return None
+    return deliver_message(message)
 
 
 def send(email: str) -> dict:
