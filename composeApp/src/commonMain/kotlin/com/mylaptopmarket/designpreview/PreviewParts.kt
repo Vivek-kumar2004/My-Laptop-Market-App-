@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -260,7 +261,7 @@ fun PrimaryButton(label: String, modifier: Modifier = Modifier, onClick: () -> U
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(50.dp)
+            .requiredHeight(50.dp)
             .clip(RoundedCornerShape(25.dp))
             .background(PreviewColor.Blue)
             .clickable(onClick = onClick),
@@ -290,7 +291,7 @@ fun OutlineButton(label: String, modifier: Modifier = Modifier, onClick: () -> U
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(50.dp)
+            .requiredHeight(50.dp)
             .clip(RoundedCornerShape(25.dp))
             .background(PreviewColor.BlueSoft)
             .clickable(onClick = onClick),
@@ -435,7 +436,6 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
     val saved = lot.id in store.saved
     Column(
         modifier = modifier
-            .fillMaxHeight()
             .clip(RoundedCornerShape(16.dp))
             .background(Color.White)
             .border(1.dp, Color(0xFFE6ECF0), RoundedCornerShape(16.dp))
