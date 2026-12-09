@@ -664,7 +664,7 @@ fun DetailSectionHeader(title: String) {
     }
 }
 
-private fun shareProductOnWhatsApp(product: Product) {
+internal fun shareProductOnWhatsApp(product: Product) {
     val stockLine = when {
         product.stockCount <= 0 -> "Out of Stock"
         product.stockCount == 1 -> "1 Unit Available"

@@ -87,7 +87,10 @@ import com.mylaptopmarket.repository.Conversation
 import com.mylaptopmarket.repository.SendMessageRequest
 import com.mylaptopmarket.ui.screens.AddRequirementScreen
 import com.mylaptopmarket.ui.screens.ForgotPasswordScreen
+import com.mylaptopmarket.model.Product
+import com.mylaptopmarket.model.StockStatus
 import com.mylaptopmarket.ui.screens.GstDetailsCard
+import com.mylaptopmarket.ui.screens.shareProductOnWhatsApp
 import com.mylaptopmarket.ui.screens.LoginScreen
 import com.mylaptopmarket.ui.screens.RegisterScreen
 import com.mylaptopmarket.ui.screens.ShopVerifiedStamp
@@ -1017,6 +1020,21 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
             PrimaryButton("Make Offer") { store.open(PreviewRoute.MakeOffer(item.id)) }
             OutlineButton("View dealer profile") { store.open(PreviewRoute.DealerProfile(seller.id)) }
             OutlineButton("Contact dealer") { store.open(PreviewRoute.Messages(seller.id)) }
+            WhatsAppButton("Share on WhatsApp") {
+                shareProductOnWhatsApp(
+                    Product(
+                        id = item.id,
+                        name = item.name,
+                        description = item.description,
+                        stockStatus = if (item.units > 0) StockStatus.AVAILABLE else StockStatus.OUT_OF_STOCK,
+                        stockCount = item.units,
+                        providerId = seller.id,
+                        providerName = seller.name,
+                        providerNumber = seller.phone,
+                        media = emptyList(),
+                    )
+                )
+            }
         }
     }
 }
