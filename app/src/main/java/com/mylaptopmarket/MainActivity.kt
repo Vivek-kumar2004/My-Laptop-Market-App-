@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.google.firebase.messaging.FirebaseMessaging
+import com.mylaptopmarket.designpreview.DesignPreviewApp
 import com.mylaptopmarket.network.VendorPushEvents
 import com.mylaptopmarket.service.globalSpeechService
 import com.mylaptopmarket.util.ensureAlertChannel
@@ -60,7 +61,7 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         setContent {
-            App(
+            DesignPreviewApp(
                 deepLinkUri = deepLinkUri?.toString(),
                 onDeepLinkConsumed = { deepLinkUri = null }
             )
