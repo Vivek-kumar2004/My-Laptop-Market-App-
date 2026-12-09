@@ -43,7 +43,15 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
@@ -564,59 +572,15 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun BottomNav(modifier: Modifier = Modifier, store: PreviewStore) {
+fun BottomNav(store: PreviewStore) {
     val items = listOf(
-        Triple("Home", store.t("Home", "होम"), Icons.Outlined.GridView),
-        Triple("Market", store.t("Market", "मार्केट"), Icons.Outlined.ShoppingBag),
-        Triple("Sell", "Sell", Icons.Outlined.Add),
-        Triple("Videos", store.t("Videos", "वीडियो"), Icons.Outlined.PlayArrow),
-        Triple("Profile", "Profile", Icons.Outlined.Person),
+        Triple("Home", store.t("Home", "होम"), Icons.Filled.GridView),
+        Triple("Market", store.t("Market", "मार्केट"), Icons.Filled.ShoppingBag),
+        Triple("Sell", "Sell", Icons.Filled.Add),
+        Triple("Videos", store.t("Videos", "वीडियो"), Icons.Filled.PlayArrow),
+        Triple("Profile", "Profile", Icons.Filled.Person),
     )
-    val glass = RoundedCornerShape(32.dp)
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 8.dp)
-            .shadow(18.dp, glass, ambientColor = Color(0x24101828), spotColor = Color(0x33101828))
-            .clip(glass)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.62f),
-                        Color.White.copy(alpha = 0.32f),
-                    ),
-                ),
-            )
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.98f),
-                        Color.White.copy(alpha = 0.28f),
-                    ),
-                ),
-                shape = glass,
-            ),
-    ) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.55f),
-                            Color.Transparent,
-                        ),
-                    ),
-                ),
-        )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    NavigationBar(containerColor = Color.White) {
         items.forEach { (key, label, icon) ->
             val selected = when (key) {
                 "Home" -> store.route is PreviewRoute.Home
@@ -625,79 +589,33 @@ fun BottomNav(modifier: Modifier = Modifier, store: PreviewStore) {
                 "Profile" -> store.route is PreviewRoute.Profile
                 else -> false
             }
-            val press = remember(key) { MutableInteractionSource() }
-            val pressed by press.collectIsPressedAsState()
-            val pill by animateColorAsState(
-                targetValue = if (selected && key != "Sell") Color.White.copy(alpha = 0.72f) else Color.Transparent,
-                label = "tabPill",
-            )
-            val scale by animateFloatAsState(
-                targetValue = when {
-                    pressed -> 0.86f
-                    selected || key == "Sell" -> 1.08f
-                    else -> 1f
+            NavigationBarItem(
+                selected = selected,
+                onClick = {
+                    when (key) {
+                        "Home" -> store.tab(PreviewRoute.Home)
+                        "Market" -> store.tab(PreviewRoute.Market)
+                        "Sell" -> store.open(PreviewRoute.Sell)
+                        "Videos" -> store.tab(PreviewRoute.Videos())
+                        "Profile" -> store.open(PreviewRoute.Profile)
+                    }
                 },
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                ),
-                label = "tabScale",
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(56.dp)
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                    }
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(pill)
-                    .clickable(interactionSource = press, indication = null) {
-                        when (key) {
-                            "Home" -> store.tab(PreviewRoute.Home)
-                            "Market" -> store.tab(PreviewRoute.Market)
-                            "Sell" -> store.open(PreviewRoute.Sell)
-                            "Videos" -> store.tab(PreviewRoute.Videos())
-                            "Profile" -> store.open(PreviewRoute.Profile)
-                        }
-                    },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                if (key == "Sell") {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .shadow(8.dp, CircleShape, ambientColor = PreviewColor.Blue.copy(alpha = 0.35f), spotColor = PreviewColor.Blue.copy(alpha = 0.45f))
-                            .clip(CircleShape)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color(0xFF4C8DFF), PreviewColor.Blue),
-                                ),
-                            )
-                            .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(20.dp))
-                    }
-                } else {
-                    Icon(
-                        icon,
-                        contentDescription = label,
-                        tint = if (selected) PreviewColor.Blue else PreviewColor.Muted,
-                        modifier = Modifier.size(22.dp),
+                icon = { Icon(icon, contentDescription = label) },
+                label = {
+                    Text(
+                        label,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     )
-                }
-                Text(
-                    label,
-                    fontSize = 11.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (selected || key == "Sell") PreviewColor.Blue else PreviewColor.Muted,
-                )
-            }
+                },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = PreviewColor.Blue,
+                    selectedTextColor = PreviewColor.Blue,
+                    indicatorColor = PreviewColor.Blue.copy(alpha = 0.12f),
+                    unselectedIconColor = PreviewColor.Muted,
+                    unselectedTextColor = PreviewColor.Muted,
+                ),
+            )
         }
-    }
     }
 }
 

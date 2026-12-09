@@ -118,13 +118,12 @@ private val fieldColors
     )
 
 @Composable
-private fun Page(clearTabs: Boolean = false, content: @Composable () -> Unit) {
+private fun Page(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp)
-            .padding(bottom = if (clearTabs) 96.dp else 0.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         content()
@@ -137,14 +136,14 @@ fun HomeScreen(store: PreviewStore) {
     Column(Modifier.fillMaxSize()) {
         AppHeader(store)
         if (!store.ready) {
-            Page(clearTabs = true) { SkeletonCards() }
+            Page { SkeletonCards() }
             return
         }
         if (store.failed) {
-            Page(clearTabs = true) { ErrorState(store.loadError) { store.retry() } }
+            Page { ErrorState(store.loadError) { store.retry() } }
             return
         }
-        Page(clearTabs = true) {
+        Page {
             Text(
                 session?.shopName?.let { "Good morning, $it" } ?: "Good morning",
                 color = PreviewColor.Muted,
@@ -230,7 +229,7 @@ fun MarketScreen(store: PreviewStore, savedOnly: Boolean) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 112.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -730,7 +729,7 @@ fun OrdersScreen(store: PreviewStore) {
 @Composable
 fun ProfileScreen(store: PreviewStore) {
     val session = SessionManager.currentSession.collectAsState().value
-    Column(Modifier.fillMaxSize().padding(bottom = 96.dp)) {
+    Column(Modifier.fillMaxSize()) {
     if (session == null) {
         LiveLogin(store)
     } else {
@@ -955,7 +954,7 @@ private fun ShortPage(
         Column(
             Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 16.dp, end = 72.dp, bottom = if (rooted) 108.dp else 20.dp),
+                .padding(start = 16.dp, end = 72.dp, bottom = 20.dp),
         ) {
             Text(seller.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Text(item.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 24.sp)
@@ -979,7 +978,7 @@ private fun ShortPage(
         Column(
             Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = if (rooted) 116.dp else 28.dp),
+                .padding(end = 12.dp, bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
