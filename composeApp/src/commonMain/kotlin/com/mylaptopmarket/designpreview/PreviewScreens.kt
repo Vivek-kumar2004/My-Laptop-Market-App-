@@ -4,8 +4,14 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -181,12 +187,12 @@ fun HomeScreen(store: PreviewStore) {
                 Text("Selected stock across India", modifier = Modifier.weight(1f), color = PreviewColor.Blue, fontSize = 13.sp)
                 Text("LIVE", color = PreviewColor.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().height(560.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                store.lots().forEach { lot ->
-                    LotCard(store, lot, Modifier.width(210.dp))
+                items(store.lots(), key = { it.id }) { lot ->
+                    LotCard(store, lot, Modifier.width(210.dp).fillMaxHeight())
                 }
             }
             Text("Hot Requirements", fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -208,46 +214,54 @@ fun MarketScreen(store: PreviewStore, savedOnly: Boolean) {
     val lots = store.lots()
     Column(Modifier.fillMaxSize()) {
         AppHeader(store, savedAction = true)
-        Page(clearTabs = true) {
-            Text("Your marketplace", color = PreviewColor.Muted, fontSize = 14.sp)
-            Text(if (savedOnly) "Saved lots" else "Market", fontWeight = FontWeight.Bold, fontSize = 27.sp)
-            Text(if (savedOnly) "Saved for later" else "Available stock", color = PreviewColor.Muted)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceChip("Filters", selected = false) { store.open(PreviewRoute.Filters) }
-            }
-            SearchField(store.query, "Search stock") { store.query = it }
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                store.brandOptions().forEach { brand ->
-                    ChoiceChip(brand, store.brand == brand) { store.brand = brand }
-                }
-            }
-            if (!store.ready) {
-                SkeletonCards()
-            } else if (store.failed) {
-                ErrorState(store.loadError) { store.retry() }
-            } else if (lots.isEmpty()) {
-                EmptyState(
-                    title = if (savedOnly) "Your shortlist starts here" else "No matching stock",
-                    body = if (savedOnly) "Tap the heart on any product to save it." else "Try another brand, city, or search.",
-                    action = "Explore all stock",
-                ) {
-                    store.brand = "All stock"
-                    store.city = "All locations"
-                    store.query = ""
-                    store.tab(PreviewRoute.Market)
-                }
-            } else {
-                lots.chunked(2).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { lot -> LotCard(store, lot, Modifier.weight(1f)) }
-                        if (row.size == 1) Spacer(Modifier.weight(1f))
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 112.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(span = { GridItemSpan(2) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Your marketplace", color = PreviewColor.Muted, fontSize = 14.sp)
+                    Text(if (savedOnly) "Saved lots" else "Market", fontWeight = FontWeight.Bold, fontSize = 27.sp)
+                    Text(if (savedOnly) "Saved for later" else "Available stock", color = PreviewColor.Muted)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChoiceChip("Filters", selected = false) { store.open(PreviewRoute.Filters) }
+                    }
+                    SearchField(store.query, "Search stock") { store.query = it }
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        store.brandOptions().forEach { brand ->
+                            ChoiceChip(brand, store.brand == brand) { store.brand = brand }
+                        }
                     }
                 }
             }
-            Text("Live stock from My Laptop Market", color = PreviewColor.Muted, fontSize = 12.sp)
+            when {
+                !store.ready -> item(span = { GridItemSpan(2) }) { SkeletonCards() }
+                store.failed -> item(span = { GridItemSpan(2) }) { ErrorState(store.loadError) { store.retry() } }
+                lots.isEmpty() -> item(span = { GridItemSpan(2) }) {
+                    EmptyState(
+                        title = if (savedOnly) "Your shortlist starts here" else "No matching stock",
+                        body = if (savedOnly) "Tap the heart on any product to save it." else "Try another brand, city, or search.",
+                        action = "Explore all stock",
+                    ) {
+                        store.brand = "All stock"
+                        store.city = "All locations"
+                        store.query = ""
+                        store.tab(PreviewRoute.Market)
+                    }
+                }
+                else -> items(lots, key = { it.id }) { lot ->
+                    LotCard(store, lot, Modifier.fillMaxWidth())
+                }
+            }
+            item(span = { GridItemSpan(2) }) {
+                Text("Live stock from My Laptop Market", color = PreviewColor.Muted, fontSize = 12.sp)
+            }
         }
     }
 }
