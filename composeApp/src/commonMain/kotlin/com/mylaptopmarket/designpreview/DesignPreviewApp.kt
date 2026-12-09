@@ -1,5 +1,7 @@
 package com.mylaptopmarket.designpreview
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -11,10 +13,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -86,6 +92,19 @@ fun DesignPreviewApp() {
         store.route is PreviewRoute.Saved ||
         store.route is PreviewRoute.Profile ||
         (store.route is PreviewRoute.Videos && store.stack.size == 1)
+    val tab = tabSlot(store.route)
+    var previousTab by remember { mutableIntStateOf(tab) }
+    val slide = remember { Animatable(1f) }
+    val direction = if (tab >= previousTab) 1 else -1
+    LaunchedEffect(tab) {
+        if (tab >= 0 && previousTab >= 0 && tab != previousTab) {
+            slide.snapTo(0f)
+            slide.animateTo(1f, tween(280))
+        } else {
+            slide.snapTo(1f)
+        }
+        if (tab >= 0) previousTab = tab
+    }
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = PreviewColor.Page,
@@ -97,6 +116,11 @@ fun DesignPreviewApp() {
                 .padding(padding)
                 .consumeWindowInsets(padding)
                 .imePadding()
+                .graphicsLayer {
+                    val progress = slide.value
+                    alpha = 0.35f + 0.65f * progress
+                    translationX = (1f - progress) * 56f * direction
+                }
                 .background(PreviewColor.Page)
         ) {
             when (val route = store.route) {
@@ -152,4 +176,13 @@ fun DesignPreviewApp() {
     }
         if (store.menuOpen) AppMenu(store)
     }
+}
+
+private fun tabSlot(route: PreviewRoute): Int = when (route) {
+    PreviewRoute.Home -> 0
+    PreviewRoute.Market, PreviewRoute.Saved -> 1
+    PreviewRoute.Sell -> 2
+    is PreviewRoute.Videos -> 3
+    PreviewRoute.Profile -> 4
+    else -> -1
 }

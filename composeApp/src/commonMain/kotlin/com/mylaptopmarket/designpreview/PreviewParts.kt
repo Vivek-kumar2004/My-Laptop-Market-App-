@@ -1,5 +1,8 @@
 package com.mylaptopmarket.designpreview
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,6 +42,7 @@ import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,6 +51,7 @@ import com.mylaptopmarket.network.SessionManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import mylaptopmarket.composeapp.generated.resources.Res
@@ -508,8 +513,6 @@ fun BottomNav(store: PreviewStore) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(Color.White.copy(alpha = 0.94f))
             .padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -521,12 +524,30 @@ fun BottomNav(store: PreviewStore) {
                 "Profile" -> store.route is PreviewRoute.Profile
                 else -> false
             }
+            val press = remember(key) { MutableInteractionSource() }
+            val pressed by press.collectIsPressedAsState()
+            val scale by animateFloatAsState(
+                targetValue = when {
+                    pressed -> 0.86f
+                    selected || key == "Sell" -> 1.08f
+                    else -> 1f
+                },
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+                label = "tabScale",
+            )
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .height(56.dp)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    }
                     .clip(RoundedCornerShape(22.dp))
-                    .clickable {
+                    .clickable(interactionSource = press, indication = null) {
                         when (key) {
                             "Home" -> store.tab(PreviewRoute.Home)
                             "Market" -> store.tab(PreviewRoute.Market)
@@ -559,7 +580,7 @@ fun BottomNav(store: PreviewStore) {
                 Text(
                     label,
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (selected || key == "Sell") PreviewColor.Blue else PreviewColor.Muted,
                 )
             }
