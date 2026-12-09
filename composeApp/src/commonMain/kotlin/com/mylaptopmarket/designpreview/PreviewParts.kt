@@ -1,5 +1,6 @@
 package com.mylaptopmarket.designpreview
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
@@ -53,7 +54,9 @@ import com.mylaptopmarket.ui.components.ListingDate
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import mylaptopmarket.composeapp.generated.resources.Res
@@ -539,7 +542,7 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun BottomNav(store: PreviewStore) {
+fun BottomNav(modifier: Modifier = Modifier, store: PreviewStore) {
     val items = listOf(
         Triple("Home", store.t("Home", "होम"), Icons.Outlined.GridView),
         Triple("Market", store.t("Market", "मार्केट"), Icons.Outlined.ShoppingBag),
@@ -547,16 +550,49 @@ fun BottomNav(store: PreviewStore) {
         Triple("Videos", store.t("Videos", "वीडियो"), Icons.Outlined.PlayArrow),
         Triple("Profile", "Profile", Icons.Outlined.Person),
     )
+    val glass = RoundedCornerShape(32.dp)
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .shadow(18.dp, glass, ambientColor = Color(0x24101828), spotColor = Color(0x33101828))
+            .clip(glass)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.62f),
+                        Color.White.copy(alpha = 0.32f),
+                    ),
+                ),
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.98f),
+                        Color.White.copy(alpha = 0.28f),
+                    ),
+                ),
+                shape = glass,
+            ),
     ) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.55f),
+                            Color.Transparent,
+                        ),
+                    ),
+                ),
+        )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEach { (key, label, icon) ->
@@ -569,6 +605,10 @@ fun BottomNav(store: PreviewStore) {
             }
             val press = remember(key) { MutableInteractionSource() }
             val pressed by press.collectIsPressedAsState()
+            val pill by animateColorAsState(
+                targetValue = if (selected && key != "Sell") Color.White.copy(alpha = 0.72f) else Color.Transparent,
+                label = "tabPill",
+            )
             val scale by animateFloatAsState(
                 targetValue = when {
                     pressed -> 0.86f
@@ -590,6 +630,7 @@ fun BottomNav(store: PreviewStore) {
                         scaleY = scale
                     }
                     .clip(RoundedCornerShape(22.dp))
+                    .background(pill)
                     .clickable(interactionSource = press, indication = null) {
                         when (key) {
                             "Home" -> store.tab(PreviewRoute.Home)
@@ -605,9 +646,15 @@ fun BottomNav(store: PreviewStore) {
                 if (key == "Sell") {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(40.dp)
+                            .shadow(8.dp, CircleShape, ambientColor = PreviewColor.Blue.copy(alpha = 0.35f), spotColor = PreviewColor.Blue.copy(alpha = 0.45f))
                             .clip(CircleShape)
-                            .background(PreviewColor.Blue),
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color(0xFF4C8DFF), PreviewColor.Blue),
+                                ),
+                            )
+                            .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(20.dp))

@@ -108,7 +108,6 @@ fun DesignPreviewApp() {
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = PreviewColor.Page,
-        bottomBar = { if (showTabs) BottomNav(store) },
     ) { padding ->
         Box(
             Modifier
@@ -166,7 +165,7 @@ fun DesignPreviewApp() {
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(16.dp)
+                        .padding(start = 16.dp, end = 16.dp, bottom = if (showTabs) 96.dp else 16.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color(0xFF172033))
                         .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -174,6 +173,7 @@ fun DesignPreviewApp() {
             }
         }
     }
+        if (showTabs) BottomNav(Modifier.align(Alignment.BottomCenter), store)
         if (store.menuOpen) AppMenu(store)
     }
 }
