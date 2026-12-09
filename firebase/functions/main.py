@@ -144,6 +144,7 @@ initialize_app()
 SITE_ORIGINS = {
     "https://mylaptopmarket.com",
     "https://www.mylaptopmarket.com",
+    "https://auth.mylaptopmarket.com",
     "https://mylaptopmarket-app.firebaseapp.com",
     "https://mylaptopmarket-app.web.app",
 }
