@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import re
 import smtplib
+import ssl
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 
@@ -62,6 +63,66 @@ def _smtp():
     return host, port, user, password, sender
 
 
+def _mail_mode() -> str:
+    mode = _text(os.environ.get("MAIL_ENCRYPTION")).lower()
+    if mode in {"ssl", "smtps"}:
+        return "ssl"
+    if mode in {"tls", "starttls"}:
+        return "tls"
+    return ""
+
+
+def _open_smtp(host: str, port: int, mode: str):
+    context = ssl.create_default_context()
+    if mode == "ssl":
+        return smtplib.SMTP_SSL(
+            host,
+            port,
+            timeout=30,
+            context=context,
+            local_hostname="mylaptopmarket.com",
+        )
+    smtp = smtplib.SMTP(host, port, timeout=30, local_hostname="mylaptopmarket.com")
+    smtp.ehlo("mylaptopmarket.com")
+    if mode == "tls":
+        smtp.starttls(context=context)
+        smtp.ehlo("mylaptopmarket.com")
+    return smtp
+
+
+def deliver_message(message: EmailMessage) -> str | None:
+    settings = _smtp()
+    if settings is None:
+        return "Email is not set up on the server. Add SMTP mail settings, then try again."
+    host, port, user, password, _sender = settings
+    preferred = _mail_mode() or ("ssl" if port == 465 else "tls")
+    attempts = [preferred, "ssl" if preferred == "tls" else "tls"]
+    last = "Could not send the OTP email."
+    for index, mode in enumerate(attempts):
+        use_port = port if index == 0 else (465 if mode == "ssl" else 587)
+        smtp = None
+        try:
+            smtp = _open_smtp(host, use_port, mode)
+            smtp.login(user, password)
+            smtp.send_message(message)
+            return None
+        except Exception as exc:
+            last = "Could not send the OTP email. " + _safe_mail_error(exc)
+            text = str(exc).lower()
+            if "unexpectedly closed" not in text and "timed out" not in text and "eof" not in text:
+                return last
+        finally:
+            if smtp is not None:
+                try:
+                    smtp.quit()
+                except Exception:
+                    try:
+                        smtp.close()
+                    except Exception:
+                        pass
+    return last
+
+
 def _safe_mail_error(exc: Exception) -> str:
     text = re.sub(r"//[^/\s:]+:[^@\s]+@", "//***@", str(exc))
     text = re.sub(r"\s+", " ", text).strip()
@@ -76,7 +137,7 @@ def _send_mail(vendor_email: str, otp: str) -> str | None:
     settings = _smtp()
     if settings is None:
         return "Email is not set up on the server. Add SMTP mail settings, then try again."
-    host, port, user, password, sender = settings
+    sender = settings[4]
     message = EmailMessage()
     message["Subject"] = "My Laptop Market password reset code"
     message["From"] = sender
@@ -85,21 +146,7 @@ def _send_mail(vendor_email: str, otp: str) -> str | None:
         f"Your My Laptop Market password reset code is {otp}.\n\n"
         "It expires in 10 minutes. If you did not ask for this, ignore this email."
     )
-    try:
-        if port == 465:
-            with smtplib.SMTP_SSL(host, port, timeout=20) as smtp:
-                smtp.login(user, password)
-                smtp.send_message(message)
-        else:
-            with smtplib.SMTP(host, port, timeout=20) as smtp:
-                smtp.ehlo()
-                smtp.starttls()
-                smtp.ehlo()
-                smtp.login(user, password)
-                smtp.send_message(message)
-    except Exception as exc:
-        return "Could not send the OTP email. " + _safe_mail_error(exc)
-    return None
+    return deliver_message(message)
 
 
 def clear(vendor_id: int) -> None:
