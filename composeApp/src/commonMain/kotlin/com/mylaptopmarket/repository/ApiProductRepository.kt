@@ -528,7 +528,7 @@ class ApiProductRepository : ProductRepository {
             isActive = (status ?: 1) == 1,
             providerLogoUrl = resolveLogoFromResponse(vendorLogoUrl, vendorLogo),
             hasStockSheet = hasStockSheet == true,
-            shopTrusted = vendorShopTrusted == true,
+            shopTrusted = vendorShopTrusted == true || vendorGstVerified == 1,
             vendorState = vendorState.orEmpty(),
             vendorCity = vendorCity.orEmpty()
         )

@@ -89,6 +89,7 @@ import com.mylaptopmarket.network.SessionManager
 import com.mylaptopmarket.network.VendorSession
 import com.mylaptopmarket.repository.ApiAuthRepository
 import com.mylaptopmarket.repository.ApiMessageRepository
+import com.mylaptopmarket.repository.ApiProductRepository
 import com.mylaptopmarket.repository.ApiRequirementRepository
 import com.mylaptopmarket.repository.ChatMessage
 import com.mylaptopmarket.repository.Conversation
@@ -105,6 +106,7 @@ import com.mylaptopmarket.ui.screens.ShopVerifiedStamp
 import com.mylaptopmarket.viewmodel.AddRequirementViewModel
 import com.mylaptopmarket.viewmodel.AuthViewModel
 import com.mylaptopmarket.viewmodel.ProfileViewModel
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -167,7 +169,7 @@ fun HomeScreen(store: PreviewStore) {
                 store.query = it
                 store.failed = it.equals("error", ignoreCase = true)
             }
-            ArrowRow(store.t("Stock Videos", "स्टॉक वीडियो")) { store.tab(PreviewRoute.Videos()) }
+            ArrowRow(store.t("Shorts", "शॉर्ट्स")) { store.tab(PreviewRoute.Videos()) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     store.t("New Lots Near You", "नए लॉट, आपके पास"),
@@ -1271,7 +1273,8 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
                     if (!live?.username.isNullOrBlank()) {
                         Text("@${live?.username}", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold)
                     }
-                    if (live?.shopTrusted == true || seller.verified) {
+                    val gstReady = live?.gstVerified == true || live?.gstProfile != null || !live?.gstin.isNullOrBlank()
+                    if (gstReady || seller.verified) {
                         Spacer(Modifier.height(6.dp))
                         ShopVerifiedStamp()
                     }
@@ -1304,7 +1307,7 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
             live?.gstProfile?.let { registry -> GstDetailsCard(registry) }
             Text("Stock", fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Stock", "Posts", "Videos").forEach { name ->
+                listOf("Stock", "Posts", "Shorts").forEach { name ->
                     ChoiceChip(name, tab == name) { tab = name }
                 }
             }
@@ -1334,9 +1337,9 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
                     }
                 }
                 else -> {
-                    Text("Dealer videos", fontWeight = FontWeight.Bold)
-                    Note("Stock walkthroughs from ${seller.name}. No published videos are attached yet.")
-                    EmptyState("No dealer videos yet", "Nothing will be uploaded or published.", "Back to stock") { tab = "Stock" }
+                    Text("Dealer shorts", fontWeight = FontWeight.Bold)
+                    Note("Shorts from ${seller.name}. No published shorts are attached yet.")
+                    EmptyState("No shorts yet", "Nothing will be uploaded or published.", "Back to stock") { tab = "Stock" }
                 }
             }
             }
@@ -1361,17 +1364,51 @@ fun NetworkScreen(store: PreviewStore) {
 
 @Composable
 fun MyStockScreen(store: PreviewStore) {
+    val session by SessionManager.currentSession.collectAsState()
+    val products = remember { ApiProductRepository() }
+    var mine by remember { mutableStateOf<List<Lot>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var stockReload by remember { mutableStateOf(0) }
+    LaunchedEffect(session?.id, stockReload) {
+        val id = session?.id?.toString() ?: return@LaunchedEffect
+        loading = true
+        failed = false
+        runCatching { products.getMyListings(id).first() }
+            .onSuccess { rows ->
+                val lots = productsToCatalog(rows).first
+                store.mergeLots(lots)
+                mine = lots
+            }
+            .onFailure { failed = true }
+        loading = false
+    }
     Column(Modifier.fillMaxSize()) {
         SheetHeader("My stock") { store.back() }
         Page {
-            Note("Stock you add stays on this phone for the preview.")
-            if (store.drafts.isEmpty()) {
+            if (session == null) {
+                LiveLogin(store)
+            } else if (loading && mine.isEmpty()) {
+                Note("Loading your stock")
+            } else if (failed && mine.isEmpty()) {
+                ErrorState("Your listings could not be loaded.") {
+                    stockReload += 1
+                }
+            } else if (mine.isEmpty() && store.drafts.isEmpty()) {
                 EmptyState(
                     "No stock yet",
                     "Add a lot so other dealers can see what you have.",
                     "Add stock",
                 ) { store.open(PreviewRoute.Sell) }
             } else {
+                mine.forEach { lot ->
+                    val title = lot.name.lineSequence().map { it.trim() }.firstOrNull { it.isNotBlank() } ?: "Stock"
+                    InfoCard(
+                        title = title,
+                        body = "${lot.units} units · ${rupee(lot.price)}",
+                        action = "View lot",
+                    ) { store.open(PreviewRoute.LotDetail(lot.id)) }
+                }
                 store.drafts.forEach { draft ->
                     InfoCard(
                         title = draft.name,
@@ -1419,10 +1456,11 @@ fun PartnerVerificationScreen(store: PreviewStore) {
                 Text("Partner verification", fontWeight = FontWeight.Bold, fontSize = 24.sp, color = PreviewColor.Ink)
                 LiveLogin(store)
             } else {
+                val gstReady = vendor.gstVerified || vendor.gstProfile != null || vendor.gstin.isNotBlank()
                 StatusChip(
-                    if (vendor.shopTrusted) "Verified" else "Pending",
-                    amber = !vendor.shopTrusted,
-                    filled = vendor.shopTrusted,
+                    if (gstReady) "Verified" else "Pending",
+                    amber = !gstReady,
+                    filled = gstReady,
                 )
                 Text(vendor.shopName, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = PreviewColor.Ink)
                 Text("@${vendor.username}", color = PreviewColor.Muted)
@@ -1433,7 +1471,7 @@ fun PartnerVerificationScreen(store: PreviewStore) {
                 ) {}
                 InfoCard(
                     "Shop photo",
-                    if (vendor.shopPhotoUrl.isNullOrBlank()) "A shop photo is still required for the verified stamp." else "A shop photo is on the account.",
+                    if (vendor.shopPhotoUrl.isNullOrBlank()) "A shop photo is not on the account yet." else "A shop photo is on the account.",
                     if (vendor.shopPhotoUrl.isNullOrBlank()) "Needed" else "On file",
                 ) {}
                 val profile = vendor.gstProfile
@@ -1493,7 +1531,7 @@ fun PartnerVerificationScreen(store: PreviewStore) {
                     }
                     busy = false
                 }
-                Note("The verified stamp needs both an active GSTIN and a shop photo. The photo can be updated from My Profile in the live vendor app.")
+                Note("GST details give the verified stamp. A shop photo can still be updated from My Profile.")
             }
         }
     }
@@ -1548,7 +1586,10 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
         error = ""
         if (contactId == null) {
             repo.getConversations(vendorId)
-                .onSuccess { conversations = it }
+                .onSuccess {
+                    conversations = it
+                    store.unreadMessages = it.sumOf { row -> row.unread_count }
+                }
                 .onFailure { error = it.message ?: "Could not load messages" }
         } else {
             repo.getChat(vendorId, contactId)
@@ -1580,7 +1621,7 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
                 } else {
                     LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                         items(conversations, key = { it.contact_id }) { conversation ->
-                            Column(
+                            Row(
                                 Modifier
                                     .fillMaxWidth()
                                     .clickable {
@@ -1588,14 +1629,35 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
                                         store.open(PreviewRoute.Messages(conversation.contact_id.toString()))
                                     }
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(conversation.contact_name, fontWeight = FontWeight.Bold, color = PreviewColor.Ink)
-                                Text(
-                                    conversation.last_message.ifBlank { "No message yet" },
-                                    color = PreviewColor.Muted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(conversation.contact_name, fontWeight = FontWeight.Bold, color = PreviewColor.Ink)
+                                    Text(
+                                        conversation.last_message.ifBlank { "No message yet" },
+                                        color = if (conversation.unread_count > 0) PreviewColor.Ink else PreviewColor.Muted,
+                                        fontWeight = if (conversation.unread_count > 0) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (conversation.unread_count > 0) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Box(
+                                        Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(PreviewColor.Danger),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            if (conversation.unread_count > 9) "9+" else conversation.unread_count.toString(),
+                                            color = Color.White,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

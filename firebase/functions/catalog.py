@@ -3,7 +3,7 @@ from datetime import date
 
 from firebase_admin import firestore
 
-from auth import DEFAULT_LOGO, _file_url
+from auth import DEFAULT_LOGO, _file_url, gst_on_file
 from price_lot import is_new_lot, stock_date_of
 from subscription import SHOW_VENDOR_PAYMENT
 
@@ -17,8 +17,7 @@ def _text(value) -> str:
 
 
 def _trusted(vendor: dict) -> bool:
-    photo = _text(vendor.get("shop_photo")).strip()
-    return int(vendor.get("gst_verified") or 0) == 1 and photo != ""
+    return gst_on_file(vendor)
 
 
 def _subscription_open(vendor: dict, today: str) -> bool:

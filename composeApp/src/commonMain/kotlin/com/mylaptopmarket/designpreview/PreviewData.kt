@@ -156,6 +156,7 @@ class PreviewStore {
     var disputes by mutableStateOf(setOf<String>())
     var notes by mutableStateOf(listOf<Pair<String, String>>())
     var messageNames by mutableStateOf(mapOf<String, String>())
+    var unreadMessages by mutableStateOf(0)
     var toast by mutableStateOf<String?>(null)
     var menuOpen by mutableStateOf(false)
     var finishProfile by mutableStateOf<FinishProfile?>(null)
@@ -202,6 +203,13 @@ class PreviewStore {
         ready = false
         loadError = ""
         reload += 1
+    }
+
+    fun mergeLots(extra: List<Lot>) {
+        if (extra.isEmpty()) return
+        val incoming = extra.associateBy { it.id }
+        val known = catalog.map { it.id }.toSet()
+        catalog = catalog.map { incoming[it.id] ?: it } + extra.filter { it.id !in known }
     }
 
     fun applyCatalog(lots: List<Lot>, shops: List<Dealer>) {

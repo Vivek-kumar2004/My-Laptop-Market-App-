@@ -114,7 +114,19 @@ fun AppHeader(store: PreviewStore, savedAction: Boolean = false) {
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HeaderIcon(Icons.Outlined.Menu, "Menu") { store.menuOpen = true }
+        Box {
+            HeaderIcon(Icons.Outlined.Menu, "Menu") { store.menuOpen = true }
+            if (store.unreadMessages > 0) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 8.dp, end = 8.dp)
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(PreviewColor.Danger),
+                )
+            }
+        }
         Spacer(Modifier.width(4.dp))
         Row(
             modifier = Modifier
@@ -180,7 +192,11 @@ fun AppMenu(store: PreviewStore) {
             Text("Menu", fontWeight = FontWeight.Bold, fontSize = 22.sp, color = PreviewColor.Ink)
             Text(session?.shopName ?: "Log in from Profile", color = PreviewColor.Muted, fontSize = 13.sp)
             Spacer(Modifier.height(16.dp))
-            MenuRow(Icons.Outlined.Email, "Message") { store.openFromMenu(PreviewRoute.Messages(null)) }
+            MenuRow(
+                Icons.Outlined.Email,
+                "Message",
+                badge = store.unreadMessages,
+            ) { store.openFromMenu(PreviewRoute.Messages(null)) }
             MenuRow(Icons.Outlined.ShoppingBag, "My stock") { store.openFromMenu(PreviewRoute.MyStock) }
             MenuRow(Icons.Outlined.List, "Requirement") { store.openFromMenu(PreviewRoute.Requirements) }
             MenuRow(Icons.Outlined.CheckCircle, "Partner Verification") { store.openFromMenu(PreviewRoute.PartnerVerification) }
@@ -210,6 +226,7 @@ private fun MenuRow(
     label: String,
     tint: Color = PreviewColor.Blue,
     labelColor: Color = PreviewColor.Ink,
+    badge: Int = 0,
     onClick: () -> Unit,
 ) {
     Row(
@@ -222,7 +239,23 @@ private fun MenuRow(
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(14.dp))
-        Text(label, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = labelColor)
+        Text(label, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = labelColor)
+        if (badge > 0) {
+            Box(
+                Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(PreviewColor.Danger),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (badge > 9) "9+" else badge.toString(),
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
     }
 }
 
@@ -577,7 +610,7 @@ fun BottomNav(store: PreviewStore) {
         Triple("Home", store.t("Home", "होम"), Icons.Filled.GridView),
         Triple("Market", store.t("Market", "मार्केट"), Icons.Filled.ShoppingBag),
         Triple("Sell", "Sell", Icons.Filled.Add),
-        Triple("Videos", store.t("Videos", "वीडियो"), Icons.Filled.PlayArrow),
+        Triple("Shorts", store.t("Shorts", "शॉर्ट्स"), Icons.Filled.PlayArrow),
         Triple("Profile", "Profile", Icons.Filled.Person),
     )
     NavigationBar(containerColor = Color.White) {
@@ -585,7 +618,7 @@ fun BottomNav(store: PreviewStore) {
             val selected = when (key) {
                 "Home" -> store.route is PreviewRoute.Home
                 "Market" -> store.route is PreviewRoute.Market || store.route is PreviewRoute.Saved
-                "Videos" -> store.route is PreviewRoute.Videos
+                "Shorts" -> store.route is PreviewRoute.Videos
                 "Profile" -> store.route is PreviewRoute.Profile
                 else -> false
             }
@@ -596,7 +629,7 @@ fun BottomNav(store: PreviewStore) {
                         "Home" -> store.tab(PreviewRoute.Home)
                         "Market" -> store.tab(PreviewRoute.Market)
                         "Sell" -> store.open(PreviewRoute.Sell)
-                        "Videos" -> store.tab(PreviewRoute.Videos())
+                        "Shorts" -> store.tab(PreviewRoute.Videos())
                         "Profile" -> store.open(PreviewRoute.Profile)
                     }
                 },
@@ -611,8 +644,8 @@ fun BottomNav(store: PreviewStore) {
                     selectedIconColor = PreviewColor.Blue,
                     selectedTextColor = PreviewColor.Blue,
                     indicatorColor = PreviewColor.Blue.copy(alpha = 0.12f),
-                    unselectedIconColor = PreviewColor.Muted,
-                    unselectedTextColor = PreviewColor.Muted,
+                    unselectedIconColor = if (key == "Sell") PreviewColor.Blue else PreviewColor.Muted,
+                    unselectedTextColor = if (key == "Sell") PreviewColor.Blue else PreviewColor.Muted,
                 ),
             )
         }

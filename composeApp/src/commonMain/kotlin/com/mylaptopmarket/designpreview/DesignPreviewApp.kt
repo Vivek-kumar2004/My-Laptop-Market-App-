@@ -13,10 +13,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ import coil3.disk.DiskCache
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import com.mylaptopmarket.network.SessionManager
 import com.mylaptopmarket.repository.ApiAuthRepository
+import com.mylaptopmarket.repository.ApiMessageRepository
 import com.mylaptopmarket.repository.ApiProductRepository
 import com.mylaptopmarket.repository.ApiRequirementRepository
 import com.mylaptopmarket.repository.AuthNeedsProfileException
@@ -69,6 +71,22 @@ fun DesignPreviewApp(
                 }
             }
             .build()
+    }
+    val session by SessionManager.currentSession.collectAsState()
+    LaunchedEffect(session?.id) {
+        val vendorId = session?.id
+        if (vendorId == null) {
+            store.unreadMessages = 0
+            return@LaunchedEffect
+        }
+        val messages = ApiMessageRepository()
+        while (true) {
+            messages.getConversations(vendorId).onSuccess { rows ->
+                store.unreadMessages = rows.sumOf { it.unread_count }
+            }
+            delay(15_000)
+            if (SessionManager.currentSession.value?.id != vendorId) break
+        }
     }
     LaunchedEffect(store.reload) {
         store.ready = false

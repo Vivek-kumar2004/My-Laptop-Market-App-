@@ -29,6 +29,16 @@ def _text(value) -> str:
     return str(value)
 
 
+def gst_on_file(vendor: dict) -> bool:
+    """A dealer with GST details is verified. A shop photo is not required."""
+    if int(vendor.get("gst_verified") or 0) == 1:
+        return True
+    details = vendor.get("gst_details")
+    if not isinstance(details, dict):
+        return False
+    return any(str(details.get(key) or "").strip() for key in ("legal_name", "trade_name", "status"))
+
+
 def _file_url(raw) -> str | None:
     text = _text(raw).strip()
     if not text:
@@ -94,7 +104,7 @@ def profile_incomplete(vendor: dict) -> bool:
 def vendor_payload(vendor: dict) -> dict:
     logo = vendor.get("logo")
     photo = _text(vendor.get("shop_photo")).strip()
-    trusted = int(vendor.get("gst_verified") or 0) == 1 and photo != ""
+    trusted = gst_on_file(vendor)
     incomplete = profile_incomplete(vendor)
     return {
         "id": int(vendor.get("id") or 0),

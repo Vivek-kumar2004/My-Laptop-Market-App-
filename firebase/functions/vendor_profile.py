@@ -8,7 +8,7 @@ from firebase_admin import firestore
 from flask import Response
 
 from accounts import STATES, profile_update, shop_trust
-from auth import _days_left
+from auth import _days_left, gst_on_file
 from subscription import SHOW_VENDOR_PAYMENT
 from web_session import _page, vendor_session
 
@@ -71,7 +71,7 @@ def _form(req, vendor: dict, notice: str = "", error: str = "") -> str:
     state = _picked(req, vendor, "state")
     logo = _logo_src(vendor) or "https://storage.googleapis.com/mylaptopmarket-app-web/images/refurbit-logo.jpg"
     shop_name = html.escape(shop or "Vendor")
-    trusted = int(vendor.get("gst_verified") or 0) == 1 and _text(vendor.get("shop_photo")) != ""
+    trusted = gst_on_file(vendor)
     stamp = ""
     if trusted:
         stamp = (
