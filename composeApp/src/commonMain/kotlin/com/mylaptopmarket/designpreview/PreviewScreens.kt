@@ -68,6 +68,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,7 +107,9 @@ import com.mylaptopmarket.ui.screens.ShopVerifiedStamp
 import com.mylaptopmarket.viewmodel.AddRequirementViewModel
 import com.mylaptopmarket.viewmodel.AuthViewModel
 import com.mylaptopmarket.viewmodel.ProfileViewModel
+import com.mylaptopmarket.util.ExcelPicker
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -322,6 +325,10 @@ fun SellScreen(store: PreviewStore) {
     val condition = form.condition
     val quantity = form.quantity.toIntOrNull() ?: 0
     val selling = form.sellingPrice.toIntOrNull() ?: 0
+    val session by SessionManager.currentSession.collectAsState()
+    val scope = rememberCoroutineScope()
+    val products = remember { ApiProductRepository() }
+    var saving by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(Color(0xFFF4F7FB))) {
         Row(
             Modifier
@@ -492,48 +499,117 @@ fun SellScreen(store: PreviewStore) {
                     )
                 }
             }
+            SellSection("Excel stock sheet") {
+                Text(
+                    "Optional. The sheet stays inside the app. Dealers can read the rows, but the file cannot be downloaded.",
+                    color = SellMuted,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                )
+                ExcelPicker(
+                    onFileSelected = { name, bytes ->
+                        form.sheetName = name
+                        form.sheetBytes = bytes
+                    },
+                ) { openPicker ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (form.sheetName != null) Color(0xFFE8F0FE) else SellSoft)
+                            .dashedBorder(if (form.sheetName != null) SellBlue else SellLine, 12.dp)
+                            .clickable { openPicker() }
+                            .padding(vertical = 14.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            if (form.sheetName != null) Icons.Outlined.Check else Icons.Outlined.Inventory2,
+                            contentDescription = null,
+                            tint = SellBlue,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            form.sheetName ?: "Choose Excel",
+                            color = SellInk,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
             Box(
                 Modifier
                     .fillMaxWidth()
                     .height(48.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(SellBlue)
-                    .clickable { saveSellDraft(store, condition) },
+                    .background(if (saving) SellMuted else SellBlue)
+                    .clickable(enabled = !saving) {
+                        val vendorId = session?.id
+                        if (vendorId == null) {
+                            store.show("Log in to list this stock")
+                            store.open(PreviewRoute.Profile)
+                            return@clickable
+                        }
+                        val problem = sellProblem(form)
+                        if (problem != null) {
+                            store.show(problem)
+                            return@clickable
+                        }
+                        saving = true
+                        scope.launch {
+                            val listed = products.addProduct(
+                                vendorId = vendorId,
+                                productName = form.name.trim(),
+                                category = form.category,
+                                description = form.description.trim(),
+                                price = form.sellingPrice.toDoubleOrNull() ?: 0.0,
+                                originalPrice = form.originalPrice.toDoubleOrNull()?.takeIf { it > 0 },
+                                stock = form.quantity.toIntOrNull() ?: 0,
+                                youtubeVideo = null,
+                                status = 1,
+                                images = emptyList(),
+                                frontImage = null,
+                                stockSheetName = form.sheetName,
+                                stockSheetBytes = form.sheetBytes,
+                            )
+                            saving = false
+                            listed.onSuccess {
+                                val hadSheet = !form.sheetName.isNullOrBlank()
+                                form.reset()
+                                store.retry()
+                                store.show(if (hadSheet) "Stock listed with the Excel sheet" else "Stock listed")
+                                store.back()
+                            }.onFailure { error ->
+                                store.show(error.message ?: "Could not list this stock")
+                            }
+                        }
+                    },
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Create stock draft", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text(
+                    if (saving) "Listing stock..." else "List stock",
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                )
             }
         }
     }
 }
 
-private fun saveSellDraft(store: PreviewStore, condition: String) {
-    val form = store.sell
+private fun sellProblem(form: SellWizard): String? {
     val quantity = form.quantity.toIntOrNull()
     val price = form.sellingPrice.toIntOrNull()
-    when {
-        form.name.isBlank() -> store.show("Add the product name")
-        quantity == null || quantity < 1 -> store.show("Enter the number of units")
-        form.category.isBlank() -> store.show("Choose a category")
-        form.description.isBlank() -> store.show("Add a description")
-        form.sellingPrice.isBlank() || price == null -> store.show("Enter the selling price")
-        else -> {
-            store.drafts = store.drafts + SellDraft(
-                name = form.name.trim(),
-                quantity = quantity,
-                price = price,
-                condition = condition,
-                category = form.category,
-                description = form.description.trim(),
-                originalPrice = form.originalPrice.toIntOrNull() ?: 0,
-                frontPhoto = form.frontPhoto,
-                imageCount = form.images,
-                video = form.video,
-            )
-            form.reset()
-            store.show("Draft saved on this phone only")
-            store.back()
-        }
+    return when {
+        form.name.isBlank() -> "Add the product name"
+        quantity == null || quantity < 1 -> "Enter the number of units"
+        form.category.isBlank() -> "Choose a category"
+        form.description.isBlank() -> "Add a description"
+        form.sellingPrice.isBlank() || price == null -> "Enter the selling price"
+        else -> null
     }
 }
 
@@ -1027,6 +1103,9 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
             )
             Text("About this stock", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Note(item.description.ifBlank { "The dealer has not added a written description for this lot." })
+            if (item.hasStockSheet) {
+                PrimaryButton("View stock sheet") { store.open(PreviewRoute.StockSheet(item.id)) }
+            }
             if (seller.phone.isNotBlank()) {
                 Text("Dealer phone ${seller.phone}", fontWeight = FontWeight.SemiBold, color = PreviewColor.Ink)
             }
@@ -1316,6 +1395,14 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
                     InfoCard(item.name, "${item.units} units · ${rupee(item.price)}", "View lot") {
                         store.open(PreviewRoute.LotDetail(item.id))
                     }
+                    if (item.hasStockSheet) {
+                        Text(
+                            "View stock sheet",
+                            color = PreviewColor.Blue,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { store.open(PreviewRoute.StockSheet(item.id)) },
+                        )
+                    }
                 }
                 "Posts" -> {
                     Text("Dealer posts", fontWeight = FontWeight.Bold)
@@ -1408,6 +1495,14 @@ fun MyStockScreen(store: PreviewStore) {
                         body = "${lot.units} units · ${rupee(lot.price)}",
                         action = "View lot",
                     ) { store.open(PreviewRoute.LotDetail(lot.id)) }
+                    if (lot.hasStockSheet) {
+                        Text(
+                            "View stock sheet",
+                            color = PreviewColor.Blue,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { store.open(PreviewRoute.StockSheet(lot.id)) },
+                        )
+                    }
                 }
                 store.drafts.forEach { draft ->
                     InfoCard(

@@ -36,6 +36,7 @@ data class Lot(
     val originalPrice: Int = 0,
     val stockDate: String = "",
     val isNewLot: Boolean = false,
+    val hasStockSheet: Boolean = false,
 )
 
 data class Requirement(
@@ -83,6 +84,8 @@ class SellWizard {
     var frontPhoto by mutableStateOf(false)
     var images by mutableStateOf(0)
     var video by mutableStateOf(false)
+    var sheetName by mutableStateOf<String?>(null)
+    var sheetBytes by mutableStateOf<ByteArray?>(null)
 
     fun reset() {
         step = 1
@@ -96,6 +99,8 @@ class SellWizard {
         frontPhoto = false
         images = 0
         video = false
+        sheetName = null
+        sheetBytes = null
     }
 }
 
@@ -132,6 +137,7 @@ sealed interface PreviewRoute {
     data class Checkout(val lotId: String) : PreviewRoute
     data class Tracking(val orderId: String) : PreviewRoute
     data class RaiseIssue(val orderId: String) : PreviewRoute
+    data class StockSheet(val productId: String) : PreviewRoute
 }
 
 data class FinishProfile(

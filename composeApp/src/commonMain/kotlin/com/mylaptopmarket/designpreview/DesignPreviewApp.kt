@@ -34,11 +34,12 @@ import coil3.network.ktor3.KtorNetworkFetcherFactory
 import com.mylaptopmarket.network.SessionManager
 import com.mylaptopmarket.repository.ApiAuthRepository
 import com.mylaptopmarket.repository.ApiMessageRepository
-import com.mylaptopmarket.repository.ApiProductRepository
 import com.mylaptopmarket.repository.ApiRequirementRepository
 import com.mylaptopmarket.repository.AuthNeedsProfileException
 import com.mylaptopmarket.repository.AuthPendingException
+import com.mylaptopmarket.repository.ApiProductRepository
 import com.mylaptopmarket.ui.screens.RegisterScreen
+import com.mylaptopmarket.ui.screens.StockSheetScreen
 import com.mylaptopmarket.viewmodel.AuthViewModel
 import com.mylaptopmarket.util.appCacheDir
 import kotlinx.coroutines.CancellationException
@@ -223,6 +224,12 @@ fun DesignPreviewApp(
                     val order = store.orders.firstOrNull { it.id == route.orderId }
                     if (order == null) MissingScreen(store) else TrackingScreen(store, order)
                 }
+                is PreviewRoute.StockSheet -> StockSheetScreen(
+                    productId = route.productId,
+                    repository = remember { ApiProductRepository() },
+                    onBackClick = { store.back() },
+                    onLoginClick = { store.open(PreviewRoute.Profile) },
+                )
                 is PreviewRoute.RaiseIssue -> {
                     val order = store.orders.firstOrNull { it.id == route.orderId }
                     if (order == null) MissingScreen(store) else RaiseIssueScreen(store, order)
