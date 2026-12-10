@@ -83,7 +83,7 @@ fun DesignPreviewApp(
         val messages = ApiMessageRepository()
         while (true) {
             messages.getConversations(vendorId).onSuccess { rows ->
-                store.unreadMessages = rows.sumOf { it.unread_count }
+                store.unreadMessages = rows.sumOf { it.unread_count.coerceAtLeast(0) }
             }
             delay(15_000)
             if (SessionManager.currentSession.value?.id != vendorId) break

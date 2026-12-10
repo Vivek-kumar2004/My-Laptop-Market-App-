@@ -401,6 +401,7 @@ fun NavGraph(navController: NavHostController) {
                         launchSingleTop = true
                     }
                 },
+                messagesBadge = unreadMessages,
                 onMainTabSelected = { navigateMainTab(it) }
             )
         }
@@ -412,6 +413,7 @@ fun NavGraph(navController: NavHostController) {
                     navController.navigate(Screen.Chat.createRoute(contactId, contactName))
                 },
                 onBackClick = { navController.popBackStack() },
+                messagesBadge = unreadMessages,
                 onMainTabSelected = { navigateMainTab(it) }
             )
         }
@@ -470,6 +472,7 @@ fun NavGraph(navController: NavHostController) {
                 onProductClick = { productId ->
                     navController.navigate(Screen.EditProduct.createRoute(productId))
                 },
+                messagesBadge = unreadMessages,
                 onMainTabSelected = { navigateMainTab(it) }
             )
         }
@@ -485,6 +488,7 @@ fun NavGraph(navController: NavHostController) {
                         navController.navigate(Screen.Login.route)
                     }
                 },
+                messagesBadge = unreadMessages,
                 onMainTabSelected = { navigateMainTab(it) }
             )
         }

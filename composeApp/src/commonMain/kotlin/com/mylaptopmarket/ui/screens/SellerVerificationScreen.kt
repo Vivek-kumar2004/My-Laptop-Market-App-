@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.mylaptopmarket.network.SessionManager
+import com.mylaptopmarket.network.showsAsVerified
 import com.mylaptopmarket.ui.theme.*
 import com.mylaptopmarket.ui.tour.tourTarget
 import com.mylaptopmarket.util.ImagePicker
@@ -53,8 +54,8 @@ fun SellerVerificationScreen(
     }
 
     val seller = status ?: session
-    val shopVerified = seller?.shopTrusted == true
-    val gstDone = seller?.gstVerified == true
+    val shopVerified = seller?.showsAsVerified() == true
+    val gstDone = seller?.showsAsVerified() == true
     val photoDone = !seller?.shopPhotoUrl.isNullOrBlank()
     var gstin by remember(seller?.id) { mutableStateOf(seller?.gstin.orEmpty()) }
     var shopPhoto by remember { mutableStateOf<ByteArray?>(null) }
@@ -111,7 +112,7 @@ fun SellerVerificationScreen(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "Verified tab hota hai jab active GSTIN aur shop photo dono save ho jayein.",
+                "Verified tab active GSTIN save hote hi lag jata hai.",
                 color = TextSecondary,
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyMedium

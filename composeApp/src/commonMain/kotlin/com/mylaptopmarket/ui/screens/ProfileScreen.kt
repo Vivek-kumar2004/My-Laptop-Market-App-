@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.mylaptopmarket.network.SessionManager
+import com.mylaptopmarket.network.showsAsVerified
 import com.mylaptopmarket.ui.components.StateField
 import com.mylaptopmarket.ui.tour.tourTarget
 import com.mylaptopmarket.ui.theme.*
@@ -49,7 +50,8 @@ fun ProfileScreen(
     viewModel: ProfileViewModel,
     onBackClick: () -> Unit,
     onAccountDeleted: () -> Unit = {},
-    onMainTabSelected: ((com.mylaptopmarket.ui.components.MainTab) -> Unit)? = null
+    onMainTabSelected: ((com.mylaptopmarket.ui.components.MainTab) -> Unit)? = null,
+    messagesBadge: Int = 0
 ) {
     val session by SessionManager.currentSession.collectAsState()
     val profile by viewModel.profile.collectAsState()
@@ -147,6 +149,7 @@ fun ProfileScreen(
             if (onMainTabSelected != null) {
                 com.mylaptopmarket.ui.components.MainBottomBar(
                     selected = com.mylaptopmarket.ui.components.MainTab.Profile,
+                    messagesBadge = messagesBadge,
                     onTabSelected = onMainTabSelected
                 )
             }
@@ -255,7 +258,7 @@ fun ProfileScreen(
                         color = PrimaryBlue,
                         fontWeight = FontWeight.Medium
                     )
-                    if (vendor?.shopTrusted == true) {
+                    if (vendor?.showsAsVerified() == true) {
                         Spacer(Modifier.height(10.dp))
                         ShopVerifiedStamp()
                     }
@@ -385,7 +388,7 @@ fun ProfileScreen(
                 modifier = Modifier.fillMaxWidth()
             )
             Text(
-                "We check this number on the GST registry. An active GSTIN plus a shop photo adds the verified stamp. The shop photo is also the banner on your dealer profile.",
+                "We check this number on the GST registry. An active GSTIN adds the verified stamp. The shop photo is the banner on your dealer profile.",
                 fontSize = 12.sp,
                 color = TextSecondary
             )

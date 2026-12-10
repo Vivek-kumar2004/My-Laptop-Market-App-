@@ -88,9 +88,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import coil3.compose.AsyncImage
 import com.mylaptopmarket.network.SessionManager
 import com.mylaptopmarket.network.VendorSession
+import com.mylaptopmarket.network.showsAsVerified
 import com.mylaptopmarket.repository.ApiAuthRepository
-import com.mylaptopmarket.repository.ApiMessageRepository
 import com.mylaptopmarket.repository.ApiProductRepository
+import com.mylaptopmarket.repository.ApiMessageRepository
 import com.mylaptopmarket.repository.ApiRequirementRepository
 import com.mylaptopmarket.repository.ChatMessage
 import com.mylaptopmarket.repository.Conversation
@@ -1352,8 +1353,7 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
                     if (!live?.username.isNullOrBlank()) {
                         Text("@${live?.username}", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold)
                     }
-                    val gstReady = live?.gstVerified == true || live?.gstProfile != null || !live?.gstin.isNullOrBlank()
-                    if (gstReady || seller.verified) {
+                    if (live?.showsAsVerified() == true || seller.verified) {
                         Spacer(Modifier.height(6.dp))
                         ShopVerifiedStamp()
                     }
@@ -1424,7 +1424,7 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
                     }
                 }
                 else -> {
-                    Text("Dealer shorts", fontWeight = FontWeight.Bold)
+                    Text("Shorts", fontWeight = FontWeight.Bold)
                     Note("Shorts from ${seller.name}. No published shorts are attached yet.")
                     EmptyState("No shorts yet", "Nothing will be uploaded or published.", "Back to stock") { tab = "Stock" }
                 }
@@ -1683,7 +1683,7 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
             repo.getConversations(vendorId)
                 .onSuccess {
                     conversations = it
-                    store.unreadMessages = it.sumOf { row -> row.unread_count }
+                    store.unreadMessages = it.sumOf { row -> row.unread_count.coerceAtLeast(0) }
                 }
                 .onFailure { error = it.message ?: "Could not load messages" }
         } else {

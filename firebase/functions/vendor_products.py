@@ -48,10 +48,16 @@ def product_list(req) -> Response:
     vendor_id = int(session.get("vendor_id") or 0)
     client = firestore.client()
     rows = []
-    for doc in client.collection("products").where("vendor_id", "==", vendor_id).stream():
-        row = doc.to_dict() or {}
-        row["id"] = int(row.get("id") or doc.id)
-        rows.append(row)
+    seen = set()
+    for value in (vendor_id, str(vendor_id)):
+        for doc in client.collection("products").where("vendor_id", "==", value).stream():
+            if doc.id in seen:
+                continue
+            seen.add(doc.id)
+            row = doc.to_dict() or {}
+            raw_id = row.get("id") or doc.id
+            row["id"] = int(raw_id) if str(raw_id).isdigit() else 0
+            rows.append(row)
     rows.sort(key=lambda row: row["id"], reverse=True)
     sheets = {int(doc.id) for doc in client.collection("stock_sheets").stream() if str(doc.id).isdigit()}
     notice = _text(req.args.get("notice"))

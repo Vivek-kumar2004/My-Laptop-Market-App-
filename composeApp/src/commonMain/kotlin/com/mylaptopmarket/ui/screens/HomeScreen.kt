@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.mylaptopmarket.model.Product
+import com.mylaptopmarket.network.showsAsVerified
 import com.mylaptopmarket.model.coverImageUrl
 import com.mylaptopmarket.model.StockStatus
 import com.mylaptopmarket.ui.components.ListingDate
@@ -234,10 +235,10 @@ fun HomeScreen(
                             Spacer(Modifier.height(12.dp))
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (session!!.shopTrusted) SuccessGreenLight else Color(0xFFFFF7ED),
+                                color = if (session!!.showsAsVerified()) SuccessGreenLight else Color(0xFFFFF7ED),
                                 border = BorderStroke(
                                     1.dp,
-                                    if (session!!.shopTrusted) SuccessGreen.copy(alpha = 0.3f) else WarningOrange.copy(alpha = 0.4f)
+                                    if (session!!.showsAsVerified()) SuccessGreen.copy(alpha = 0.3f) else WarningOrange.copy(alpha = 0.4f)
                                 )
                             ) {
                                 Row(
@@ -248,13 +249,13 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .size(8.dp)
                                             .clip(CircleShape)
-                                            .background(if (session!!.shopTrusted) SuccessGreen else WarningOrange)
+                                            .background(if (session!!.showsAsVerified()) SuccessGreen else WarningOrange)
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        if (session!!.shopTrusted) "Verified Vendor" else "Pending Verification",
+                                        if (session!!.showsAsVerified()) "Verified Vendor" else "Pending Verification",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (session!!.shopTrusted) SuccessGreen else WarningOrange,
+                                        color = if (session!!.showsAsVerified()) SuccessGreen else WarningOrange,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -331,7 +332,19 @@ fun HomeScreen(
                         scope.launch { drawerState.close() }
                         if (session != null) onMessagesClick() else onLoginClick()
                     },
-                    icon = { Icon(Icons.AutoMirrored.Filled.Message, null) },
+                    icon = {
+                        BadgedBox(
+                            badge = {
+                                if (messagesBadge > 0) {
+                                    Badge(containerColor = ErrorRed, contentColor = Color.White) {
+                                        Text(if (messagesBadge > 9) "9+" else messagesBadge.toString())
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Message, null)
+                        }
+                    },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )

@@ -137,7 +137,8 @@ def format_product(product: dict, vendor: dict, include_vendor: bool, for_web: b
             "updated_at": product.get("updated_at"),
             "has_stock_sheet": bool(product.get("has_stock_sheet")),
             "vendor_shop_trusted": _trusted(vendor),
-            "vendor_gst_verified": int(vendor.get("gst_verified") or 0),
+            "vendor_gst_verified": 1 if _trusted(vendor) else int(vendor.get("gst_verified") or 0),
+            "vendor_gstin": _text(vendor.get("gstin")),
             "vendor_shop_photo": vendor.get("shop_photo"),
             "vendor_state": vendor.get("state") or "",
             "vendor_city": vendor.get("location") or "",
@@ -158,6 +159,34 @@ def format_product(product: dict, vendor: dict, include_vendor: bool, for_web: b
     return item
 
 
+def _id_text(value) -> str:
+    text = _text(value).strip()
+    if text.endswith(".0") and text[:-2].lstrip("-").isdigit():
+        return text[:-2]
+    return text
+
+
+def _owns_vendor(product: dict, requested, vendor: dict) -> bool:
+    wanted = _id_text(requested)
+    if wanted == "":
+        return True
+    if _id_text(product.get("vendor_id")) == wanted:
+        return True
+    if not vendor:
+        return False
+    return _id_text(vendor.get("id")) == wanted or _id_text(vendor.get("_doc_id")) == wanted
+
+
+def _row_id(row: dict) -> int:
+    raw = row.get("id")
+    if isinstance(raw, bool):
+        return 0
+    if isinstance(raw, (int, float)):
+        return int(raw)
+    text = _text(raw).strip()
+    return int(text) if text.isdigit() else 0
+
+
 def announcement_text() -> str:
     doc = firestore.client().collection("settings").document("announcement").get()
     if not doc.exists:
@@ -176,7 +205,11 @@ def list_products(
 ) -> tuple[list[dict], list[dict]]:
     today = date.today().isoformat()
     client = firestore.client()
-    vendors = {doc.id: doc.to_dict() or {} for doc in client.collection("vendors").stream()}
+    vendors = {}
+    for doc in client.collection("vendors").stream():
+        row = doc.to_dict() or {}
+        row["_doc_id"] = doc.id
+        vendors[doc.id] = row
     products = []
     vendor_counts: dict[str, int] = {}
     needle = search.strip().lower()
@@ -185,10 +218,17 @@ def list_products(
         product = doc.to_dict() or {}
         if only_active and int(product.get("status") or 0) != 1:
             continue
-        vendor_key = str(product.get("vendor_id") or "")
+        vendor_key = _id_text(product.get("vendor_id"))
         vendor = vendors.get(vendor_key)
         if vendor is None:
-            vendor = next((row for key, row in vendors.items() if str(row.get("id") or key) == vendor_key), None)
+            vendor = next(
+                (
+                    row
+                    for key, row in vendors.items()
+                    if _id_text(row.get("id") or key) == vendor_key or _id_text(row.get("_doc_id")) == vendor_key
+                ),
+                None,
+            )
         if vendor is None:
             if only_active:
                 continue
@@ -197,7 +237,7 @@ def list_products(
             continue
         if category and _text(product.get("category")) != category:
             continue
-        if vendor_id and vendor_key != str(vendor_id):
+        if vendor_id and not _owns_vendor(product, vendor_id, vendor):
             continue
         name = _text(product.get("product_name")).lower()
         cat = _text(product.get("category")).lower()
@@ -208,7 +248,7 @@ def list_products(
         products.append(format_product(product, vendor, include_vendor, for_web))
         vendor_counts[vendor_key] = vendor_counts.get(vendor_key, 0) + 1
 
-    products.sort(key=lambda row: int(row.get("id") or 0), reverse=True)
+    products.sort(key=_row_id, reverse=True)
 
     vendor_matches = []
     if needle and not vendor_id:

@@ -252,10 +252,10 @@ def _registry_box(vendor: dict, gstin: str) -> str:
 
 def verification_form(req, vendor: dict, notice: str = "", error: str = "") -> str:
     vendor_id = int(vendor.get("id") or 0)
-    gst_done = int(vendor.get("gst_verified") or 0) == 1
+    gst_done = gst_on_file(vendor)
     photo = _photo_src(vendor)
     photo_done = photo != ""
-    trusted = gst_done and photo_done
+    trusted = gst_done
     heading = "You're a verified seller" if trusted else "Verification pending"
     icon = "fa-check-circle text-success" if trusted else "fa-user-check text-warning"
     stamp = ""
@@ -313,7 +313,7 @@ def verification_form(req, vendor: dict, notice: str = "", error: str = "") -> s
 <div class="card"><div class="card-body text-center">
 <i class="fas {icon}" style="font-size:48px;"></i>
 <h4 class="mt-3 mb-2">{heading}</h4>
-<p class="text-muted mb-2">Verified tab hota hai jab active GSTIN aur shop photo dono save ho jayein.</p>
+<p class="text-muted mb-2">Verified tab active GSTIN save hote hi lag jata hai.</p>
 {stamp}
 </div></div>
 <div class="card"><div class="card-body">
@@ -333,7 +333,7 @@ def verification_form(req, vendor: dict, notice: str = "", error: str = "") -> s
 <div class="form-group">
 <label>GSTIN</label>
 <input type="text" name="gstin" class="form-control" maxlength="15" value="{html.escape(gstin)}" style="text-transform:uppercase;" placeholder="15-character GSTIN">
-<small class="text-muted">We check this number on the GST registry. An active GSTIN plus a shop photo adds the verified stamp.</small>
+<small class="text-muted">We check this number on the GST registry. An active GSTIN adds the verified stamp.</small>
 </div>
 {_registry_box(vendor, gstin)}
 <div class="form-group">

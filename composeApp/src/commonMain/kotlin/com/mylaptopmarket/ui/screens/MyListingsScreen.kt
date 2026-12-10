@@ -31,7 +31,8 @@ fun MyListingsScreen(
     viewModel: MyListingsViewModel,
     onBackClick: () -> Unit,
     onProductClick: (String) -> Unit,
-    onMainTabSelected: ((com.mylaptopmarket.ui.components.MainTab) -> Unit)? = null
+    onMainTabSelected: ((com.mylaptopmarket.ui.components.MainTab) -> Unit)? = null,
+    messagesBadge: Int = 0
 ) {
     val myProducts by viewModel.myProducts.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
@@ -67,6 +68,7 @@ fun MyListingsScreen(
             if (onMainTabSelected != null) {
                 com.mylaptopmarket.ui.components.MainBottomBar(
                     selected = com.mylaptopmarket.ui.components.MainTab.Listings,
+                    messagesBadge = messagesBadge,
                     onTabSelected = onMainTabSelected
                 )
             }
