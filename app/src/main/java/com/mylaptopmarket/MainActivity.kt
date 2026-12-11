@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import com.google.firebase.messaging.FirebaseMessaging
 import com.mylaptopmarket.network.VendorPushEvents
 import com.mylaptopmarket.service.globalSpeechService
+import com.mylaptopmarket.util.MessageNotificationPermission
 import com.mylaptopmarket.util.ensureAlertChannel
 import com.mylaptopmarket.util.initPlatformContext
 import com.mylaptopmarket.util.initializePlatformContext
@@ -48,6 +49,7 @@ class MainActivity : ComponentActivity() {
         PhoneAuthInstaller.install(this)
         com.mylaptopmarket.network.SessionManager.restore()
         ensureAlertChannel()
+        MessageNotificationPermission.ask = { requestNotificationPermission() }
         requestNotificationPermission()
         registerPushToken()
         openFromPush(intent)
@@ -101,12 +103,18 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    override fun onStart() {
+        super.onStart()
+        requestNotificationPermission()
+    }
+
     override fun onResume() {
         super.onResume()
         playStoreUpdate.check()
     }
 
     override fun onDestroy() {
+        MessageNotificationPermission.ask = null
         playStoreUpdate.stop()
         super.onDestroy()
         try {

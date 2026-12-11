@@ -7,6 +7,7 @@ export const routes = {
   insights: "/insights/",
   about: "/about/",
   download: "/download/",
+  trade: "/app/",
   faq: "/#faq",
 } as const;
 

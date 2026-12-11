@@ -411,7 +411,15 @@ function ProductCard({
           <div className="mt-auto flex items-end justify-between gap-2 pt-2.5">
             <div>
               <LockedPrice price={product.price} />
-              <p className="mt-0.5 text-[8.5px] text-slate-ink/65">{product.units} in stock</p>
+              <p className="mt-0.5 text-[8.5px] text-slate-ink/65">
+                {product.units} in stock
+                {product.listed && product.listed !== "Live now" ? ` · ${product.listed}` : ""}
+              </p>
+              {product.shortsUrl ? (
+                <a href={product.shortsUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex text-[9px] font-bold text-[#EF4444]">
+                  Shorts
+                </a>
+              ) : null}
             </div>
             <div className="flex flex-col items-end gap-1">
               {product.detailUrl ? (

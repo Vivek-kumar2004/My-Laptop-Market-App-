@@ -88,7 +88,7 @@ def _card(row: dict, viewer: int, sheets: set[int]) -> str:
     if youtube:
         video = (
             f'<button type="button" class="btn youtube-btn btn-block mb-3" onclick="playYouTubeVideo(\'{youtube}\')">'
-            '<i class="fab fa-youtube mr-2"></i> Watch Product Video</button>'
+            '<i class="fab fa-youtube mr-2"></i> Shorts</button>'
         )
     call = ""
     if phone:

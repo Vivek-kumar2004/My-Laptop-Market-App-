@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mylaptopmarket.network.SessionManager
 import com.mylaptopmarket.repository.*
+import com.mylaptopmarket.util.alertIncomingMessages
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -118,10 +119,10 @@ class MessagesViewModel(private val repository: ApiMessageRepository) : ViewMode
     }
 
     private suspend fun refreshConversations(vendorId: Int) {
-        repository.getConversations(vendorId).onSuccess { incoming ->
-            if (incoming != _conversations.value) {
-                _conversations.value = incoming
-            }
+        val incoming = repository.getConversations(vendorId).getOrNull() ?: return
+        if (incoming != _conversations.value) {
+            _conversations.value = incoming
         }
+        alertIncomingMessages(incoming)
     }
 }
