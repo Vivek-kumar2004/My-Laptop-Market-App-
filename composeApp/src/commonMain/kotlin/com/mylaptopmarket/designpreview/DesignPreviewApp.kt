@@ -32,6 +32,7 @@ import coil3.compose.setSingletonImageLoaderFactory
 import coil3.disk.DiskCache
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import com.mylaptopmarket.network.SessionManager
+import com.mylaptopmarket.network.VendorPushEvents
 import com.mylaptopmarket.repository.ApiAuthRepository
 import com.mylaptopmarket.repository.ApiMessageRepository
 import com.mylaptopmarket.repository.ApiRequirementRepository
@@ -41,7 +42,9 @@ import com.mylaptopmarket.repository.ApiProductRepository
 import com.mylaptopmarket.ui.screens.RegisterScreen
 import com.mylaptopmarket.ui.screens.StockSheetScreen
 import com.mylaptopmarket.viewmodel.AuthViewModel
+import com.mylaptopmarket.util.alertIncomingMessages
 import com.mylaptopmarket.util.appCacheDir
+import com.mylaptopmarket.util.ensureVendorNotifications
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -74,6 +77,34 @@ fun DesignPreviewApp(
             .build()
     }
     val session by SessionManager.currentSession.collectAsState()
+    val authRepository = remember { ApiAuthRepository() }
+    val pushToken by VendorPushEvents.token.collectAsState()
+    val pushOpen by VendorPushEvents.open.collectAsState()
+    LaunchedEffect(session?.id) {
+        ensureVendorNotifications(session?.id)
+    }
+    LaunchedEffect(session?.id, pushToken?.token, pushToken?.environment, pushToken?.platform) {
+        val token = pushToken ?: return@LaunchedEffect
+        val current = session
+        if (current == null) authRepository.clearPushToken(token.token)
+        else authRepository.savePushToken(current.id, token.token, token.environment, token.platform)
+    }
+    LaunchedEffect(pushOpen, session?.id) {
+        val event = pushOpen ?: return@LaunchedEffect
+        if (session == null) return@LaunchedEffect
+        when (event.type) {
+            "message" -> {
+                val id = event.targetId.takeIf { it.isNotBlank() }
+                if (id != null && event.targetName.isNotBlank()) {
+                    store.messageNames = store.messageNames + (id to event.targetName)
+                }
+                store.open(PreviewRoute.Messages(id))
+            }
+            "requirement" -> store.open(PreviewRoute.Requirements)
+            "product" -> if (event.targetId.isNotBlank()) store.open(PreviewRoute.LotDetail(event.targetId))
+        }
+        VendorPushEvents.consumeOpen()
+    }
     LaunchedEffect(session?.id) {
         val vendorId = session?.id
         if (vendorId == null) {
@@ -82,8 +113,9 @@ fun DesignPreviewApp(
         }
         val messages = ApiMessageRepository()
         while (true) {
-            messages.getConversations(vendorId).onSuccess { rows ->
+            messages.getConversations(vendorId).getOrNull()?.let { rows ->
                 store.unreadMessages = rows.sumOf { it.unread_count.coerceAtLeast(0) }
+                alertIncomingMessages(rows)
             }
             delay(15_000)
             if (SessionManager.currentSession.value?.id != vendorId) break
