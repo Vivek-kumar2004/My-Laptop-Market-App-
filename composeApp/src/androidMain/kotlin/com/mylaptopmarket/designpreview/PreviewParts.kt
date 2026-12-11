@@ -379,7 +379,7 @@ fun BottomNav(store: PreviewStore) {
         Triple("Home", store.t("Home", "होम"), Icons.Outlined.GridView),
         Triple("Market", store.t("Market", "मार्केट"), Icons.Outlined.ShoppingBag),
         Triple("Sell", "Sell", Icons.Outlined.Add),
-        Triple("Videos", store.t("Videos", "वीडियो"), Icons.Outlined.PlayArrow),
+        Triple("Videos", store.t("Shorts", "शॉर्ट्स"), Icons.Outlined.PlayArrow),
         Triple("Profile", "Profile", Icons.Outlined.Person),
     )
     Column(

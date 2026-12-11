@@ -64,7 +64,8 @@ import com.mylaptopmarket.ui.theme.TextSecondary
 fun FavoriteDealersScreen(
     onBackClick: () -> Unit,
     onDealerClick: (String, String) -> Unit,
-    onMainTabSelected: ((MainTab) -> Unit)? = null
+    onMainTabSelected: ((MainTab) -> Unit)? = null,
+    messagesBadge: Int = 0
 ) {
     val dealers by FavoriteDealersManager.items.collectAsState()
     val authRepository = remember { ApiAuthRepository() }
@@ -107,7 +108,11 @@ fun FavoriteDealersScreen(
         },
         bottomBar = {
             if (onMainTabSelected != null) {
-                MainBottomBar(selected = MainTab.Home, onTabSelected = onMainTabSelected)
+                MainBottomBar(
+                    selected = MainTab.Home,
+                    messagesBadge = messagesBadge,
+                    onTabSelected = onMainTabSelected
+                )
             }
         }
     ) { padding ->

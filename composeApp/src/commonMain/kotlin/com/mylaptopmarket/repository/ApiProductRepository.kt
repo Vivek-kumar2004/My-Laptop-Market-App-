@@ -15,6 +15,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.encodeToString
 
 @kotlinx.serialization.Serializable
@@ -183,16 +188,34 @@ class ApiProductRepository : ProductRepository {
 
     override fun getMyListings(vendorId: String): Flow<List<Product>> = flow {
         try {
-            val response: ApiResponse = KtorClient.httpClient.get("${KtorClient.getBaseUrl()}api/vendor_products/$vendorId").body()
-            if (response.status) {
-                emit(enrichMissingVendorLogos(response.data.map { it.toDomain() }))
-            } else {
-                emit(emptyList())
+            val httpResponse = KtorClient.httpClient.get("${KtorClient.getBaseUrl()}api/vendor_products/$vendorId")
+            val text = httpResponse.bodyAsText()
+            if (httpResponse.status.value !in 200..299) {
+                throw IllegalStateException("Could not load your listings.")
             }
+            val payload = AppJson.parseToJsonElement(text).jsonObject
+            val ok = payload["status"]?.jsonPrimitive?.booleanOrNull == true ||
+                payload["success"]?.jsonPrimitive?.booleanOrNull == true
+            if (!ok) {
+                val message = payload["message"]?.jsonPrimitive?.contentOrNull
+                throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "Could not load your listings.")
+            }
+            val rows = payload["data"] as? JsonArray ?: JsonArray(emptyList())
+            val products = rows.mapNotNull { row ->
+                runCatching {
+                    AppJson.decodeFromJsonElement(ProductResponse.serializer(), row).toDomain()
+                }.getOrNull()
+            }
+            if (rows.isNotEmpty() && products.isEmpty()) {
+                throw IllegalStateException("Could not read your listings.")
+            }
+            HomeCatalogStore.saveOwnListings(vendorId, products)
+            emit(enrichMissingVendorLogos(products))
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             e.printStackTrace()
-            emit(HomeCatalogStore.productsForVendor(vendorId))
+            val cached = HomeCatalogStore.ownListings(vendorId)
+            if (cached.isNotEmpty()) emit(cached) else throw e
         }
     }
 
@@ -528,7 +551,7 @@ class ApiProductRepository : ProductRepository {
             isActive = (status ?: 1) == 1,
             providerLogoUrl = resolveLogoFromResponse(vendorLogoUrl, vendorLogo),
             hasStockSheet = hasStockSheet == true,
-            shopTrusted = vendorShopTrusted == true,
+            shopTrusted = vendorShopTrusted == true || vendorGstVerified == 1,
             vendorState = vendorState.orEmpty(),
             vendorCity = vendorCity.orEmpty()
         )

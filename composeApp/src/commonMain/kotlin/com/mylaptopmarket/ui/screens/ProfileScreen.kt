@@ -48,7 +48,8 @@ fun ProfileScreen(
     viewModel: ProfileViewModel,
     onBackClick: () -> Unit,
     onAccountDeleted: () -> Unit = {},
-    onMainTabSelected: ((com.mylaptopmarket.ui.components.MainTab) -> Unit)? = null
+    onMainTabSelected: ((com.mylaptopmarket.ui.components.MainTab) -> Unit)? = null,
+    messagesBadge: Int = 0
 ) {
     val session by SessionManager.currentSession.collectAsState()
     val profile by viewModel.profile.collectAsState()
@@ -146,6 +147,7 @@ fun ProfileScreen(
             if (onMainTabSelected != null) {
                 com.mylaptopmarket.ui.components.MainBottomBar(
                     selected = com.mylaptopmarket.ui.components.MainTab.Profile,
+                    messagesBadge = messagesBadge,
                     onTabSelected = onMainTabSelected
                 )
             }
@@ -215,7 +217,7 @@ fun ProfileScreen(
                         color = PrimaryBlue,
                         fontWeight = FontWeight.Medium
                     )
-                    if (vendor?.shopTrusted == true) {
+                    if (vendor?.showsVerified == true) {
                         Spacer(Modifier.height(10.dp))
                         ShopVerifiedStamp()
                     }

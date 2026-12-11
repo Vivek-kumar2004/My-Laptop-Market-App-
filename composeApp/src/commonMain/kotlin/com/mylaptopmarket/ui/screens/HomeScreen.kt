@@ -234,10 +234,10 @@ fun HomeScreen(
                             Spacer(Modifier.height(12.dp))
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (session!!.shopTrusted) SuccessGreenLight else Color(0xFFFFF7ED),
+                                color = if (session!!.showsVerified) SuccessGreenLight else Color(0xFFFFF7ED),
                                 border = BorderStroke(
                                     1.dp,
-                                    if (session!!.shopTrusted) SuccessGreen.copy(alpha = 0.3f) else WarningOrange.copy(alpha = 0.4f)
+                                    if (session!!.showsVerified) SuccessGreen.copy(alpha = 0.3f) else WarningOrange.copy(alpha = 0.4f)
                                 )
                             ) {
                                 Row(
@@ -248,13 +248,13 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .size(8.dp)
                                             .clip(CircleShape)
-                                            .background(if (session!!.shopTrusted) SuccessGreen else WarningOrange)
+                                            .background(if (session!!.showsVerified) SuccessGreen else WarningOrange)
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        if (session!!.shopTrusted) "Verified Vendor" else "Pending Verification",
+                                        if (session!!.showsVerified) "Verified Vendor" else "Pending Verification",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (session!!.shopTrusted) SuccessGreen else WarningOrange,
+                                        color = if (session!!.showsVerified) SuccessGreen else WarningOrange,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -331,7 +331,15 @@ fun HomeScreen(
                         scope.launch { drawerState.close() }
                         if (session != null) onMessagesClick() else onLoginClick()
                     },
-                    icon = { Icon(Icons.AutoMirrored.Filled.Message, null) },
+                    icon = {
+                        if (messagesBadge > 0) {
+                            BadgedBox(badge = { Badge(containerColor = ErrorRed) }) {
+                                Icon(Icons.AutoMirrored.Filled.Message, contentDescription = null)
+                            }
+                        } else {
+                            Icon(Icons.AutoMirrored.Filled.Message, contentDescription = null)
+                        }
+                    },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                 )
@@ -639,8 +647,8 @@ fun HomeScreen(
                                 title = "Sell",
                                 subtitle = "List Your Stock",
                                 icon = Icons.Default.Storefront,
-                                tint = Color(0xFF059669),
-                                bg = Color(0xFFECFDF5),
+                                tint = PrimaryBlue,
+                                bg = PrimaryLight,
                                 tourId = "sell",
                                 onClick = {
                                     if (session != null) onAddProductClick() else onLoginClick()

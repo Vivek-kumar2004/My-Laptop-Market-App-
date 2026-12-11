@@ -13,7 +13,8 @@ import okio.Path.Companion.toPath
 data class HomeCatalog(
     val products: List<Product> = emptyList(),
     val listings: List<MarketListing> = emptyList(),
-    val stockSheets: Map<String, StockSheet> = emptyMap()
+    val stockSheets: Map<String, StockSheet> = emptyMap(),
+    val ownListings: Map<String, List<Product>> = emptyMap()
 )
 
 internal expect fun appCacheDir(): String
@@ -36,10 +37,26 @@ object HomeCatalogStore {
 
     fun write(products: List<Product>, listings: List<MarketListing>) {
         withOfflineLock {
-            val sheets = read()?.stockSheets.orEmpty()
-            writeCatalog(HomeCatalog(products, listings, sheets))
+            val current = read()
+            writeCatalog(
+                (current ?: HomeCatalog()).copy(
+                    products = products,
+                    listings = listings,
+                    stockSheets = current?.stockSheets.orEmpty()
+                )
+            )
         }
     }
+
+    fun saveOwnListings(vendorId: String, products: List<Product>) {
+        withOfflineLock {
+            val current = read() ?: HomeCatalog()
+            writeCatalog(current.copy(ownListings = current.ownListings + (vendorId to products)))
+        }
+    }
+
+    fun ownListings(vendorId: String): List<Product> =
+        read()?.ownListings?.get(vendorId).orEmpty()
 
     fun saveStockSheet(productId: String, sheet: StockSheet) {
         withOfflineLock {

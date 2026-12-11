@@ -29,6 +29,37 @@ def _text(value) -> str:
     return str(value)
 
 
+def gst_status_blocks(status: str) -> bool:
+    text = " ".join(_text(status).strip().lower().split())
+    if text == "":
+        return False
+    if "inactive" in text or "not active" in text:
+        return True
+    return "cancel" in text or "suspend" in text
+
+
+def gst_record_verified(gstin: str, details: dict | None, flagged: int = 0) -> bool:
+    if _text(gstin).strip() == "":
+        return False
+    info = details if isinstance(details, dict) else {}
+    if gst_status_blocks(_text(info.get("status"))):
+        return False
+    has_details = any(
+        _text(info.get(key)).strip()
+        for key in ("legal_name", "trade_name", "status", "constitution", "taxpayer_type", "address")
+    )
+    return has_details or int(flagged or 0) == 1
+
+
+def gst_details_verified(vendor: dict) -> bool:
+    details = vendor.get("gst_details") if isinstance(vendor.get("gst_details"), dict) else None
+    return gst_record_verified(
+        _text(vendor.get("gstin")),
+        details,
+        int(vendor.get("gst_verified") or 0),
+    )
+
+
 def _file_url(raw) -> str | None:
     text = _text(raw).strip()
     if not text:
@@ -94,7 +125,7 @@ def profile_incomplete(vendor: dict) -> bool:
 def vendor_payload(vendor: dict) -> dict:
     logo = vendor.get("logo")
     photo = _text(vendor.get("shop_photo")).strip()
-    trusted = int(vendor.get("gst_verified") or 0) == 1 and photo != ""
+    trusted = gst_details_verified(vendor)
     incomplete = profile_incomplete(vendor)
     return {
         "id": int(vendor.get("id") or 0),
@@ -112,7 +143,7 @@ def vendor_payload(vendor: dict) -> dict:
         "logo": logo,
         "logo_url": _file_url(logo) or DEFAULT_LOGO,
         "gstin": _text(vendor.get("gstin")),
-        "gst_verified": int(vendor.get("gst_verified") or 0) == 1,
+        "gst_verified": trusted,
         "gst_details": _gst_details(vendor),
         "shop_photo_url": _file_url(photo) if photo else None,
         "shop_trusted": trusted,

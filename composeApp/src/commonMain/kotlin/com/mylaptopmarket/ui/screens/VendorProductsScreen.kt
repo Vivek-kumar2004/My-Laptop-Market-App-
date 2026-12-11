@@ -307,7 +307,7 @@ private fun VendorPublicProfile(
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(name, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = TextPrimary)
-                if (seller?.shopTrusted == true) {
+                if (seller?.showsVerified == true) {
                     Spacer(Modifier.height(6.dp))
                     ShopVerifiedStamp()
                 }

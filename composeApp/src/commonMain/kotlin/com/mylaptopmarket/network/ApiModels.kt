@@ -34,6 +34,7 @@ data class ProductResponse(
     @SerialName("vendor_logo_url") val vendorLogoUrl: String? = null,
     @SerialName("has_stock_sheet") val hasStockSheet: Boolean? = null,
     @SerialName("vendor_shop_trusted") val vendorShopTrusted: Boolean? = null,
+    @SerialName("vendor_gst_verified") val vendorGstVerified: Int? = null,
     @SerialName("vendor_state") val vendorState: String? = null,
     @SerialName("vendor_city") val vendorCity: String? = null
 )

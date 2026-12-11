@@ -53,7 +53,7 @@ fun SellerVerificationScreen(
     }
 
     val seller = status ?: session
-    val shopVerified = seller?.shopTrusted == true
+    val shopVerified = seller?.showsVerified == true
     val gstDone = seller?.gstVerified == true
     val photoDone = !seller?.shopPhotoUrl.isNullOrBlank()
     var gstin by remember(seller?.id) { mutableStateOf(seller?.gstin.orEmpty()) }
@@ -111,7 +111,7 @@ fun SellerVerificationScreen(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "Verified tab hota hai jab active GSTIN aur shop photo dono save ho jayein.",
+                "Verified tab hota hai jab GST details save ho jayein. Shop photo optional hai.",
                 color = TextSecondary,
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyMedium

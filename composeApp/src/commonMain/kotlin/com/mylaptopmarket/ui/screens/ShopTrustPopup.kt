@@ -126,8 +126,8 @@ fun ShopTrustPopup(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Shop trust", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
                                 Text(
-                                    if (current.shopTrusted) "Your shop carries the verified stamp."
-                                    else "Optional. An active GSTIN and a shop photo unlock the stamp.",
+                                    if (current.showsVerified) "Your shop carries the verified stamp."
+                                    else "Optional. Saved GST details unlock the stamp. A shop photo is optional.",
                                     color = Color.White.copy(alpha = 0.78f),
                                     fontSize = 13.sp
                                 )
@@ -136,7 +136,7 @@ fun ShopTrustPopup(
                                 Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
                             }
                         }
-                        if (current.shopTrusted) {
+                        if (current.showsVerified) {
                             Spacer(Modifier.height(14.dp))
                             ShopVerifiedStamp()
                         }
@@ -209,7 +209,7 @@ fun ShopTrustPopup(
                         if (saving) {
                             CircularProgressIndicator(modifier = Modifier.size(22.dp), color = SurfaceWhite, strokeWidth = 2.dp)
                         } else {
-                            Text(if (current.shopTrusted) "Update" else "Save", fontWeight = FontWeight.Bold)
+                            Text(if (current.showsVerified) "Update" else "Save", fontWeight = FontWeight.Bold)
                         }
                     }
                     TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {

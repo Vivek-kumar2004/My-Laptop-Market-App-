@@ -325,7 +325,7 @@ fun ProductDetailScreen(
 
                         if (!prod.videoUrl.isNullOrBlank()) {
                             Spacer(modifier = Modifier.height(32.dp))
-                            DetailSectionHeader("Product Video")
+                            DetailSectionHeader("Shorts")
                             Spacer(modifier = Modifier.height(16.dp))
                             Card(
                                 shape = RoundedCornerShape(16.dp),

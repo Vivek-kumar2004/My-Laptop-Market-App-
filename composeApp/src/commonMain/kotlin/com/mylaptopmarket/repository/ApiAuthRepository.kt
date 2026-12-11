@@ -1,6 +1,7 @@
 package com.mylaptopmarket.repository
 
 import com.mylaptopmarket.network.GstProfile
+import com.mylaptopmarket.network.gstDetailsVerified
 import com.mylaptopmarket.network.KtorClient
 import com.mylaptopmarket.util.SHOW_VENDOR_PAYMENT
 import com.mylaptopmarket.network.SessionManager
@@ -597,6 +598,12 @@ class ApiAuthRepository {
             }
             else -> null
         }
+        val profile = gstDetails?.toProfile()
+        val gstOk = gstDetailsVerified(
+            gstin.orEmpty(),
+            profile,
+            gstVerified == true || shopTrusted == true
+        )
         return VendorSession(
             id = id,
             username = username,
@@ -611,10 +618,10 @@ class ApiAuthRepository {
             daysLeft = daysLeft,
             logoUrl = resolvedLogo,
             gstin = gstin.orEmpty(),
-            gstVerified = gstVerified == true,
-            gstProfile = gstDetails?.toProfile(),
+            gstVerified = gstOk,
+            gstProfile = profile,
             shopPhotoUrl = shopPhotoUrl,
-            shopTrusted = shopTrusted == true,
+            shopTrusted = gstOk,
             adminWarning = adminWarning.orEmpty()
         )
     }

@@ -8,7 +8,7 @@ from firebase_admin import firestore
 from flask import Response
 
 from accounts import STATES, profile_update, shop_trust
-from auth import _days_left
+from auth import _days_left, gst_details_verified
 from subscription import SHOW_VENDOR_PAYMENT
 from web_session import _page, vendor_session
 
@@ -71,7 +71,7 @@ def _form(req, vendor: dict, notice: str = "", error: str = "") -> str:
     state = _picked(req, vendor, "state")
     logo = _logo_src(vendor) or "https://storage.googleapis.com/mylaptopmarket-app-web/images/refurbit-logo.jpg"
     shop_name = html.escape(shop or "Vendor")
-    trusted = int(vendor.get("gst_verified") or 0) == 1 and _text(vendor.get("shop_photo")) != ""
+    trusted = gst_details_verified(vendor)
     stamp = ""
     if trusted:
         stamp = (
@@ -252,10 +252,10 @@ def _registry_box(vendor: dict, gstin: str) -> str:
 
 def verification_form(req, vendor: dict, notice: str = "", error: str = "") -> str:
     vendor_id = int(vendor.get("id") or 0)
-    gst_done = int(vendor.get("gst_verified") or 0) == 1
     photo = _photo_src(vendor)
     photo_done = photo != ""
-    trusted = gst_done and photo_done
+    trusted = gst_details_verified(vendor)
+    gst_done = trusted
     heading = "You're a verified seller" if trusted else "Verification pending"
     icon = "fa-check-circle text-success" if trusted else "fa-user-check text-warning"
     stamp = ""
@@ -313,7 +313,7 @@ def verification_form(req, vendor: dict, notice: str = "", error: str = "") -> s
 <div class="card"><div class="card-body text-center">
 <i class="fas {icon}" style="font-size:48px;"></i>
 <h4 class="mt-3 mb-2">{heading}</h4>
-<p class="text-muted mb-2">Verified tab hota hai jab active GSTIN aur shop photo dono save ho jayein.</p>
+<p class="text-muted mb-2">Verified tab hota hai jab GST details save ho jayein. Shop photo optional hai.</p>
 {stamp}
 </div></div>
 <div class="card"><div class="card-body">
@@ -323,7 +323,7 @@ def verification_form(req, vendor: dict, notice: str = "", error: str = "") -> s
 </div>
 <div class="d-flex justify-content-between align-items-center">
 <span><i class="fas {photo_icon}"></i> Shop photo</span>
-<strong class="{photo_tone}">{"Done" if photo_done else "Required"}</strong>
+<strong class="{photo_tone}">{"Done" if photo_done else "Optional"}</strong>
 </div>
 </div></div>
 <div class="card card-primary">
@@ -333,7 +333,7 @@ def verification_form(req, vendor: dict, notice: str = "", error: str = "") -> s
 <div class="form-group">
 <label>GSTIN</label>
 <input type="text" name="gstin" class="form-control" maxlength="15" value="{html.escape(gstin)}" style="text-transform:uppercase;" placeholder="15-character GSTIN">
-<small class="text-muted">We check this number on the GST registry. An active GSTIN plus a shop photo adds the verified stamp.</small>
+<small class="text-muted">We check this number on the GST registry. Saved GST details add the verified stamp. A shop photo is optional.</small>
 </div>
 {_registry_box(vendor, gstin)}
 <div class="form-group">

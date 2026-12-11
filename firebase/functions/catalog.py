@@ -3,7 +3,7 @@ from datetime import date
 
 from firebase_admin import firestore
 
-from auth import DEFAULT_LOGO, _file_url
+from auth import DEFAULT_LOGO, _file_url, gst_details_verified
 from price_lot import is_new_lot, stock_date_of
 from subscription import SHOW_VENDOR_PAYMENT
 
@@ -16,9 +16,49 @@ def _text(value) -> str:
     return str(value)
 
 
+def _as_int(value, default: int = 0) -> int:
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value)
+    text = _text(value).strip()
+    if text.endswith(".0"):
+        text = text[:-2]
+    if text.lstrip("-").isdigit() and text not in {"", "-"}:
+        return int(text)
+    return default
+
+
+def _id_key(value) -> str:
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    if isinstance(value, int) and not isinstance(value, bool):
+        return str(value)
+    text = _text(value).strip()
+    if text.endswith(".0") and text[:-2].lstrip("-").isdigit():
+        return text[:-2]
+    return text
+
+
+def _products_for_vendor(client, vendor_id: str):
+    seen = set()
+    docs = []
+    keys = [str(vendor_id)]
+    if str(vendor_id).isdigit():
+        keys.append(int(vendor_id))
+    for key in keys:
+        for doc in client.collection("products").where("vendor_id", "==", key).stream():
+            if doc.id in seen:
+                continue
+            seen.add(doc.id)
+            docs.append(doc)
+    return docs
+
+
 def _trusted(vendor: dict) -> bool:
-    photo = _text(vendor.get("shop_photo")).strip()
-    return int(vendor.get("gst_verified") or 0) == 1 and photo != ""
+    return gst_details_verified(vendor)
 
 
 def _subscription_open(vendor: dict, today: str) -> bool:
@@ -99,7 +139,7 @@ def format_product(product: dict, vendor: dict, include_vendor: bool, for_web: b
     lot = _lot_fields(product)
     if for_web:
         item = {
-            "id": product.get("id"),
+            "id": _as_int(product.get("id")),
             "product_name": product.get("product_name"),
             "category": product.get("category"),
             "description": product.get("description"),
@@ -107,7 +147,7 @@ def format_product(product: dict, vendor: dict, include_vendor: bool, for_web: b
             "original_price": lot["original_price"],
             "stock_date": lot["stock_date"],
             "is_new": lot["is_new"],
-            "stock": product.get("stock"),
+            "stock": _as_int(product.get("stock")),
             "youtube_video": product.get("youtube_video"),
             "images": urls,
             "image_urls": urls,
@@ -118,8 +158,8 @@ def format_product(product: dict, vendor: dict, include_vendor: bool, for_web: b
         }
     else:
         item = {
-            "id": product.get("id"),
-            "vendor_id": product.get("vendor_id"),
+            "id": _as_int(product.get("id")),
+            "vendor_id": _as_int(product.get("vendor_id")),
             "product_name": product.get("product_name"),
             "category": product.get("category"),
             "description": product.get("description"),
@@ -127,8 +167,8 @@ def format_product(product: dict, vendor: dict, include_vendor: bool, for_web: b
             "original_price": lot["original_price"],
             "stock_date": lot["stock_date"],
             "is_new": lot["is_new"],
-            "stock": product.get("stock"),
-            "status": int(product.get("status") or 0),
+            "stock": _as_int(product.get("stock")),
+            "status": _as_int(product.get("status")),
             "youtube_video": product.get("youtube_video"),
             "images": json.dumps(names),
             "image_urls": urls,
@@ -138,7 +178,7 @@ def format_product(product: dict, vendor: dict, include_vendor: bool, for_web: b
             "updated_at": product.get("updated_at"),
             "has_stock_sheet": bool(product.get("has_stock_sheet")),
             "vendor_shop_trusted": _trusted(vendor),
-            "vendor_gst_verified": int(vendor.get("gst_verified") or 0),
+            "vendor_gst_verified": 1 if _trusted(vendor) else 0,
             "vendor_shop_photo": vendor.get("shop_photo"),
             "vendor_state": vendor.get("state") or "",
             "vendor_city": vendor.get("location") or "",
@@ -147,7 +187,7 @@ def format_product(product: dict, vendor: dict, include_vendor: bool, for_web: b
     if include_vendor:
         item.update(
             {
-                "vendor_id": product.get("vendor_id"),
+                "vendor_id": _as_int(product.get("vendor_id")),
                 "vendor_name": vendor.get("shop_name"),
                 "vendor_number": vendor.get("mobile"),
                 "vendor_logo": vendor.get("logo"),
@@ -182,11 +222,16 @@ def list_products(
     vendor_counts: dict[str, int] = {}
     needle = search.strip().lower()
 
-    for doc in client.collection("products").stream():
+    if vendor_id:
+        product_docs = _products_for_vendor(client, vendor_id)
+    else:
+        product_docs = client.collection("products").stream()
+
+    for doc in product_docs:
         product = doc.to_dict() or {}
-        if only_active and int(product.get("status") or 0) != 1:
+        if only_active and _as_int(product.get("status")) != 1:
             continue
-        vendor_key = str(product.get("vendor_id") or "")
+        vendor_key = _id_key(product.get("vendor_id"))
         vendor = vendors.get(vendor_key)
         if vendor is None:
             vendor = next((row for key, row in vendors.items() if str(row.get("id") or key) == vendor_key), None)
@@ -198,7 +243,7 @@ def list_products(
             continue
         if category and _text(product.get("category")) != category:
             continue
-        if vendor_id and vendor_key != str(vendor_id):
+        if vendor_id and vendor_key != _id_key(vendor_id):
             continue
         name = _text(product.get("product_name")).lower()
         cat = _text(product.get("category")).lower()

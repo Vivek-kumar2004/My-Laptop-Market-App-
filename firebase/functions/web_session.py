@@ -10,7 +10,7 @@ from flask import Response
 from datetime import date
 
 from accounts import complete_google_profile, register
-from auth import _days_left, acknowledge_warning, login, profile_incomplete
+from auth import _days_left, acknowledge_warning, gst_details_verified, login, profile_incomplete
 from email_verify import confirm as confirm_email_otp
 from email_verify import send as send_email_otp
 from phone_verify import confirm as confirm_mobile_otp
@@ -659,7 +659,7 @@ def dashboard(req) -> Response:
     invoices = sum(1 for _ in client.collection("invoices").where("vendor_id", "==", vendor_id).stream())
     shop = html.escape(_text(vendor.get("shop_name")) or _text(session.get("shop_name")) or _text(session.get("username")))
     logo = html.escape(_logo_src(vendor))
-    trusted = _count(vendor.get("gst_verified")) == 1 and _text(vendor.get("shop_photo")) != ""
+    trusted = gst_details_verified(vendor)
     badge_bg = "#ECFDF5" if trusted else "#FFF7ED"
     badge_color = "#166534" if trusted else "#9A3412"
     badge_border = "#86EFAC" if trusted else "#FDBA74"

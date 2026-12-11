@@ -29,7 +29,32 @@ data class VendorSession(
     val shopPhotoUrl: String? = null,
     val shopTrusted: Boolean = false,
     val adminWarning: String = ""
-)
+) {
+    val showsVerified: Boolean
+        get() = gstDetailsVerified(gstin, gstProfile, gstVerified || shopTrusted)
+}
+
+fun gstDetailsVerified(gstin: String, profile: GstProfile?, flagged: Boolean): Boolean {
+    if (gstin.isBlank()) return false
+    val status = profile?.status?.trim()?.lowercase().orEmpty()
+    if (
+        status.contains("inactive") ||
+        status.contains("not active") ||
+        status.contains("cancel") ||
+        status.contains("suspend")
+    ) {
+        return false
+    }
+    val hasDetails = profile != null && listOf(
+        profile.legalName,
+        profile.tradeName,
+        profile.status,
+        profile.constitution,
+        profile.taxpayerType,
+        profile.address
+    ).any { it.isNotBlank() }
+    return hasDetails || flagged
+}
 
 @Serializable
 data class GstProfile(

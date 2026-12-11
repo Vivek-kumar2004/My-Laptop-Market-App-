@@ -93,7 +93,7 @@ fun HomeScreen(store: PreviewStore) {
                 store.query = it
                 store.failed = it.equals("error", ignoreCase = true)
             }
-            ArrowRow(store.t("Stock Videos", "स्टॉक वीडियो")) { store.tab(PreviewRoute.Videos) }
+            ArrowRow(store.t("Shorts", "शॉर्ट्स")) { store.tab(PreviewRoute.Videos) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     store.t("New Lots Near You", "नए लॉट, आपके पास"),
@@ -317,7 +317,7 @@ fun VideosScreen(store: PreviewStore) {
         if (rooted) {
             AppHeader(store)
         } else {
-            SheetHeader("Stock Videos") { store.back() }
+            SheetHeader("Shorts") { store.back() }
         }
         Page {
             Note("Sample stock walkthroughs. No dealer video files have been attached yet.")
@@ -550,7 +550,7 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
             Note(seller.about)
             Note("This is a sample profile. Business identity and verification have not been checked in this preview.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Stock", "Posts", "Videos").forEach { name ->
+                listOf("Stock", "Posts", "Shorts").forEach { name ->
                     ChoiceChip(name, tab == name) { tab = name }
                 }
             }
@@ -580,9 +580,9 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
                     }
                 }
                 else -> {
-                    Text("Dealer videos", fontWeight = FontWeight.Bold)
-                    Note("Stock walkthroughs from ${seller.name}. No published videos are attached yet.")
-                    EmptyState("No dealer videos yet", "Nothing will be uploaded or published.", "Back to stock") { tab = "Stock" }
+                    Text("Shorts", fontWeight = FontWeight.Bold)
+                    Note("Stock walkthroughs from ${seller.name}. No shorts are attached yet.")
+                    EmptyState("No shorts yet", "Nothing will be uploaded or published.", "Back to stock") { tab = "Stock" }
                 }
             }
         }

@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 import bcrypt
 from firebase_admin import firestore
 
-from auth import _password_matches, vendor_payload
+from auth import _password_matches, gst_details_verified, gst_record_verified, gst_status_blocks, vendor_payload
 from products_write import _delete_sheet_blob, _delete_stored_image, _images_of, _save_image
 
 STATES = [
@@ -338,14 +338,21 @@ def check_gstin(gstin_raw: str) -> dict:
     if not lookup["found"]:
         return {"ok": False, "empty": False, "verified": False, "gstin": gstin, "message": lookup["message"]}
     details = lookup["details"]
-    active = _text(details.get("status")).lower() == "active"
+    active = gst_record_verified(gstin, details, 0)
+    status = _text(details.get("status"))
+    if active:
+        message = "GST verified — builds dealer trust."
+    elif gst_status_blocks(status):
+        message = f"This GSTIN is {status}. A cancelled, suspended, or inactive GSTIN cannot be verified."
+    else:
+        message = "GST details were not found for this GSTIN."
     return {
         "ok": True,
         "empty": False,
         "verified": active,
         "gstin": gstin,
         "details": details,
-        "message": "GST verified — builds dealer trust." if active else f"This GSTIN is {_text(details.get('status')) or 'inactive'}.",
+        "message": message,
     }
 
 
@@ -807,22 +814,20 @@ def _apply_gst(vendor: dict, gstin_raw: str) -> str | None:
             return lookup["message"]
         details = lookup["details"]
     vendor["gstin"] = gstin
-    vendor["gst_verified"] = 1 if _text(details.get("status")).lower() == "active" else 0
     vendor["gst_details"] = details
+    vendor["gst_verified"] = 1 if gst_record_verified(gstin, details, 0) else 0
     return None
 
 
 def _trust_message(vendor: dict) -> str:
     details = vendor.get("gst_details") if isinstance(vendor.get("gst_details"), dict) else {}
     status = _text(details.get("status"))
-    trusted = int(vendor.get("gst_verified") or 0) == 1 and _text(vendor.get("shop_photo")) != ""
-    if status and status.lower() != "active":
-        return f"This GSTIN is {status}. Details are saved. The verified stamp needs an active GSTIN and a shop photo."
+    trusted = gst_details_verified(vendor)
+    if status and gst_status_blocks(status):
+        return f"This GSTIN is {status}. Details are saved, but a cancelled, suspended, or inactive GSTIN cannot be verified."
     if trusted:
-        return "Shop verified. Your profile now has the verified stamp."
-    if int(vendor.get("gst_verified") or 0) == 1:
-        return "GSTIN is active. Add a shop photo to get the verified stamp."
-    return "Saved. Add an active GSTIN and a shop photo to get the verified stamp."
+        return "GST verified. Your profile now has the verified stamp."
+    return "Saved. Add GST details to get the verified stamp."
 
 
 def _save_vendor(vendor: dict) -> None:
