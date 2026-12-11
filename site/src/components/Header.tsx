@@ -11,7 +11,6 @@ import { navItems, routes } from "../lib/routes";
 const pageLinks = [
   { label: "Home", href: routes.home },
   { label: "Download app", href: routes.download },
-  { label: "Trade", href: routes.trade },
   { label: "Why My Laptop Market", href: routes.why },
   { label: "How it works", href: routes.how },
   { label: "Our Partners", href: routes.vendors },
@@ -136,12 +135,6 @@ export function Header({
               >
                 <Icon name="search" size={18} />
               </button>
-              <Link
-                to={routes.trade}
-                className="hidden rounded-full bg-[#2563EB] px-4 py-2.5 text-[15px] font-semibold text-white transition hover:bg-[#1D4ED8] md:inline-flex"
-              >
-                Trade
-              </Link>
               <a
                 href="https://mylaptopmarket.com/api/vendor/login"
                 className="hidden rounded-full px-4 py-2.5 text-[15px] font-semibold text-navy/75 transition hover:bg-mist hover:text-navy md:inline-flex"
