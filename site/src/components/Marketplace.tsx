@@ -8,6 +8,7 @@ import { useVendorAuth } from "../lib/auth";
 import { useCatalog } from "../lib/catalog";
 import { SITE_ORIGIN } from "../lib/api";
 
+const HOME_LISTING_LIMIT = 15;
 const categoryFilters = ["All", "Laptops", "Servers", "Networking", "Monitors"] as const;
 const sortOptions = [
   { value: "newest", label: "Newest first" },
@@ -82,8 +83,18 @@ export function Marketplace({
     if (authenticated && sort === "price-asc") sorted.sort((a, b) => a.price - b.price);
     if (authenticated && sort === "price-desc") sorted.sort((a, b) => b.price - a.price);
     if (sort === "stock") sorted.sort((a, b) => b.units - a.units);
+    if (sort === "newest") {
+      sorted.sort((a, b) => {
+        const left = Number(a.id);
+        const right = Number(b.id);
+        if (Number.isFinite(left) && Number.isFinite(right) && left !== right) return right - left;
+        return 0;
+      });
+    }
     return sorted;
   }, [query, category, city, condition, sort, products, authenticated]);
+
+  const visible = filtered.slice(0, HOME_LISTING_LIMIT);
 
   const activeFilters = (city !== "All cities" ? 1 : 0) + (condition !== "All grades" ? 1 : 0);
   const reset = () => {
@@ -116,7 +127,7 @@ export function Marketplace({
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-verified opacity-70" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-verified" />
               </span>
-              <span className="font-bold text-navy">{filtered.length}</span> of {products.length} listings shown
+              <span className="font-bold text-navy">{visible.length}</span> of {filtered.length} listings shown
               {live ? <span className="text-verified"> · live</span> : loading ? " · loading…" : null}
             </div>
             <button onClick={onRequirement} className="link-arrow h-11 rounded-full border border-line bg-white px-4 text-[12px] transition hover:border-brand/30">
@@ -253,7 +264,7 @@ export function Marketplace({
         </Reveal>
 
         <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((product, index) => (
+          {visible.map((product, index) => (
             <ProductCard
               key={product.id}
               product={product}
@@ -264,6 +275,14 @@ export function Marketplace({
             />
           ))}
         </div>
+
+        {filtered.length > visible.length && (
+          <div className="mt-6 flex justify-center">
+            <a href={`${SITE_ORIGIN}/products.html`} className="btn btn-primary h-11 min-h-0 px-6 text-[13px]">
+              View more <Icon name="arrow-up-right" size={14} className="arrow" />
+            </a>
+          </div>
+        )}
 
         {filtered.length === 0 && (
           <div className="mt-6 flex flex-col items-center justify-center rounded-3xl border border-dashed border-line bg-white px-6 py-16 text-center">
