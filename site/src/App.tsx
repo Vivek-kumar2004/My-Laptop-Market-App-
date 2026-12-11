@@ -9,6 +9,7 @@ import { VendorsPage } from "./pages/VendorsPage";
 import { InsightsPage } from "./pages/InsightsPage";
 import { AboutPage } from "./pages/AboutPage";
 import { DownloadPage } from "./pages/DownloadPage";
+import { DealerApp } from "./dealer/DealerApp";
 
 function ScrollManager() {
   const { pathname, hash } = useLocation();
@@ -47,6 +48,8 @@ export default function App() {
             <Route path="/about/" element={<AboutPage />} />
             <Route path="/download" element={<Navigate to="/download/" replace />} />
             <Route path="/download/" element={<DownloadPage />} />
+            <Route path="/app" element={<Navigate to="/app/" replace />} />
+            <Route path="/app/" element={<DealerApp />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </CatalogProvider>

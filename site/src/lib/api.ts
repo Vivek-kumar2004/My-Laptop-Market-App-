@@ -26,6 +26,8 @@ type ApiProduct = {
   vendor_logo_url?: string;
   vendor_shop_trusted?: boolean;
   vendor_location?: string;
+  stock_date?: string;
+  youtube_video?: string;
 };
 
 const TINTS = [
@@ -65,6 +67,14 @@ function specsFromName(name: string): string[] {
   return specs.slice(0, 4);
 }
 
+function listedLabel(value?: string) {
+  const day = (value || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return "Live now";
+  const date = new Date(`${day}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return "Live now";
+  return date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+
 function mapCategory(raw?: string): Product["category"] {
   const value = (raw || "Laptops").trim();
   if (/server/i.test(value)) return "Servers";
@@ -87,7 +97,7 @@ export function mapApiProduct(p: ApiProduct, index = 0): Product {
     name: vendorName,
     initials: initials(vendorName),
     city: p.vendor_location?.trim() || "India",
-    verified: Boolean(p.vendor_shop_trusted ?? true),
+    verified: p.vendor_shop_trusted === true,
     rating: 4.8,
     deals: Math.max(1, Number(p.stock) || 1),
     tint: TINTS[index % TINTS.length]!,
@@ -106,7 +116,8 @@ export function mapApiProduct(p: ApiProduct, index = 0): Product {
     city: vendor.city,
     units: Math.max(1, Number(p.stock) || 1),
     moq: 1,
-    listed: "Live now",
+    listed: listedLabel(p.stock_date),
+    shortsUrl: p.youtube_video?.trim() || undefined,
     image,
     vendor,
     featured: index < 3,
