@@ -69,8 +69,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.findByName("release")
-                ?: error("Release signing is missing. Create keystore.properties and the upload keystore first.")
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
 
@@ -88,6 +87,18 @@ android {
     }
     buildFeatures {
         compose = true
+    }
+}
+
+tasks.configureEach {
+    if (name.matches(Regex("(assemble|bundle|package).*Release"))) {
+        doFirst {
+            if (android.signingConfigs.findByName("release") == null) {
+                throw GradleException(
+                    "Release signing is missing. Create keystore.properties and the upload keystore first."
+                )
+            }
+        }
     }
 }
 
