@@ -34,7 +34,23 @@
 				<string>mylaptopmarket</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>fb1521853036475631</string>
+			</array>
+		</dict>
 	</array>
+	<key>FacebookAppID</key>
+	<string>1521853036475631</string>
+	<key>FacebookClientToken</key>
+	<string>5d3081de275e6320350b7f7d48b532c9</string>
+	<key>FacebookDisplayName</key>
+	<string>My Laptop Market</string>
+	<key>FacebookAutoLogAppEventsEnabled</key>
+	<true/>
+	<key>FacebookAdvertiserIDCollectionEnabled</key>
+	<true/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

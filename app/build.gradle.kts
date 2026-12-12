@@ -110,6 +110,7 @@ dependencies {
     implementation(libs.play.app.update)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    "storeImplementation"("com.facebook.android:facebook-android-sdk:19.0.1")
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

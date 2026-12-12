@@ -3,7 +3,7 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 50;
+	objectVersion = 54;
 	objects = {
 
 /* Begin PBXBuildFile section */
@@ -22,6 +22,9 @@
 		1800A5CE3057E811002A8639 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 058557BA273AAA24004C7B11 /* Assets.xcassets */; };
 		2152FB042600AC8F00CF470E /* iOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2152FB032600AC8F00CF470E /* iOSApp.swift */; };
 		7555FF83242A565900829871 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7555FF82242A565900829871 /* ContentView.swift */; };
+		FB00A0012F00000100FB0001 /* FacebookCore in Frameworks */ = {isa = PBXBuildFile; productRef = FB00A0042F00000100FB0004 /* FacebookCore */; };
+		FB00A0022F00000100FB0002 /* FacebookCore in Frameworks */ = {isa = PBXBuildFile; productRef = FB00A0042F00000100FB0004 /* FacebookCore */; };
+		FB00A0032F00000100FB0003 /* FacebookCore in Frameworks */ = {isa = PBXBuildFile; productRef = FB00A0042F00000100FB0004 /* FacebookCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -44,6 +47,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FB00A0022F00000100FB0002 /* FacebookCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -51,6 +55,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FB00A0032F00000100FB0003 /* FacebookCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -58,6 +63,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FB00A0012F00000100FB0001 /* FacebookCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -139,6 +145,9 @@
 			dependencies = (
 			);
 			name = iosApp;
+			packageProductDependencies = (
+				FB00A0042F00000100FB0004 /* FacebookCore */,
+			);
 			productName = iosApp;
 			productReference = 7555FF7B242A565900829871 /* MyLaptopMarket.app */;
 			productType = "com.apple.product-type.application";
@@ -157,6 +166,9 @@
 			dependencies = (
 			);
 			name = iosAdminApp;
+			packageProductDependencies = (
+				FB00A0042F00000100FB0004 /* FacebookCore */,
+			);
 			productName = iosAdminApp;
 			productReference = A11D01A0242A565900829871 /* MLMAdmin.app */;
 			productType = "com.apple.product-type.application";
@@ -175,6 +187,9 @@
 			dependencies = (
 			);
 			name = iosPreviewApp;
+			packageProductDependencies = (
+				FB00A0042F00000100FB0004 /* FacebookCore */,
+			);
 			productName = iosPreviewApp;
 			productReference = B1E00002242A565900829871 /* MLMDemo.app */;
 			productType = "com.apple.product-type.application";
@@ -209,6 +224,9 @@
 				Base,
 			);
 			mainGroup = 7555FF72242A565900829871;
+			packageReferences = (
+				FB00A0052F00000100FB0005 /* XCRemoteSwiftPackageReference "facebook-ios-sdk" */,
+			);
 			productRefGroup = 7555FF7C242A565900829871 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -703,6 +721,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		FB00A0052F00000100FB0005 /* XCRemoteSwiftPackageReference "facebook-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/facebook/facebook-ios-sdk";
+			requirement = {
+				kind = exactVersion;
+				version = 18.1.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		FB00A0042F00000100FB0004 /* FacebookCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = FB00A0052F00000100FB0005 /* XCRemoteSwiftPackageReference "facebook-ios-sdk" */;
+			productName = FacebookCore;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 7555FF73242A565900829871 /* Project object */;
 }
