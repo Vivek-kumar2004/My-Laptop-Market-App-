@@ -50,6 +50,7 @@ fun productsToCatalog(products: List<Product>): Pair<List<Lot>, List<Dealer>> {
             dealerId = product.providerId,
             imageUrl = product.coverImageUrl().orEmpty(),
             imageUrls = product.galleryMedia().map { it.url }.filter { it.isNotBlank() }.distinct(),
+            videoUrl = product.videoUrl.orEmpty(),
             description = product.description.trim(),
             category = product.category?.trim().orEmpty(),
             originalPrice = amountOf(product.originalPrice),

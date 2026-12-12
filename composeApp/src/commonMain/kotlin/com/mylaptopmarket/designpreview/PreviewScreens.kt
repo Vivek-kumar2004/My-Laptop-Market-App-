@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -105,6 +107,8 @@ import com.mylaptopmarket.ui.screens.shareProductOnWhatsApp
 import com.mylaptopmarket.ui.screens.LoginScreen
 import com.mylaptopmarket.ui.screens.RegisterScreen
 import com.mylaptopmarket.ui.screens.ShopVerifiedStamp
+import com.mylaptopmarket.util.YoutubeVideoPlayer
+import com.mylaptopmarket.util.extractYoutubeVideoId
 import com.mylaptopmarket.util.makeCall
 import com.mylaptopmarket.viewmodel.AddRequirementViewModel
 import com.mylaptopmarket.viewmodel.AuthViewModel
@@ -862,25 +866,35 @@ fun LiveLogin(store: PreviewStore) {
 @Composable
 fun VideosScreen(store: PreviewStore) {
     val lots = store.catalog
-    if (lots.isEmpty()) {
-        Column(Modifier.fillMaxSize()) {
-            if (!store.ready) {
-                Page { SkeletonCards() }
-            } else if (store.failed) {
-                Page { ErrorState(store.loadError) { store.retry() } }
-            } else {
-                Page {
-                    EmptyState("No live stock yet", "The server returned an empty catalogue.", "Reload") { store.retry() }
+    var adding by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+        if (lots.isEmpty()) {
+            Column(Modifier.fillMaxSize()) {
+                if (!store.ready) {
+                    Page { SkeletonCards() }
+                } else if (store.failed) {
+                    Page {
+                        ShortsAddRow { adding = true }
+                        ErrorState(store.loadError) { store.retry() }
+                    }
+                } else {
+                    Page {
+                        ShortsAddRow { adding = true }
+                        EmptyState("No live stock yet", "The server returned an empty catalogue.", "Reload") { store.retry() }
+                    }
                 }
             }
+        } else {
+            VideoFeed(store, lots, onAdd = { adding = true }, hold = adding)
         }
-        return
+        if (adding) {
+            AddShortSheet(store, onClose = { adding = false })
+        }
     }
-    VideoFeed(store, lots)
 }
 
 @Composable
-private fun VideoFeed(store: PreviewStore, lots: List<Lot>) {
+private fun VideoFeed(store: PreviewStore, lots: List<Lot>, onAdd: () -> Unit, hold: Boolean) {
     val startId = (store.route as? PreviewRoute.Videos)?.startId
     val initial = lots.indexOfFirst { it.id == startId }.let { if (it < 0) 0 else it }
     val pagerState = rememberPagerState(initialPage = initial, pageCount = { lots.size })
@@ -889,8 +903,14 @@ private fun VideoFeed(store: PreviewStore, lots: List<Lot>) {
     val rooted = store.stack.size == 1
     // Do not restart this when currentPage changes. That used to cancel the
     // scroll halfway, at the moment the next short became the current page.
-    LaunchedEffect(paused) {
-        if (paused) return@LaunchedEffect
+    LaunchedEffect(startId) {
+        val index = lots.indexOfFirst { it.id == startId }
+        if (startId != null && index >= 0 && index != pagerState.currentPage) {
+            pagerState.scrollToPage(index)
+        }
+    }
+    LaunchedEffect(paused, hold) {
+        if (paused || hold) return@LaunchedEffect
         while (true) {
             val pageAtStart = pagerState.currentPage
             progress.snapTo(0f)
@@ -912,6 +932,7 @@ private fun VideoFeed(store: PreviewStore, lots: List<Lot>) {
                 paused = paused,
                 rooted = rooted,
                 onTogglePause = { paused = !paused },
+                onAdd = onAdd,
             )
         }
     }
@@ -927,6 +948,7 @@ private fun ShortPage(
     paused: Boolean,
     rooted: Boolean,
     onTogglePause: () -> Unit,
+    onAdd: () -> Unit,
 ) {
     val seller = store.dealer(item.dealerId)
     val saved = item.id in store.saved
@@ -947,7 +969,11 @@ private fun ShortPage(
                 .clickable(onClick = onTogglePause),
             contentAlignment = Alignment.Center,
         ) {
-            LotPhoto(item, Modifier.width(260.dp).height(180.dp))
+            if (item.videoUrl.isNotBlank()) {
+                YoutubeVideoPlayer(item.videoUrl, Modifier.width(260.dp).height(420.dp).clip(RoundedCornerShape(16.dp)))
+            } else {
+                LotPhoto(item, Modifier.width(260.dp).height(180.dp))
+            }
             if (paused) {
                 Box(
                     Modifier
@@ -1001,7 +1027,7 @@ private fun ShortPage(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (rooted) {
                     Box(
                         Modifier
@@ -1029,6 +1055,8 @@ private fun ShortPage(
                 }
                 Spacer(Modifier.width(8.dp))
                 Text("Shorts", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Spacer(Modifier.weight(1f))
+                AddShortButton(onDark = true, onClick = onAdd)
             }
         }
         Column(
@@ -1076,6 +1104,183 @@ private fun ShortPage(
                     contentDescription = "Save",
                     tint = if (saved) Color(0xFFFF8A80) else Color.White,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShortsAddRow(onAdd: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        AddShortButton(onDark = false, onClick = onAdd)
+    }
+}
+
+@Composable
+private fun AddShortButton(onDark: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(if (onDark) Color.White else PreviewColor.Blue)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Filled.Add,
+            contentDescription = "Add a short",
+            tint = if (onDark) PreviewColor.Blue else Color.White,
+        )
+    }
+}
+
+@Composable
+private fun AddShortSheet(store: PreviewStore, onClose: () -> Unit) {
+    val session by SessionManager.currentSession.collectAsState()
+    val vendorId = session?.id?.toString()
+    val mine = store.catalog.filter { it.dealerId == vendorId }
+    var selectedId by remember { mutableStateOf("") }
+    var link by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val products = remember { ApiProductRepository() }
+    LaunchedEffect(vendorId, mine.firstOrNull()?.id) {
+        if (selectedId.isBlank() || mine.none { it.id == selectedId }) {
+            selectedId = mine.firstOrNull()?.id.orEmpty()
+        }
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0x990B1220)),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    enabled = !saving,
+                    onClick = onClose,
+                ),
+        )
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.86f)
+                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .background(Color.White)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                )
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Add a short", color = PreviewColor.Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            when {
+                session == null -> {
+                    Text(
+                        "Log in, then attach a YouTube Shorts link to one of your listings.",
+                        color = PreviewColor.Muted,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                    )
+                    PrimaryButton("Log in") {
+                        onClose()
+                        store.open(PreviewRoute.Profile)
+                    }
+                }
+                mine.isEmpty() -> {
+                    Text(
+                        "List a product first. A short is a YouTube Shorts link on one of your listings.",
+                        color = PreviewColor.Muted,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                    )
+                    PrimaryButton("List stock") {
+                        onClose()
+                        store.open(PreviewRoute.Sell)
+                    }
+                }
+                else -> {
+                    Text("Choose your listing", color = PreviewColor.Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    mine.forEach { lot ->
+                        val selected = lot.id == selectedId
+                        Text(
+                            lot.name,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .border(
+                                    1.dp,
+                                    if (selected) PreviewColor.Blue else PreviewColor.Line,
+                                    RoundedCornerShape(12.dp),
+                                )
+                                .background(if (selected) PreviewColor.BlueSoft else Color.White)
+                                .clickable { selectedId = lot.id }
+                                .padding(12.dp),
+                            color = PreviewColor.Ink,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    OutlinedTextField(
+                        value = link,
+                        onValueChange = { link = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("YouTube Shorts link") },
+                        placeholder = { Text("https://youtube.com/shorts/...") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fieldColors,
+                    )
+                    PrimaryButton(if (saving) "Posting..." else "Post short") {
+                        if (saving) return@PrimaryButton
+                        val vendor = session
+                        val lot = mine.firstOrNull { it.id == selectedId }
+                        val url = link.trim()
+                        when {
+                            vendor == null -> store.show("Log in to add a short")
+                            lot == null -> store.show("Choose one of your listings")
+                            extractYoutubeVideoId(url) == null -> store.show("Paste a YouTube or Shorts link")
+                            lot.category.isBlank() || lot.name.isBlank() || lot.price <= 0 ->
+                                store.show("This listing is missing a category or price")
+                            else -> {
+                                saving = true
+                                scope.launch {
+                                    val saved = products.updateProduct(
+                                        vendorId = vendor.id,
+                                        productId = lot.id,
+                                        productName = lot.name,
+                                        category = lot.category,
+                                        description = lot.description.ifBlank { lot.name },
+                                        price = lot.price.toDouble(),
+                                        originalPrice = lot.originalPrice.takeIf { it > 0 }?.toDouble(),
+                                        stock = lot.units,
+                                        youtubeVideo = url,
+                                        status = 1,
+                                        images = emptyList(),
+                                    )
+                                    saving = false
+                                    saved.onSuccess {
+                                        store.mergeLots(listOf(lot.copy(videoUrl = url)))
+                                        store.show("Short added")
+                                        onClose()
+                                        store.tab(PreviewRoute.Videos(lot.id))
+                                    }.onFailure { error ->
+                                        store.show(error.message ?: "Could not add this short")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
