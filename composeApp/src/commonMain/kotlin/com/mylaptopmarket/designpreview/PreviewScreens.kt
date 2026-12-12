@@ -105,6 +105,7 @@ import com.mylaptopmarket.ui.screens.shareProductOnWhatsApp
 import com.mylaptopmarket.ui.screens.LoginScreen
 import com.mylaptopmarket.ui.screens.RegisterScreen
 import com.mylaptopmarket.ui.screens.ShopVerifiedStamp
+import com.mylaptopmarket.util.makeCall
 import com.mylaptopmarket.viewmodel.AddRequirementViewModel
 import com.mylaptopmarket.viewmodel.AuthViewModel
 import com.mylaptopmarket.viewmodel.ProfileViewModel
@@ -1086,7 +1087,22 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
     Column(Modifier.fillMaxSize()) {
         SheetHeader("Stock details") { store.back() }
         Page {
-            LotPhoto(item, Modifier.fillMaxWidth().height(220.dp)) { store.open(PreviewRoute.Videos(item.id)) }
+            LotGallery(item, Modifier.fillMaxWidth().height(220.dp)) { store.open(PreviewRoute.Videos(item.id)) }
+            WhatsAppButton("Share on WhatsApp") {
+                shareProductOnWhatsApp(
+                    Product(
+                        id = item.id,
+                        name = item.name,
+                        description = item.description,
+                        stockStatus = if (item.units > 0) StockStatus.AVAILABLE else StockStatus.OUT_OF_STOCK,
+                        stockCount = item.units,
+                        providerId = seller.id,
+                        providerName = seller.name,
+                        providerNumber = seller.phone,
+                        media = emptyList(),
+                    )
+                )
+            }
             Text(item.category.ifBlank { "Live stock" }, color = PreviewColor.Muted, fontSize = 12.sp)
             Text("${item.units} units in stock", color = PreviewColor.Blue, fontWeight = FontWeight.Bold)
             Text(item.name, fontWeight = FontWeight.Bold, fontSize = 22.sp)
@@ -1108,7 +1124,7 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
                 PrimaryButton("View stock sheet") { store.open(PreviewRoute.StockSheet(item.id)) }
             }
             if (seller.phone.isNotBlank()) {
-                Text("Dealer phone ${seller.phone}", fontWeight = FontWeight.SemiBold, color = PreviewColor.Ink)
+                PrimaryButton("Call dealer") { makeCall(seller.phone) }
             }
             Text("Meet the dealer", fontWeight = FontWeight.Bold)
             Row(
@@ -1133,21 +1149,6 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
             PrimaryButton("Make Offer") { store.open(PreviewRoute.MakeOffer(item.id)) }
             OutlineButton("View dealer profile") { store.open(PreviewRoute.DealerProfile(seller.id)) }
             OutlineButton("Contact dealer") { store.open(PreviewRoute.Messages(seller.id)) }
-            WhatsAppButton("Share on WhatsApp") {
-                shareProductOnWhatsApp(
-                    Product(
-                        id = item.id,
-                        name = item.name,
-                        description = item.description,
-                        stockStatus = if (item.units > 0) StockStatus.AVAILABLE else StockStatus.OUT_OF_STOCK,
-                        stockCount = item.units,
-                        providerId = seller.id,
-                        providerName = seller.name,
-                        providerNumber = seller.phone,
-                        media = emptyList(),
-                    )
-                )
-            }
         }
     }
 }

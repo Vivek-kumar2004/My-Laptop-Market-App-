@@ -32,6 +32,7 @@ data class Lot(
     val city: String,
     val dealerId: String,
     val imageUrl: String = "",
+    val imageUrls: List<String> = emptyList(),
     val description: String = "",
     val category: String = "",
     val originalPrice: Int = 0,

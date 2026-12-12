@@ -3,6 +3,7 @@ package com.mylaptopmarket.designpreview
 import com.mylaptopmarket.model.Product
 import com.mylaptopmarket.model.RequirementGroup
 import com.mylaptopmarket.model.coverImageUrl
+import com.mylaptopmarket.model.galleryMedia
 
 private val knownBrands = listOf(
     "HP", "Dell", "Lenovo", "Apple", "Acer", "ASUS", "Asus", "Microsoft", "Samsung", "HPE", "Cisco",
@@ -48,6 +49,7 @@ fun productsToCatalog(products: List<Product>): Pair<List<Lot>, List<Dealer>> {
             city = place(product.vendorCity, product.vendorState),
             dealerId = product.providerId,
             imageUrl = product.coverImageUrl().orEmpty(),
+            imageUrls = product.galleryMedia().map { it.url }.filter { it.isNotBlank() }.distinct(),
             description = product.description.trim(),
             category = product.category?.trim().orEmpty(),
             originalPrice = amountOf(product.originalPrice),
