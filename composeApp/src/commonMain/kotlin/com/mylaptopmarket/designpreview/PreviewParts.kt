@@ -563,20 +563,23 @@ fun LotPhoto(lot: Lot, modifier: Modifier = Modifier, onPlay: (() -> Unit)? = nu
     }
 }
 
+val LotCardHeight = 288.dp
+
 @Composable
 fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
     val dealer = store.dealer(lot.dealerId)
     val saved = lot.id in store.saved
     Column(
         modifier = modifier
+            .height(LotCardHeight)
             .clip(RoundedCornerShape(16.dp))
             .background(Color.White)
             .border(1.dp, Color(0xFFE6ECF0), RoundedCornerShape(16.dp))
             .clickable { store.open(PreviewRoute.LotDetail(lot.id)) }
-            .padding(10.dp),
+            .padding(12.dp),
     ) {
         Box {
-            LotPhoto(lot, Modifier.fillMaxWidth().height(96.dp))
+            LotPhoto(lot, Modifier.fillMaxWidth().height(112.dp))
             Icon(
                 if (saved) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
                 contentDescription = "Save",
@@ -592,15 +595,19 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
             )
         }
         Spacer(Modifier.height(8.dp))
-        if (lot.stockDate.isNotBlank() || lot.isNewLot) {
-            ListingDate(lot.stockDate, lot.isNewLot)
-            Spacer(Modifier.height(4.dp))
+        Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.CenterStart) {
+            if (lot.stockDate.isNotBlank() || lot.isNewLot) {
+                ListingDate(lot.stockDate, lot.isNewLot)
+            }
         }
+        Spacer(Modifier.height(4.dp))
         Text(
             lot.name,
             fontWeight = FontWeight.Bold,
             fontSize = 14.sp,
+            lineHeight = 18.sp,
             color = PreviewColor.Ink,
+            minLines = 2,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
