@@ -1284,7 +1284,7 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
         SheetHeader("Stock details") { store.back() }
         Page {
             LotGallery(item, Modifier.fillMaxWidth().height(220.dp)) { store.open(PreviewRoute.Videos(item.id)) }
-            WhatsAppButton("Share on WhatsApp") {
+            WhatsAppButton("Share on WhatsApp", compact = true) {
                 shareProductOnWhatsApp(
                     Product(
                         id = item.id,
@@ -1317,10 +1317,10 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
             Text("About this stock", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Note(item.description.ifBlank { "The dealer has not added a written description for this lot." })
             if (item.hasStockSheet) {
-                PrimaryButton("View stock sheet") { store.open(PreviewRoute.StockSheet(item.id)) }
+                PrimaryButton("View stock sheet", compact = true) { store.open(PreviewRoute.StockSheet(item.id)) }
             }
             if (seller.phone.isNotBlank()) {
-                PrimaryButton("Call dealer") { makeCall(seller.phone) }
+                PrimaryButton("Call dealer", compact = true) { makeCall(seller.phone) }
             }
             Text("Meet the dealer", fontWeight = FontWeight.Bold)
             Row(
@@ -1332,7 +1332,7 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Initials(seller.initials)
+                DealerLogo(seller, 48.dp)
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text(seller.name, fontWeight = FontWeight.Bold)
@@ -1342,9 +1342,9 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
                     }
                 }
             }
-            PrimaryButton("Make Offer") { store.open(PreviewRoute.MakeOffer(item.id)) }
-            OutlineButton("View dealer profile") { store.open(PreviewRoute.DealerProfile(seller.id)) }
-            OutlineButton("Contact dealer") { store.open(PreviewRoute.Messages(seller.id)) }
+            PrimaryButton("Make Offer", compact = true) { store.open(PreviewRoute.MakeOffer(item.id)) }
+            OutlineButton("View dealer profile", compact = true) { store.open(PreviewRoute.DealerProfile(seller.id)) }
+            OutlineButton("Contact dealer", compact = true) { store.open(PreviewRoute.Messages(seller.id)) }
         }
     }
 }
@@ -2175,19 +2175,6 @@ private fun InfoCard(title: String, body: String, action: String, onClick: () ->
         Text(body, color = PreviewColor.Muted, fontSize = 13.sp, lineHeight = 18.sp)
         Spacer(Modifier.height(6.dp))
         Text(action, color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-    }
-}
-
-@Composable
-private fun Initials(text: String) {
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .background(PreviewColor.BlueSoft),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, fontWeight = FontWeight.Bold, color = PreviewColor.BlueDeep, fontSize = 12.sp)
     }
 }
 

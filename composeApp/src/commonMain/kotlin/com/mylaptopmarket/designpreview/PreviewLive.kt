@@ -29,7 +29,7 @@ fun productsToCatalog(products: List<Product>): Pair<List<Lot>, List<Dealer>> {
             },
             phone = phone,
             verified = first.shopTrusted,
-            logoUrl = first.providerLogoUrl.orEmpty(),
+            logoUrl = rows.firstNotNullOfOrNull { row -> row.providerLogoUrl?.takeIf { it.isNotBlank() } }.orEmpty(),
         )
     }
     val lots = products.map { product ->

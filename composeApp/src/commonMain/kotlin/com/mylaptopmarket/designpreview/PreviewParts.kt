@@ -79,6 +79,7 @@ import coil3.compose.AsyncImage
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -327,47 +328,50 @@ fun SearchField(value: String, placeholder: String, onChange: (String) -> Unit) 
 }
 
 @Composable
-fun PrimaryButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun PrimaryButton(label: String, modifier: Modifier = Modifier, compact: Boolean = false, onClick: () -> Unit) {
+    val height = if (compact) 40.dp else 50.dp
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .requiredHeight(50.dp)
-            .clip(RoundedCornerShape(25.dp))
+            .requiredHeight(height)
+            .clip(RoundedCornerShape(height / 2))
             .background(PreviewColor.Blue)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text(label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = if (compact) 14.sp else 15.sp)
     }
 }
 
 @Composable
-fun WhatsAppButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun WhatsAppButton(label: String, modifier: Modifier = Modifier, compact: Boolean = false, onClick: () -> Unit) {
+    val height = if (compact) 40.dp else 50.dp
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(50.dp)
-            .clip(RoundedCornerShape(25.dp))
+            .height(height)
+            .clip(RoundedCornerShape(height / 2))
             .background(Color(0xFF25D366))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text(label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = if (compact) 14.sp else 15.sp)
     }
 }
 
 @Composable
-fun OutlineButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun OutlineButton(label: String, modifier: Modifier = Modifier, compact: Boolean = false, onClick: () -> Unit) {
+    val height = if (compact) 40.dp else 50.dp
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .requiredHeight(50.dp)
-            .clip(RoundedCornerShape(25.dp))
+            .requiredHeight(height)
+            .clip(RoundedCornerShape(height / 2))
             .background(PreviewColor.BlueSoft)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Text(label, color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, fontSize = if (compact) 13.sp else 14.sp)
     }
 }
 
@@ -654,11 +658,11 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun DealerLogo(dealer: Dealer) {
+fun DealerLogo(dealer: Dealer, size: Dp = 22.dp) {
     var failed by remember(dealer.logoUrl) { mutableStateOf(false) }
     Box(
         modifier = Modifier
-            .size(22.dp)
+            .size(size)
             .clip(CircleShape)
             .background(PreviewColor.BlueSoft),
         contentAlignment = Alignment.Center,
@@ -673,8 +677,8 @@ private fun DealerLogo(dealer: Dealer) {
             )
         } else {
             Text(
-                dealer.initials.take(1).ifBlank { dealer.name.take(1) }.uppercase(),
-                fontSize = 10.sp,
+                dealer.initials.ifBlank { dealer.name.take(1) }.take(if (size < 36.dp) 1 else 2).uppercase(),
+                fontSize = if (size < 36.dp) 10.sp else 14.sp,
                 fontWeight = FontWeight.Bold,
                 color = PreviewColor.Blue,
             )
