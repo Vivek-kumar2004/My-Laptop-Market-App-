@@ -57,7 +57,9 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.mylaptopmarket.network.SessionManager
 import com.mylaptopmarket.ui.components.ListingDate
 import androidx.compose.ui.Alignment
@@ -525,82 +527,86 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
             )
         }
         Spacer(Modifier.height(8.dp))
-        Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.CenterStart) {
-            if (lot.stockDate.isNotBlank() || lot.isNewLot) {
-                ListingDate(lot.stockDate, lot.isNewLot)
-            }
+        if (lot.stockDate.isNotBlank() || lot.isNewLot) {
+            ListingDate(lot.stockDate, lot.isNewLot)
+            Spacer(Modifier.height(4.dp))
         }
         Text(
-            lot.name.ifBlank { " " },
+            lot.name,
             fontWeight = FontWeight.Bold,
-            fontSize = 13.sp,
+            fontSize = 14.sp,
             color = PreviewColor.Ink,
-            minLines = 2,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(
-            listOf(lot.cpu, lot.generation).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { lot.category.ifBlank { " " } },
-            fontSize = 12.sp,
-            color = PreviewColor.Muted,
-            minLines = 1,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val memory = listOf(lot.ram, lot.storage).filter { it.isNotBlank() }.joinToString(" · ")
-        Text(
-            memory.ifBlank { " " },
-            fontSize = 12.sp,
-            color = if (memory.isBlank()) Color.Transparent else PreviewColor.Muted,
-            minLines = 1,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
         Spacer(Modifier.height(6.dp))
-        Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.CenterStart) {
-            if (lot.gradeA > 0 || lot.gradeB > 0) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    GradeChip("A: ${lot.gradeA}", amber = false)
-                    GradeChip("B: ${lot.gradeB}", amber = true)
-                }
-            } else if (lot.category.isNotBlank()) {
-                GradeChip(lot.category, amber = false)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(rupee(lot.price), fontWeight = FontWeight.Bold, fontSize = 16.sp, color = PreviewColor.Ink)
+            if (lot.units > 0) {
+                Text("${lot.units} units", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = PreviewColor.Blue)
             }
         }
-        Text("${lot.units} units", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = PreviewColor.Blue, maxLines = 1)
-        Text(rupee(lot.price), fontWeight = FontWeight.Bold, fontSize = 16.sp, color = PreviewColor.Ink, maxLines = 1)
-        Text("/unit", fontSize = 11.sp, color = PreviewColor.Muted, maxLines = 1)
-        Text("${rupee(lot.price * lot.units)} total", fontSize = 11.sp, color = PreviewColor.Muted, maxLines = 1)
-        Text(
-            lot.city.ifBlank { " " },
-            fontSize = 12.sp,
-            color = PreviewColor.Muted,
-            minLines = 2,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            dealer.name.ifBlank { " " },
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = PreviewColor.Ink,
-            minLines = 1,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.clickable { store.open(PreviewRoute.DealerProfile(dealer.id)) },
-        )
-        Text(
-            "Verified",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (dealer.verified) PreviewColor.Blue else Color.Transparent,
-            maxLines = 1,
-        )
         Spacer(Modifier.height(8.dp))
-        PrimaryButton("Make Offer") { store.open(PreviewRoute.MakeOffer(lot.id)) }
-        Spacer(Modifier.height(6.dp))
-        OutlineButton("View Lot") { store.open(PreviewRoute.LotDetail(lot.id)) }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { store.open(PreviewRoute.DealerProfile(dealer.id)) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DealerLogo(dealer)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                dealer.name,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = PreviewColor.Ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (dealer.verified) {
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    Icons.Outlined.CheckCircle,
+                    contentDescription = "Verified",
+                    tint = PreviewColor.Blue,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DealerLogo(dealer: Dealer) {
+    var failed by remember(dealer.logoUrl) { mutableStateOf(false) }
+    Box(
+        modifier = Modifier
+            .size(22.dp)
+            .clip(CircleShape)
+            .background(PreviewColor.BlueSoft),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (dealer.logoUrl.isNotBlank() && !failed) {
+            AsyncImage(
+                model = dealer.logoUrl,
+                contentDescription = "${dealer.name} logo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                onError = { failed = true },
+            )
+        } else {
+            Text(
+                dealer.initials.take(1).ifBlank { dealer.name.take(1) }.uppercase(),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = PreviewColor.Blue,
+            )
+        }
     }
 }
 

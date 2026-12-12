@@ -28,6 +28,7 @@ fun productsToCatalog(products: List<Product>): Pair<List<Lot>, List<Dealer>> {
             },
             phone = phone,
             verified = first.shopTrusted,
+            logoUrl = first.providerLogoUrl.orEmpty(),
         )
     }
     val lots = products.map { product ->
