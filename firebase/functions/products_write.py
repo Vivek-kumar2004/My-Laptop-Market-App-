@@ -27,6 +27,13 @@ IMAGE_TYPES = {
     "image/heif": "heif",
 }
 MAX_BYTES = 5 * 1024 * 1024
+MAX_VIDEO_BYTES = 18 * 1024 * 1024
+VIDEO_TYPES = {
+    "video/mp4": "mp4",
+    "video/quicktime": "mov",
+    "video/webm": "webm",
+    "video/3gpp": "3gp",
+}
 MAX_ROWS = 400
 MAX_COLS = 12
 
@@ -134,6 +141,47 @@ def _save_image(upload, folder: str = "products") -> tuple[str | None, str | Non
     blob.upload_from_string(data, content_type=content_type)
     base = MEDIA_BASE if folder == "products" else VENDOR_MEDIA_BASE
     return f"{base}/{name}", None
+
+
+def _save_video(upload, folder: str = "products") -> tuple[str | None, str | None]:
+    data = upload.read()
+    if len(data) > MAX_VIDEO_BYTES:
+        return None, "Choose a video under 18 MB."
+    content_type = (upload.mimetype or "").split(";")[0].lower()
+    ext = VIDEO_TYPES.get(content_type)
+    if ext is None:
+        guessed = _file_name(upload.filename or "").rsplit(".", 1)[-1].lower()
+        if guessed == "qt":
+            guessed = "mov"
+        if guessed not in VIDEO_TYPES.values():
+            return None, "Choose an mp4, mov, or webm video from your gallery."
+        ext = guessed
+        content_type = {value: key for key, value in VIDEO_TYPES.items()}.get(ext, "video/mp4")
+    name = f"{int(time.time())}_{secrets.token_hex(8)}.{ext}"
+    blob = _bucket().blob(f"{folder}/{name}")
+    blob.upload_from_string(data, content_type=content_type)
+    base = MEDIA_BASE if folder == "products" else VENDOR_MEDIA_BASE
+    return f"{base}/{name}", None
+
+
+def upload_short(req, product_id: int) -> tuple[dict, int]:
+    vendor_raw = _field(req, "vendor_id")
+    if not vendor_raw.isdigit():
+        return {"status": False, "message": "Log in to add a short"}, 422
+    product = _product(product_id)
+    if product is None or int(product.get("vendor_id") or 0) != int(vendor_raw):
+        return {"status": False, "message": "Product not found"}, 404
+    upload = req.files.get("short_video") if req.files else None
+    if upload is None or not getattr(upload, "filename", ""):
+        return {"status": False, "message": "Choose a video from your gallery"}, 422
+    url, error = _save_video(upload)
+    if error:
+        return {"status": False, "message": error}, 422
+    old = _text(product.get("youtube_video"))
+    if old and old != url:
+        _delete_stored_image(old)
+    product["_ref"].update({"youtube_video": url})
+    return {"status": True, "message": "Short uploaded", "data": {"id": product_id, "url": url}}, 200
 
 
 def _uploads(req) -> list:

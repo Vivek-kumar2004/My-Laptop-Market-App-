@@ -105,6 +105,8 @@ import com.mylaptopmarket.ui.screens.shareProductOnWhatsApp
 import com.mylaptopmarket.ui.screens.LoginScreen
 import com.mylaptopmarket.ui.screens.RegisterScreen
 import com.mylaptopmarket.ui.screens.ShopVerifiedStamp
+import com.mylaptopmarket.util.GalleryShortPlayer
+import com.mylaptopmarket.util.VideoPicker
 import com.mylaptopmarket.util.YoutubeVideoPlayer
 import com.mylaptopmarket.util.extractYoutubeVideoId
 import com.mylaptopmarket.util.makeCall
@@ -960,10 +962,12 @@ private fun ShortPage(
                 .clickable(onClick = onTogglePause),
             contentAlignment = Alignment.Center,
         ) {
-            if (item.videoUrl.isNotBlank()) {
-                YoutubeVideoPlayer(item.videoUrl, Modifier.width(260.dp).height(420.dp).clip(RoundedCornerShape(16.dp)))
-            } else {
-                LotPhoto(item, Modifier.width(260.dp).height(180.dp))
+            val video = item.videoUrl
+            val youtube = video.contains("youtu", ignoreCase = true) && extractYoutubeVideoId(video) != null
+            when {
+                youtube -> YoutubeVideoPlayer(video, Modifier.width(260.dp).height(420.dp).clip(RoundedCornerShape(16.dp)))
+                video.isNotBlank() -> GalleryShortPlayer(video, Modifier.width(260.dp).height(420.dp).clip(RoundedCornerShape(16.dp)))
+                else -> LotPhoto(item, Modifier.width(260.dp).height(180.dp))
             }
             if (paused) {
                 Box(
@@ -1131,7 +1135,7 @@ private fun AddShortSheet(store: PreviewStore, onClose: () -> Unit) {
     val vendorId = session?.id?.toString()
     val mine = store.catalog.filter { it.dealerId == vendorId }
     var selectedId by remember { mutableStateOf("") }
-    var link by remember { mutableStateOf("") }
+    var picked by remember { mutableStateOf<Pair<ByteArray, String>?>(null) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val products = remember { ApiProductRepository() }
@@ -1175,7 +1179,7 @@ private fun AddShortSheet(store: PreviewStore, onClose: () -> Unit) {
             when {
                 session == null -> {
                     Text(
-                        "Log in, then attach a YouTube Shorts link to one of your listings.",
+                        "Log in, then upload a video from your gallery onto one of your listings.",
                         color = PreviewColor.Muted,
                         fontSize = 14.sp,
                         lineHeight = 20.sp,
@@ -1187,7 +1191,7 @@ private fun AddShortSheet(store: PreviewStore, onClose: () -> Unit) {
                 }
                 mine.isEmpty() -> {
                     Text(
-                        "List a product first. A short is a YouTube Shorts link on one of your listings.",
+                        "List a product first, then upload a gallery video as its short.",
                         color = PreviewColor.Muted,
                         fontSize = 14.sp,
                         lineHeight = 20.sp,
@@ -1221,45 +1225,42 @@ private fun AddShortSheet(store: PreviewStore, onClose: () -> Unit) {
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    OutlinedTextField(
-                        value = link,
-                        onValueChange = { link = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("YouTube Shorts link") },
-                        placeholder = { Text("https://youtube.com/shorts/...") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = fieldColors,
+                    Text(
+                        "Upload a video from your gallery. Keep it under 18 MB.",
+                        color = PreviewColor.Muted,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
                     )
-                    PrimaryButton(if (saving) "Posting..." else "Post short") {
+                    VideoPicker(onVideoSelected = { bytes, mime ->
+                        if (bytes.size > 18 * 1024 * 1024) {
+                            picked = null
+                            store.show("Choose a video under 18 MB")
+                        } else {
+                            picked = bytes to mime
+                        }
+                    }) { openGallery ->
+                        OutlineButton(if (picked == null) "Choose from gallery" else "Change video") {
+                            openGallery()
+                        }
+                    }
+                    if (picked != null) {
+                        Text("Video ready to upload", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+                    PrimaryButton(if (saving) "Uploading..." else "Upload short") {
                         if (saving) return@PrimaryButton
                         val vendor = session
                         val lot = mine.firstOrNull { it.id == selectedId }
-                        val url = link.trim()
+                        val video = picked
                         when {
                             vendor == null -> store.show("Log in to add a short")
                             lot == null -> store.show("Choose one of your listings")
-                            extractYoutubeVideoId(url) == null -> store.show("Paste a YouTube or Shorts link")
-                            lot.category.isBlank() || lot.name.isBlank() || lot.price <= 0 ->
-                                store.show("This listing is missing a category or price")
+                            video == null -> store.show("Choose a video from your gallery")
                             else -> {
                                 saving = true
                                 scope.launch {
-                                    val saved = products.updateProduct(
-                                        vendorId = vendor.id,
-                                        productId = lot.id,
-                                        productName = lot.name,
-                                        category = lot.category,
-                                        description = lot.description.ifBlank { lot.name },
-                                        price = lot.price.toDouble(),
-                                        originalPrice = lot.originalPrice.takeIf { it > 0 }?.toDouble(),
-                                        stock = lot.units,
-                                        youtubeVideo = url,
-                                        status = 1,
-                                        images = emptyList(),
-                                    )
+                                    val saved = products.uploadShort(vendor.id, lot.id, video.first, video.second)
                                     saving = false
-                                    saved.onSuccess {
+                                    saved.onSuccess { url ->
                                         store.mergeLots(listOf(lot.copy(videoUrl = url)))
                                         store.show("Short added")
                                         onClose()

@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -646,14 +647,27 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
             )
             if (dealer.verified) {
                 Spacer(Modifier.width(4.dp))
-                Icon(
-                    Icons.Outlined.CheckCircle,
-                    contentDescription = "Verified",
-                    tint = PreviewColor.Blue,
-                    modifier = Modifier.size(14.dp),
-                )
+                VerifiedBadge()
             }
         }
+    }
+}
+
+@Composable
+private fun VerifiedBadge() {
+    Box(
+        modifier = Modifier
+            .size(15.dp)
+            .clip(CircleShape)
+            .background(Color(0xFF0095F6)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Filled.Check,
+            contentDescription = "Verified",
+            tint = Color.White,
+            modifier = Modifier.size(10.dp),
+        )
     }
 }
 
