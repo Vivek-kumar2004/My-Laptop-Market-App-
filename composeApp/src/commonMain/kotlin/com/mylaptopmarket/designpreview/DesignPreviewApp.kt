@@ -219,11 +219,17 @@ fun DesignPreviewApp(
                 .padding(padding)
                 .consumeWindowInsets(padding)
                 .imePadding()
-                .graphicsLayer {
-                    val progress = slide.value
-                    alpha = 0.35f + 0.65f * progress
-                    translationX = (1f - progress) * 56f * direction
-                }
+                .then(
+                    if (store.route is PreviewRoute.Videos) {
+                        Modifier
+                    } else {
+                        Modifier.graphicsLayer {
+                            val progress = slide.value
+                            alpha = 0.35f + 0.65f * progress
+                            translationX = (1f - progress) * 56f * direction
+                        }
+                    },
+                )
                 .background(PreviewColor.Page)
         ) {
             when (val route = store.route) {

@@ -895,6 +895,7 @@ private fun VideoFeed(store: PreviewStore, lots: List<Lot>, onAdd: () -> Unit, h
     val progress = remember { Animatable(0f) }
     var paused by remember { mutableStateOf(false) }
     val rooted = store.stack.size == 1
+    val playingVideo = lots.getOrNull(pagerState.currentPage)?.videoUrl?.isNotBlank() == true
     // Do not restart this when currentPage changes. That used to cancel the
     // scroll halfway, at the moment the next short became the current page.
     LaunchedEffect(startId) {
@@ -903,8 +904,8 @@ private fun VideoFeed(store: PreviewStore, lots: List<Lot>, onAdd: () -> Unit, h
             pagerState.scrollToPage(index)
         }
     }
-    LaunchedEffect(paused, hold) {
-        if (paused || hold) return@LaunchedEffect
+    LaunchedEffect(paused, hold, playingVideo) {
+        if (paused || hold || playingVideo) return@LaunchedEffect
         while (true) {
             val pageAtStart = pagerState.currentPage
             progress.snapTo(0f)
