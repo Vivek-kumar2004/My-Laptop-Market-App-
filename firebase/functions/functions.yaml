@@ -5,6 +5,6 @@ endpoints:
     region:
       - asia-south1
     entryPoint: api
-    availableMemoryMb: 1024
+    availableMemoryMb: 512
     timeoutSeconds: 180
     httpsTrigger: {}
