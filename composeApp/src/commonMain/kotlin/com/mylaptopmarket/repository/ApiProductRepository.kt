@@ -432,6 +432,24 @@ class ApiProductRepository : ProductRepository {
         }
     }
 
+    suspend fun deleteShort(vendorId: Int, productId: String): Result<Boolean> {
+        return try {
+            val response: AddProductResponse = KtorClient.httpClient.submitForm(
+                url = "${KtorClient.getBaseUrl()}api/products/$productId/short/delete",
+                formParameters = Parameters.build {
+                    append("vendor_id", vendorId.toString())
+                }
+            ).body()
+            if (response.status) Result.success(true)
+            else Result.failure(Exception(response.message ?: "Could not remove this short"))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Result.failure(Exception(friendlyNetworkError(e)))
+        }
+    }
+
     override suspend fun deleteProduct(vendorId: Int, productId: String): Result<Boolean> {
         return try {
             val response: AddProductResponse = KtorClient.httpClient.submitForm(

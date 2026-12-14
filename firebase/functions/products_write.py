@@ -184,6 +184,21 @@ def upload_short(req, product_id: int) -> tuple[dict, int]:
     return {"status": True, "message": "Short uploaded", "data": {"id": product_id, "url": url}}, 200
 
 
+def delete_short(req, product_id: int) -> tuple[dict, int]:
+    vendor_raw = _field(req, "vendor_id")
+    if not vendor_raw.isdigit():
+        return {"status": False, "message": "Log in to remove a short"}, 422
+    product = _product(product_id)
+    if product is None or int(product.get("vendor_id") or 0) != int(vendor_raw):
+        return {"status": False, "message": "Product not found"}, 404
+    old = _text(product.get("youtube_video"))
+    if not old:
+        return {"status": False, "message": "This listing has no short"}, 404
+    _delete_stored_image(old)
+    product["_ref"].update({"youtube_video": None})
+    return {"status": True, "message": "Short removed"}, 200
+
+
 def _uploads(req) -> list:
     files = req.files.getlist("images[]")
     if not files:

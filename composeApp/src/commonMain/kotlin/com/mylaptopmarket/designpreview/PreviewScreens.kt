@@ -44,6 +44,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Inventory2
@@ -945,6 +946,12 @@ private fun ShortPage(
 ) {
     val seller = store.dealer(item.dealerId)
     val saved = item.id in store.saved
+    val session by SessionManager.currentSession.collectAsState()
+    val ownsVideo = session?.id?.toString() == item.dealerId && item.videoUrl.isNotBlank()
+    var confirmDelete by remember(item.id) { mutableStateOf(false) }
+    var removing by remember(item.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val products = remember { ApiProductRepository() }
     val backdrop = when (item.brand) {
         "HP" -> Color(0xFF102848)
         "Dell" -> Color(0xFF0E2E38)
@@ -1051,6 +1058,23 @@ private fun ShortPage(
                 Spacer(Modifier.width(8.dp))
                 Text("Shorts", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 Spacer(Modifier.weight(1f))
+                if (ownsVideo) {
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .clickable(enabled = !removing) { confirmDelete = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Outlined.Delete,
+                            contentDescription = "Remove short",
+                            tint = PreviewColor.Danger,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
                 AddShortButton(onDark = true, onClick = onAdd)
             }
         }
@@ -1100,6 +1124,69 @@ private fun ShortPage(
                     tint = if (saved) Color(0xFFFF8A80) else Color.White,
                 )
             }
+        }
+        if (confirmDelete) {
+            RemoveShortConfirm(
+                removing = removing,
+                onCancel = { if (!removing) confirmDelete = false },
+                onRemove = {
+                    val vendorId = session?.id ?: return@RemoveShortConfirm
+                    if (removing) return@RemoveShortConfirm
+                    removing = true
+                    scope.launch {
+                        val removed = products.deleteShort(vendorId, item.id)
+                        removing = false
+                        removed.onSuccess {
+                            store.mergeLots(listOf(item.copy(videoUrl = "")))
+                            store.show("Short removed")
+                            confirmDelete = false
+                        }.onFailure { error ->
+                            store.show(error.message ?: "Could not remove this short")
+                        }
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RemoveShortConfirm(removing: Boolean, onCancel: () -> Unit, onRemove: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0x990B1220))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                enabled = !removing,
+                onClick = onCancel,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .padding(horizontal = 28.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color.White)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                )
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Remove this video?", color = PreviewColor.Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(
+                "The listing stays. Only the short video is removed.",
+                color = PreviewColor.Muted,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+            )
+            PrimaryButton(if (removing) "Removing..." else "Remove video", compact = true, onClick = onRemove)
+            OutlineButton("Cancel", compact = true, onClick = onCancel)
         }
     }
 }
