@@ -40,7 +40,7 @@ export function Marketplace({
   const [showFilters, setShowFilters] = useState(false);
   const [favorites, setFavorites] = useState<string[]>([]);
   const { products, loading, live } = useCatalog();
-  const { authenticated } = useVendorAuth();
+  const { authenticated, loginUrl } = useVendorAuth();
 
   useEffect(() => {
     setQuery(initialQuery);
@@ -278,7 +278,7 @@ export function Marketplace({
 
         {filtered.length > visible.length && (
           <div className="mt-6 flex justify-center">
-            <a href={`${SITE_ORIGIN}/products.html`} className="btn btn-primary h-11 min-h-0 px-6 text-[13px]">
+            <a href={loginUrl} className="btn btn-primary h-11 min-h-0 px-6 text-[13px]">
               View more <Icon name="arrow-up-right" size={14} className="arrow" />
             </a>
           </div>
