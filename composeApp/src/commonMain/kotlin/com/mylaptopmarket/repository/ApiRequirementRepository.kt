@@ -46,7 +46,10 @@ private data class RequirementVendorDto(
     @SerialName("canonical_title") val canonicalTitle: String? = null,
     val quantity: Int? = null,
     val description: String? = null,
-    @SerialName("updated_at") val updatedAt: String? = null
+    @SerialName("updated_at") val updatedAt: String? = null,
+    val location: String? = null,
+    val verified: Boolean? = null,
+    @SerialName("shop_trusted") val shopTrusted: Boolean? = null,
 )
 
 @Serializable
@@ -221,7 +224,9 @@ class ApiRequirementRepository {
                 canonicalTitle = it.canonicalTitle,
                 quantity = it.quantity,
                 description = it.description,
-                updatedAt = it.updatedAt
+                updatedAt = it.updatedAt,
+                location = it.location.orEmpty(),
+                verified = it.verified == true || it.shopTrusted == true,
             )
         },
         count = count ?: vendors.size,

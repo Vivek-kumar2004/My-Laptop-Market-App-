@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from firebase_admin import firestore
 
 from auth import _file_url
+from catalog import _trusted
 from cluster import group_key, make_title_key, resolve
 from products_write import CATEGORIES
 
@@ -102,6 +103,9 @@ def feed(vendor_id: int) -> dict:
                     "quantity": int(row["quantity"]) if row.get("quantity") not in (None, "") else None,
                     "description": row.get("description"),
                     "updated_at": _iso(row.get("updated_at")),
+                    "location": _text(vendor.get("location")),
+                    "verified": _trusted(vendor),
+                    "shop_trusted": _trusted(vendor),
                 }
             )
             group["count"] += 1

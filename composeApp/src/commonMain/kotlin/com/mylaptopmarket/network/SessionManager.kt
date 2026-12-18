@@ -31,6 +31,15 @@ data class VendorSession(
     val adminWarning: String = ""
 )
 
+fun VendorSession.showsAsVerified(): Boolean {
+    if (shopTrusted || gstVerified) return true
+    val profile = gstProfile
+    val status = profile?.status?.trim().orEmpty()
+    if (status.isNotEmpty() && !status.equals("active", ignoreCase = true)) return false
+    if (!profile?.legalName.isNullOrBlank() || !profile?.tradeName.isNullOrBlank()) return true
+    return gstin.trim().length == 15
+}
+
 @Serializable
 data class GstProfile(
     val legalName: String = "",

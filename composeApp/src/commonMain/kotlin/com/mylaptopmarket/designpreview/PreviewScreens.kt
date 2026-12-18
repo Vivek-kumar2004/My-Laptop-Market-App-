@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,8 +32,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -45,6 +44,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Inventory2
@@ -57,6 +57,7 @@ import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -89,9 +90,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import coil3.compose.AsyncImage
 import com.mylaptopmarket.network.SessionManager
 import com.mylaptopmarket.network.VendorSession
+import com.mylaptopmarket.network.showsAsVerified
 import com.mylaptopmarket.repository.ApiAuthRepository
-import com.mylaptopmarket.repository.ApiMessageRepository
 import com.mylaptopmarket.repository.ApiProductRepository
+import com.mylaptopmarket.repository.ApiMessageRepository
 import com.mylaptopmarket.repository.ApiRequirementRepository
 import com.mylaptopmarket.repository.ChatMessage
 import com.mylaptopmarket.repository.Conversation
@@ -105,6 +107,11 @@ import com.mylaptopmarket.ui.screens.shareProductOnWhatsApp
 import com.mylaptopmarket.ui.screens.LoginScreen
 import com.mylaptopmarket.ui.screens.RegisterScreen
 import com.mylaptopmarket.ui.screens.ShopVerifiedStamp
+import com.mylaptopmarket.util.GalleryShortPlayer
+import com.mylaptopmarket.util.VideoPicker
+import com.mylaptopmarket.util.YoutubeVideoPlayer
+import com.mylaptopmarket.util.extractYoutubeVideoId
+import com.mylaptopmarket.util.makeCall
 import com.mylaptopmarket.viewmodel.AddRequirementViewModel
 import com.mylaptopmarket.viewmodel.AuthViewModel
 import com.mylaptopmarket.viewmodel.ProfileViewModel
@@ -133,97 +140,6 @@ private fun Page(content: @Composable () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         content()
-    }
-}
-
-@Composable
-fun HomeScreen(store: PreviewStore) {
-    val session by SessionManager.currentSession.collectAsState()
-    Column(Modifier.fillMaxSize()) {
-        AppHeader(store)
-        if (!store.ready) {
-            Page { SkeletonCards() }
-            return
-        }
-        if (store.failed) {
-            Page { ErrorState(store.loadError) { store.retry() } }
-            return
-        }
-        Page {
-            Text(
-                session?.shopName?.let { "Good morning, $it" } ?: "Good morning",
-                color = PreviewColor.Muted,
-                fontSize = 14.sp,
-            )
-            Row(verticalAlignment = Alignment.Top) {
-                Text(
-                    "Your daily business edge.",
-                    modifier = Modifier.weight(1f),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 27.sp,
-                    lineHeight = 32.sp,
-                    color = PreviewColor.Ink,
-                )
-                StatusChip("B2B ONLY", filled = true)
-            }
-            SearchField(
-                store.query,
-                store.t("Search laptops, brand, CPU, city", "लैपटॉप, ब्रांड, CPU, शहर"),
-            ) {
-                store.query = it
-                store.failed = it.equals("error", ignoreCase = true)
-            }
-            ArrowRow(store.t("Shorts", "शॉर्ट्स")) { store.tab(PreviewRoute.Videos()) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    store.t("New Lots Near You", "नए लॉट, आपके पास"),
-                    modifier = Modifier.weight(1f),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                )
-                Text(
-                    store.t("All lots →", "सभी लॉट →"),
-                    color = PreviewColor.Blue,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable { store.tab(PreviewRoute.Market) },
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.Icon(Icons.Outlined.Place, contentDescription = null, tint = PreviewColor.Blue, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Selected stock across India", modifier = Modifier.weight(1f), color = PreviewColor.Blue, fontSize = 13.sp)
-                Text("LIVE", color = PreviewColor.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            }
-            val density = LocalDensity.current
-            var lotRowHeight by remember { mutableStateOf(800.dp) }
-            LazyRow(
-                modifier = Modifier.fillMaxWidth().height(lotRowHeight),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(store.lots(), key = { it.id }) { lot ->
-                    LotCard(
-                        store,
-                        lot,
-                        Modifier
-                            .width(210.dp)
-                            .onSizeChanged { size ->
-                                val measured = with(density) { size.height.toDp() }
-                                if (measured > 0.dp && lotRowHeight - measured > 1.dp) lotRowHeight = measured
-                            },
-                    )
-                }
-            }
-            Text("Hot Requirements", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Row {
-                Text("Post yours →", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable {
-                    store.open(PreviewRoute.PostRequirement)
-                })
-            }
-            store.requirements().forEach { item ->
-                RequirementCard(store, item)
-            }
-            Text("Live stock from My Laptop Market", color = PreviewColor.Muted, fontSize = 12.sp)
-        }
     }
 }
 
@@ -356,12 +272,42 @@ private fun RequirementCard(store: PreviewStore, item: Requirement) {
         if (item.budget.isNotBlank() && !item.budget.contains("units asked")) {
             Text(item.budget, color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         }
-        Text("${item.place} · ${item.whenLabel}", color = PreviewColor.Muted, fontSize = 12.sp)
-        if (item.vendors.isNotBlank()) {
-            Text(item.vendors.lineSequence().first(), color = PreviewColor.Ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (item.location.isNotBlank()) {
+            Text(item.location, color = PreviewColor.Muted, fontSize = 12.sp)
+        } else if (item.place.isNotBlank()) {
+            Text(item.place, color = PreviewColor.Muted, fontSize = 12.sp)
+        }
+        Text(item.whenLabel, color = PreviewColor.Muted, fontSize = 12.sp)
+        if (item.dealerName.isNotBlank() || item.vendors.isNotBlank()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    item.dealerName.ifBlank { item.vendors.lineSequence().first() },
+                    color = PreviewColor.Ink,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (item.dealerVerified) {
+                    Spacer(Modifier.width(4.dp))
+                    Text("Verified", color = PreviewColor.Blue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
         Spacer(Modifier.height(8.dp))
-        Text("Message buyer →", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Message buyer →",
+            color = PreviewColor.Blue,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clickable {
+                val contactId = item.dealerId.toIntOrNull()
+                if (contactId == null) store.open(PreviewRoute.RequirementDetail(item.id))
+                else {
+                    store.messageNames = store.messageNames + (item.dealerId to item.dealerName.ifBlank { "Buyer" })
+                    store.open(PreviewRoute.Messages(item.dealerId))
+                }
+            },
+        )
     }
 }
 
@@ -930,35 +876,52 @@ fun LiveLogin(store: PreviewStore) {
 @Composable
 fun VideosScreen(store: PreviewStore) {
     val lots = store.catalog
-    if (lots.isEmpty()) {
-        Column(Modifier.fillMaxSize()) {
-            if (!store.ready) {
-                Page { SkeletonCards() }
-            } else if (store.failed) {
-                Page { ErrorState(store.loadError) { store.retry() } }
-            } else {
-                Page {
-                    EmptyState("No live stock yet", "The server returned an empty catalogue.", "Reload") { store.retry() }
+    var adding by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+        if (lots.isEmpty()) {
+            Column(Modifier.fillMaxSize()) {
+                if (!store.ready) {
+                    Page { SkeletonCards() }
+                } else if (store.failed) {
+                    Page {
+                        ShortsAddRow { adding = true }
+                        ErrorState(store.loadError) { store.retry() }
+                    }
+                } else {
+                    Page {
+                        ShortsAddRow { adding = true }
+                        EmptyState("No live stock yet", "The server returned an empty catalogue.", "Reload") { store.retry() }
+                    }
                 }
             }
+        } else {
+            VideoFeed(store, lots, onAdd = { adding = true }, hold = adding)
         }
-        return
+        if (adding) {
+            AddShortSheet(store, onClose = { adding = false })
+        }
     }
-    VideoFeed(store, lots)
 }
 
 @Composable
-private fun VideoFeed(store: PreviewStore, lots: List<Lot>) {
+private fun VideoFeed(store: PreviewStore, lots: List<Lot>, onAdd: () -> Unit, hold: Boolean) {
     val startId = (store.route as? PreviewRoute.Videos)?.startId
     val initial = lots.indexOfFirst { it.id == startId }.let { if (it < 0) 0 else it }
     val pagerState = rememberPagerState(initialPage = initial, pageCount = { lots.size })
     val progress = remember { Animatable(0f) }
     var paused by remember { mutableStateOf(false) }
     val rooted = store.stack.size == 1
+    val playingVideo = lots.getOrNull(pagerState.currentPage)?.videoUrl?.isNotBlank() == true
     // Do not restart this when currentPage changes. That used to cancel the
     // scroll halfway, at the moment the next short became the current page.
-    LaunchedEffect(paused) {
-        if (paused) return@LaunchedEffect
+    LaunchedEffect(startId) {
+        val index = lots.indexOfFirst { it.id == startId }
+        if (startId != null && index >= 0 && index != pagerState.currentPage) {
+            pagerState.scrollToPage(index)
+        }
+    }
+    LaunchedEffect(paused, hold, playingVideo) {
+        if (paused || hold || playingVideo) return@LaunchedEffect
         while (true) {
             val pageAtStart = pagerState.currentPage
             progress.snapTo(0f)
@@ -980,6 +943,7 @@ private fun VideoFeed(store: PreviewStore, lots: List<Lot>) {
                 paused = paused,
                 rooted = rooted,
                 onTogglePause = { paused = !paused },
+                onAdd = onAdd,
             )
         }
     }
@@ -995,9 +959,16 @@ private fun ShortPage(
     paused: Boolean,
     rooted: Boolean,
     onTogglePause: () -> Unit,
+    onAdd: () -> Unit,
 ) {
     val seller = store.dealer(item.dealerId)
     val saved = item.id in store.saved
+    val session by SessionManager.currentSession.collectAsState()
+    val ownsVideo = session?.id?.toString() == item.dealerId && item.videoUrl.isNotBlank()
+    var confirmDelete by remember(item.id) { mutableStateOf(false) }
+    var removing by remember(item.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val products = remember { ApiProductRepository() }
     val backdrop = when (item.brand) {
         "HP" -> Color(0xFF102848)
         "Dell" -> Color(0xFF0E2E38)
@@ -1015,7 +986,13 @@ private fun ShortPage(
                 .clickable(onClick = onTogglePause),
             contentAlignment = Alignment.Center,
         ) {
-            LotPhoto(item, Modifier.width(260.dp).height(180.dp))
+            val video = item.videoUrl
+            val youtube = video.contains("youtu", ignoreCase = true) && extractYoutubeVideoId(video) != null
+            when {
+                youtube -> YoutubeVideoPlayer(video, Modifier.width(260.dp).height(420.dp).clip(RoundedCornerShape(16.dp)))
+                video.isNotBlank() -> GalleryShortPlayer(video, Modifier.width(260.dp).height(420.dp).clip(RoundedCornerShape(16.dp)))
+                else -> LotPhoto(item, Modifier.width(260.dp).height(180.dp))
+            }
             if (paused) {
                 Box(
                     Modifier
@@ -1069,7 +1046,7 @@ private fun ShortPage(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (rooted) {
                     Box(
                         Modifier
@@ -1097,6 +1074,25 @@ private fun ShortPage(
                 }
                 Spacer(Modifier.width(8.dp))
                 Text("Shorts", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Spacer(Modifier.weight(1f))
+                if (ownsVideo) {
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .clickable(enabled = !removing) { confirmDelete = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Outlined.Delete,
+                            contentDescription = "Remove short",
+                            tint = PreviewColor.Danger,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
+                AddShortButton(onDark = true, onClick = onAdd)
             }
         }
         Column(
@@ -1146,6 +1142,243 @@ private fun ShortPage(
                 )
             }
         }
+        if (confirmDelete) {
+            RemoveShortConfirm(
+                removing = removing,
+                onCancel = { if (!removing) confirmDelete = false },
+                onRemove = {
+                    val vendorId = session?.id ?: return@RemoveShortConfirm
+                    if (removing) return@RemoveShortConfirm
+                    removing = true
+                    scope.launch {
+                        val removed = products.deleteShort(vendorId, item.id)
+                        removing = false
+                        removed.onSuccess {
+                            store.mergeLots(listOf(item.copy(videoUrl = "")))
+                            store.show("Short removed")
+                            confirmDelete = false
+                        }.onFailure { error ->
+                            store.show(error.message ?: "Could not remove this short")
+                        }
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RemoveShortConfirm(removing: Boolean, onCancel: () -> Unit, onRemove: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0x990B1220))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                enabled = !removing,
+                onClick = onCancel,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .padding(horizontal = 28.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color.White)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                )
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Remove this video?", color = PreviewColor.Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(
+                "The listing stays. Only the short video is removed.",
+                color = PreviewColor.Muted,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+            )
+            PrimaryButton(if (removing) "Removing..." else "Remove video", compact = true, onClick = onRemove)
+            OutlineButton("Cancel", compact = true, onClick = onCancel)
+        }
+    }
+}
+
+@Composable
+private fun ShortsAddRow(onAdd: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        AddShortButton(onDark = false, onClick = onAdd)
+    }
+}
+
+@Composable
+private fun AddShortButton(onDark: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(if (onDark) Color.White else PreviewColor.Blue)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Filled.Add,
+            contentDescription = "Add a short",
+            tint = if (onDark) PreviewColor.Blue else Color.White,
+        )
+    }
+}
+
+@Composable
+private fun AddShortSheet(store: PreviewStore, onClose: () -> Unit) {
+    val session by SessionManager.currentSession.collectAsState()
+    val vendorId = session?.id?.toString()
+    val mine = store.catalog.filter { it.dealerId == vendorId }
+    var selectedId by remember { mutableStateOf("") }
+    var picked by remember { mutableStateOf<Pair<ByteArray, String>?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val products = remember { ApiProductRepository() }
+    LaunchedEffect(vendorId, mine.firstOrNull()?.id) {
+        if (selectedId.isBlank() || mine.none { it.id == selectedId }) {
+            selectedId = mine.firstOrNull()?.id.orEmpty()
+        }
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0x990B1220)),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    enabled = !saving,
+                    onClick = onClose,
+                ),
+        )
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.86f)
+                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .background(Color.White)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                )
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Add a short", color = PreviewColor.Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            when {
+                session == null -> {
+                    Text(
+                        "Log in, then upload a video from your gallery onto one of your listings.",
+                        color = PreviewColor.Muted,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                    )
+                    PrimaryButton("Log in") {
+                        onClose()
+                        store.open(PreviewRoute.Profile)
+                    }
+                }
+                mine.isEmpty() -> {
+                    Text(
+                        "List a product first, then upload a gallery video as its short.",
+                        color = PreviewColor.Muted,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                    )
+                    PrimaryButton("List stock") {
+                        onClose()
+                        store.open(PreviewRoute.Sell)
+                    }
+                }
+                else -> {
+                    Text("Choose your listing", color = PreviewColor.Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    mine.forEach { lot ->
+                        val selected = lot.id == selectedId
+                        Text(
+                            lot.name,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .border(
+                                    1.dp,
+                                    if (selected) PreviewColor.Blue else PreviewColor.Line,
+                                    RoundedCornerShape(12.dp),
+                                )
+                                .background(if (selected) PreviewColor.BlueSoft else Color.White)
+                                .clickable { selectedId = lot.id }
+                                .padding(12.dp),
+                            color = PreviewColor.Ink,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        "Upload a video from your gallery. Keep it under 18 MB.",
+                        color = PreviewColor.Muted,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                    )
+                    VideoPicker(onVideoSelected = { bytes, mime ->
+                        if (bytes.size > 18 * 1024 * 1024) {
+                            picked = null
+                            store.show("Choose a video under 18 MB")
+                        } else {
+                            picked = bytes to mime
+                        }
+                    }) { openGallery ->
+                        OutlineButton(if (picked == null) "Choose from gallery" else "Change video") {
+                            openGallery()
+                        }
+                    }
+                    if (picked != null) {
+                        Text("Video ready to upload", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+                    PrimaryButton(if (saving) "Uploading..." else "Upload short") {
+                        if (saving) return@PrimaryButton
+                        val vendor = session
+                        val lot = mine.firstOrNull { it.id == selectedId }
+                        val video = picked
+                        when {
+                            vendor == null -> store.show("Log in to add a short")
+                            lot == null -> store.show("Choose one of your listings")
+                            video == null -> store.show("Choose a video from your gallery")
+                            else -> {
+                                saving = true
+                                scope.launch {
+                                    val saved = products.uploadShort(vendor.id, lot.id, video.first, video.second)
+                                    saving = false
+                                    saved.onSuccess { url ->
+                                        store.mergeLots(listOf(lot.copy(videoUrl = url)))
+                                        store.show("Short added")
+                                        onClose()
+                                        store.tab(PreviewRoute.Videos(lot.id))
+                                    }.onFailure { error ->
+                                        store.show(error.message ?: "Could not add this short")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1155,7 +1388,22 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
     Column(Modifier.fillMaxSize()) {
         SheetHeader("Stock details") { store.back() }
         Page {
-            LotPhoto(item, Modifier.fillMaxWidth().height(220.dp)) { store.open(PreviewRoute.Videos(item.id)) }
+            LotGallery(item, Modifier.fillMaxWidth().height(220.dp)) { store.open(PreviewRoute.Videos(item.id)) }
+            WhatsAppButton("Share on WhatsApp", compact = true) {
+                shareProductOnWhatsApp(
+                    Product(
+                        id = item.id,
+                        name = item.name,
+                        description = item.description,
+                        stockStatus = if (item.units > 0) StockStatus.AVAILABLE else StockStatus.OUT_OF_STOCK,
+                        stockCount = item.units,
+                        providerId = seller.id,
+                        providerName = seller.name,
+                        providerNumber = seller.phone,
+                        media = emptyList(),
+                    )
+                )
+            }
             Text(item.category.ifBlank { "Live stock" }, color = PreviewColor.Muted, fontSize = 12.sp)
             Text("${item.units} units in stock", color = PreviewColor.Blue, fontWeight = FontWeight.Bold)
             Text(item.name, fontWeight = FontWeight.Bold, fontSize = 22.sp)
@@ -1174,10 +1422,10 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
             Text("About this stock", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Note(item.description.ifBlank { "The dealer has not added a written description for this lot." })
             if (item.hasStockSheet) {
-                PrimaryButton("View stock sheet") { store.open(PreviewRoute.StockSheet(item.id)) }
+                PrimaryButton("View stock sheet", compact = true) { store.open(PreviewRoute.StockSheet(item.id)) }
             }
             if (seller.phone.isNotBlank()) {
-                Text("Dealer phone ${seller.phone}", fontWeight = FontWeight.SemiBold, color = PreviewColor.Ink)
+                PrimaryButton("Call dealer", compact = true) { makeCall(seller.phone) }
             }
             Text("Meet the dealer", fontWeight = FontWeight.Bold)
             Row(
@@ -1189,7 +1437,7 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Initials(seller.initials)
+                DealerLogo(seller, 48.dp)
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text(seller.name, fontWeight = FontWeight.Bold)
@@ -1199,24 +1447,9 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
                     }
                 }
             }
-            PrimaryButton("Make Offer") { store.open(PreviewRoute.MakeOffer(item.id)) }
-            OutlineButton("View dealer profile") { store.open(PreviewRoute.DealerProfile(seller.id)) }
-            OutlineButton("Contact dealer") { store.open(PreviewRoute.Messages(seller.id)) }
-            WhatsAppButton("Share on WhatsApp") {
-                shareProductOnWhatsApp(
-                    Product(
-                        id = item.id,
-                        name = item.name,
-                        description = item.description,
-                        stockStatus = if (item.units > 0) StockStatus.AVAILABLE else StockStatus.OUT_OF_STOCK,
-                        stockCount = item.units,
-                        providerId = seller.id,
-                        providerName = seller.name,
-                        providerNumber = seller.phone,
-                        media = emptyList(),
-                    )
-                )
-            }
+            PrimaryButton("Make Offer", compact = true) { store.open(PreviewRoute.MakeOffer(item.id)) }
+            OutlineButton("View dealer profile", compact = true) { store.open(PreviewRoute.DealerProfile(seller.id)) }
+            OutlineButton("Contact dealer", compact = true) { store.open(PreviewRoute.Messages(seller.id)) }
         }
     }
 }
@@ -1428,8 +1661,7 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
                     if (!live?.username.isNullOrBlank()) {
                         Text("@${live?.username}", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold)
                     }
-                    val gstReady = live?.gstVerified == true || live?.gstProfile != null || !live?.gstin.isNullOrBlank()
-                    if (gstReady || seller.verified) {
+                    if (live?.showsAsVerified() == true || seller.verified) {
                         Spacer(Modifier.height(6.dp))
                         ShopVerifiedStamp()
                     }
@@ -1500,7 +1732,7 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
                     }
                 }
                 else -> {
-                    Text("Dealer shorts", fontWeight = FontWeight.Bold)
+                    Text("Shorts", fontWeight = FontWeight.Bold)
                     Note("Shorts from ${seller.name}. No published shorts are attached yet.")
                     EmptyState("No shorts yet", "Nothing will be uploaded or published.", "Back to stock") { tab = "Stock" }
                 }
@@ -1759,7 +1991,7 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
             repo.getConversations(vendorId)
                 .onSuccess {
                     conversations = it
-                    store.unreadMessages = it.sumOf { row -> row.unread_count }
+                    store.unreadMessages = it.sumOf { row -> row.unread_count.coerceAtLeast(0) }
                 }
                 .onFailure { error = it.message ?: "Could not load messages" }
         } else {
@@ -1994,7 +2226,11 @@ fun NotificationsScreen(store: PreviewStore) {
                         Text(item.title, fontWeight = if (item.read) FontWeight.SemiBold else FontWeight.Bold, color = PreviewColor.Ink)
                         Text(item.body, color = PreviewColor.Muted, fontSize = 13.sp)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(item.created_at.replace('T', ' ').take(16), color = PreviewColor.Muted, fontSize = 11.sp)
+                            Text(
+                                com.mylaptopmarket.util.relativeTimestamp(item.created_at, com.mylaptopmarket.util.currentTimeMillis()),
+                                color = PreviewColor.Muted,
+                                fontSize = 11.sp,
+                            )
                             Text("Dismiss", color = PreviewColor.Danger, fontSize = 12.sp, modifier = Modifier.clickable {
                                 val vendorId = session?.id ?: return@clickable
                                 scope.launch {
@@ -2217,19 +2453,6 @@ private fun InfoCard(title: String, body: String, action: String, onClick: () ->
         Text(body, color = PreviewColor.Muted, fontSize = 13.sp, lineHeight = 18.sp)
         Spacer(Modifier.height(6.dp))
         Text(action, color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-    }
-}
-
-@Composable
-private fun Initials(text: String) {
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .background(PreviewColor.BlueSoft),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, fontWeight = FontWeight.Bold, color = PreviewColor.BlueDeep, fontSize = 12.sp)
     }
 }
 

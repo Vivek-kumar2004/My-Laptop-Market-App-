@@ -9,7 +9,9 @@ data class RequirementVendor(
     val canonicalTitle: String? = null,
     val quantity: Int? = null,
     val description: String? = null,
-    val updatedAt: String? = null
+    val updatedAt: String? = null,
+    val location: String = "",
+    val verified: Boolean = false,
 )
 
 data class RequirementGroup(

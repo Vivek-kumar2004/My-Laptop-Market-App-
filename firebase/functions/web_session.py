@@ -639,14 +639,19 @@ def dashboard(req) -> Response:
     client = firestore.client()
     products = []
     active = inactive = 0
-    for doc in client.collection("products").where("vendor_id", "==", vendor_id).stream():
-        row = doc.to_dict() or {}
-        products.append(row)
-        if _count(row.get("status")) == 1:
-            active += 1
-        else:
-            inactive += 1
-    products.sort(key=lambda row: int(row.get("id") or 0), reverse=True)
+    seen_products = set()
+    for value in (vendor_id, str(vendor_id)):
+        for doc in client.collection("products").where("vendor_id", "==", value).stream():
+            if doc.id in seen_products:
+                continue
+            seen_products.add(doc.id)
+            row = doc.to_dict() or {}
+            products.append(row)
+            if _count(row.get("status")) == 1:
+                active += 1
+            else:
+                inactive += 1
+    products.sort(key=lambda row: int(row.get("id") or 0) if str(row.get("id") or "").isdigit() or isinstance(row.get("id"), int) else 0, reverse=True)
     low_rows = [row for row in products if _count(row.get("stock")) <= 5]
     messages = []
     unread = 0

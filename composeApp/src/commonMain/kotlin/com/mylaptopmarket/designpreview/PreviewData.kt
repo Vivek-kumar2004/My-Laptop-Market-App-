@@ -14,6 +14,7 @@ data class Dealer(
     val about: String,
     val phone: String = "",
     val verified: Boolean = false,
+    val logoUrl: String = "",
 )
 
 data class Lot(
@@ -31,6 +32,8 @@ data class Lot(
     val city: String,
     val dealerId: String,
     val imageUrl: String = "",
+    val imageUrls: List<String> = emptyList(),
+    val videoUrl: String = "",
     val description: String = "",
     val category: String = "",
     val originalPrice: Int = 0,
@@ -51,6 +54,10 @@ data class Requirement(
     val quantityLabel: String = "",
     val description: String = "",
     val vendors: String = "",
+    val dealerId: String = "",
+    val dealerName: String = "",
+    val dealerVerified: Boolean = false,
+    val location: String = "",
 )
 
 data class OfferDraft(

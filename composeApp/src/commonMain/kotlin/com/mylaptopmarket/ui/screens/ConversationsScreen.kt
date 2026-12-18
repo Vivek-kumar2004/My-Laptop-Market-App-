@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.mylaptopmarket.repository.Contact
 import com.mylaptopmarket.repository.Conversation
 import com.mylaptopmarket.ui.tour.tourTarget
+import com.mylaptopmarket.ui.theme.ErrorRed
 import com.mylaptopmarket.ui.theme.PrimaryBlue
 import com.mylaptopmarket.ui.theme.PrimaryLight
 import com.mylaptopmarket.ui.theme.TextMuted
@@ -37,7 +38,8 @@ fun ConversationsScreen(
     viewModel: MessagesViewModel,
     onChatClick: (Int, String) -> Unit,
     onBackClick: () -> Unit,
-    onMainTabSelected: ((com.mylaptopmarket.ui.components.MainTab) -> Unit)? = null
+    onMainTabSelected: ((com.mylaptopmarket.ui.components.MainTab) -> Unit)? = null,
+    messagesBadge: Int = 0
 ) {
     val conversations by viewModel.conversations.collectAsState()
     val contacts by viewModel.contacts.collectAsState()
@@ -89,6 +91,7 @@ fun ConversationsScreen(
             if (onMainTabSelected != null) {
                 com.mylaptopmarket.ui.components.MainBottomBar(
                     selected = com.mylaptopmarket.ui.components.MainTab.Messages,
+                    messagesBadge = messagesBadge,
                     onTabSelected = onMainTabSelected
                 )
             }
@@ -315,7 +318,7 @@ fun ConversationItem(conv: Conversation, onClick: () -> Unit) {
             Text(
                 text = conv.contact_name,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                fontWeight = if (conv.unread_count > 0) FontWeight.ExtraBold else FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -323,7 +326,8 @@ fun ConversationItem(conv: Conversation, onClick: () -> Unit) {
             Text(
                 text = conv.last_message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (conv.unread_count > 0) TextPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = if (conv.unread_count > 0) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -332,14 +336,14 @@ fun ConversationItem(conv: Conversation, onClick: () -> Unit) {
         if (conv.unread_count > 0) {
             Spacer(modifier = Modifier.width(8.dp))
             Surface(
-                color = MaterialTheme.colorScheme.primary,
+                color = ErrorRed,
                 shape = CircleShape,
                 modifier = Modifier.size(24.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = conv.unread_count.toString(),
-                        color = MaterialTheme.colorScheme.onPrimary,
+                        color = androidx.compose.ui.graphics.Color.White,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold
                     )

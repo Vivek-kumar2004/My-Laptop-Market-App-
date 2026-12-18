@@ -32,6 +32,7 @@ import coil3.compose.setSingletonImageLoaderFactory
 import coil3.disk.DiskCache
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import com.mylaptopmarket.network.SessionManager
+import com.mylaptopmarket.network.VendorPushEvents
 import com.mylaptopmarket.repository.ApiAuthRepository
 import com.mylaptopmarket.repository.ApiMessageRepository
 import com.mylaptopmarket.repository.ApiRequirementRepository
@@ -41,7 +42,9 @@ import com.mylaptopmarket.repository.ApiProductRepository
 import com.mylaptopmarket.ui.screens.RegisterScreen
 import com.mylaptopmarket.ui.screens.StockSheetScreen
 import com.mylaptopmarket.viewmodel.AuthViewModel
+import com.mylaptopmarket.util.alertIncomingMessages
 import com.mylaptopmarket.util.appCacheDir
+import com.mylaptopmarket.util.ensureVendorNotifications
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -84,8 +87,8 @@ fun DesignPreviewApp(
             .build()
     }
     val session by SessionManager.currentSession.collectAsState()
-    val pushToken by com.mylaptopmarket.network.VendorPushEvents.token.collectAsState()
-    val pushOpen by com.mylaptopmarket.network.VendorPushEvents.open.collectAsState()
+    val pushToken by VendorPushEvents.token.collectAsState()
+    val pushOpen by VendorPushEvents.open.collectAsState()
     val authRepository = remember { ApiAuthRepository() }
     val noticeRepository = remember { com.mylaptopmarket.repository.ApiNotificationRepository() }
     LaunchedEffect(store.hindi) {
@@ -96,7 +99,7 @@ fun DesignPreviewApp(
         com.mylaptopmarket.util.writeSavedLotsJson(store.saved.joinToString(","))
     }
     LaunchedEffect(session?.id) {
-        com.mylaptopmarket.util.ensureVendorNotifications(session?.id)
+        ensureVendorNotifications(session?.id)
     }
     LaunchedEffect(session?.id, pushToken?.token, pushToken?.environment, pushToken?.platform) {
         val token = pushToken ?: return@LaunchedEffect
@@ -107,8 +110,15 @@ fun DesignPreviewApp(
             authRepository.savePushToken(current.id, token.token, token.environment, token.platform)
         }
     }
+    var lastVendorId by remember { androidx.compose.runtime.mutableStateOf(session?.id) }
     LaunchedEffect(session?.id) {
-        val vendorId = session?.id ?: return@LaunchedEffect
+        val vendorId = session?.id
+        val previous = lastVendorId
+        if (previous != null && vendorId == null) {
+            noticeRepository.logoutCleanup(previous)
+        }
+        lastVendorId = vendorId
+        if (vendorId == null) return@LaunchedEffect
         noticeRepository.inbox(vendorId).onSuccess { store.unreadNotifications = it.unread }
     }
     LaunchedEffect(pushOpen, session?.id) {
@@ -123,15 +133,20 @@ fun DesignPreviewApp(
             "product", "new_lot", "match_stock" -> if (event.targetId.isNotBlank()) {
                 store.open(PreviewRoute.LotDetail(event.targetId))
             }
-            "message", "chat" -> event.targetId.toIntOrNull()?.let { contactId ->
-                store.open(PreviewRoute.Messages(contactId.toString()))
-            } ?: store.tab(PreviewRoute.Messages(null))
+            "message", "chat" -> {
+                val id = event.targetId.takeIf { it.isNotBlank() }
+                if (id != null && event.targetName.isNotBlank()) {
+                    store.messageNames = store.messageNames + (id to event.targetName)
+                }
+                if (id != null) store.open(PreviewRoute.Messages(id))
+                else store.tab(PreviewRoute.Messages(null))
+            }
             "messages", "unread_reminder" -> store.tab(PreviewRoute.Messages(null))
             "upload_lot", "first_lot" -> store.open(PreviewRoute.Sell)
             "market", "daily_summary" -> store.tab(PreviewRoute.Market)
             "warning" -> store.open(PreviewRoute.Profile)
         }
-        com.mylaptopmarket.network.VendorPushEvents.consumeOpen()
+        VendorPushEvents.consumeOpen()
     }
     LaunchedEffect(session?.id) {
         val vendorId = session?.id
@@ -142,8 +157,9 @@ fun DesignPreviewApp(
         }
         val messages = ApiMessageRepository()
         while (true) {
-            messages.getConversations(vendorId).onSuccess { rows ->
-                store.unreadMessages = rows.sumOf { it.unread_count }
+            messages.getConversations(vendorId).getOrNull()?.let { rows ->
+                store.unreadMessages = rows.sumOf { it.unread_count.coerceAtLeast(0) }
+                alertIncomingMessages(rows)
             }
             delay(15_000)
             if (SessionManager.currentSession.value?.id != vendorId) break
@@ -247,11 +263,17 @@ fun DesignPreviewApp(
                 .padding(padding)
                 .consumeWindowInsets(padding)
                 .imePadding()
-                .graphicsLayer {
-                    val progress = slide.value
-                    alpha = 0.35f + 0.65f * progress
-                    translationX = (1f - progress) * 56f * direction
-                }
+                .then(
+                    if (store.route is PreviewRoute.Videos) {
+                        Modifier
+                    } else {
+                        Modifier.graphicsLayer {
+                            val progress = slide.value
+                            alpha = 0.35f + 0.65f * progress
+                            translationX = (1f - progress) * 56f * direction
+                        }
+                    },
+                )
                 .background(PreviewColor.Page)
         ) {
             when (val route = store.route) {

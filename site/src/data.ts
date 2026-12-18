@@ -32,6 +32,7 @@ export type Product = {
   featured?: boolean;
   tags: string[];
   detailUrl?: string;
+  shortsUrl?: string;
 };
 
 export const products: Product[] = [

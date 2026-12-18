@@ -41,6 +41,7 @@ import com.mylaptopmarket.network.FavoriteDealer
 import com.mylaptopmarket.network.FavoriteDealersManager
 import com.mylaptopmarket.network.SessionManager
 import com.mylaptopmarket.network.VendorSession
+import com.mylaptopmarket.network.showsAsVerified
 import com.mylaptopmarket.repository.ApiAuthRepository
 import com.mylaptopmarket.ui.theme.*
 import com.mylaptopmarket.util.NetworkStatus
@@ -307,7 +308,7 @@ private fun VendorPublicProfile(
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(name, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = TextPrimary)
-                if (seller?.shopTrusted == true) {
+                if (seller?.showsAsVerified() == true) {
                     Spacer(Modifier.height(6.dp))
                     ShopVerifiedStamp()
                 }

@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import com.mylaptopmarket.ui.theme.ErrorRed
 import com.mylaptopmarket.ui.theme.PrimaryBlue
 import com.mylaptopmarket.ui.theme.SurfaceWhite
 import com.mylaptopmarket.ui.theme.TextMuted
@@ -65,7 +66,7 @@ fun MainBottomBar(
                     if (item.tab == MainTab.Messages && messagesBadge > 0) {
                         BadgedBox(
                             badge = {
-                                Badge {
+                                Badge(containerColor = ErrorRed, contentColor = SurfaceWhite) {
                                     Text(if (messagesBadge > 9) "9+" else messagesBadge.toString())
                                 }
                             }

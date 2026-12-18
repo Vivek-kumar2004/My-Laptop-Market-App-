@@ -3,6 +3,7 @@ package com.mylaptopmarket.designpreview
 import com.mylaptopmarket.model.Product
 import com.mylaptopmarket.model.RequirementGroup
 import com.mylaptopmarket.model.coverImageUrl
+import com.mylaptopmarket.model.galleryMedia
 
 private val knownBrands = listOf(
     "HP", "Dell", "Lenovo", "Apple", "Acer", "ASUS", "Asus", "Microsoft", "Samsung", "HPE", "Cisco",
@@ -28,6 +29,7 @@ fun productsToCatalog(products: List<Product>): Pair<List<Lot>, List<Dealer>> {
             },
             phone = phone,
             verified = first.shopTrusted,
+            logoUrl = rows.firstNotNullOfOrNull { row -> row.providerLogoUrl?.takeIf { it.isNotBlank() } }.orEmpty(),
         )
     }
     val lots = products.map { product ->
@@ -47,6 +49,8 @@ fun productsToCatalog(products: List<Product>): Pair<List<Lot>, List<Dealer>> {
             city = place(product.vendorCity, product.vendorState),
             dealerId = product.providerId,
             imageUrl = product.coverImageUrl().orEmpty(),
+            imageUrls = product.galleryMedia().map { it.url }.filter { it.isNotBlank() }.distinct(),
+            videoUrl = product.videoUrl.orEmpty(),
             description = product.description.trim(),
             category = product.category?.trim().orEmpty(),
             originalPrice = amountOf(product.originalPrice),
@@ -68,18 +72,23 @@ fun requirementGroupsToPreview(groups: List<RequirementGroup>): List<Requirement
         }
     }
     val whenLabel = group.latestAt?.take(16)?.replace('T', ' ')?.ifBlank { "Live" } ?: "Live"
+    val first = group.vendors.firstOrNull()
     Requirement(
         id = group.titleKey.ifBlank { group.title },
         title = group.title.ifBlank { "Requirement" },
         spec = group.category.ifBlank { "Live requirement" },
         budget = group.quantity?.let { "$it units asked" } ?: "Quantity open",
-        place = group.vendors.firstOrNull()?.shopName ?: "Dealers",
+        place = first?.location?.ifBlank { null } ?: first?.shopName ?: "Dealers",
         whenLabel = whenLabel,
         urgent = (group.quantity ?: 0) >= 20,
         category = group.category,
         quantityLabel = group.quantity?.toString().orEmpty(),
         description = group.description?.trim().orEmpty(),
         vendors = vendors,
+        dealerId = first?.id?.takeIf { it > 0 }?.toString().orEmpty(),
+        dealerName = first?.shopName.orEmpty(),
+        dealerVerified = first?.verified == true,
+        location = first?.location.orEmpty(),
     )
 }
 

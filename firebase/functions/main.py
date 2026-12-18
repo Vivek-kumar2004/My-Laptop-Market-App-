@@ -130,11 +130,13 @@ from phone_verify import confirm_mobile_otp
 from products_write import (
     add_product,
     delete_product,
+    delete_short,
     delete_stock_sheet,
     read_product_image,
     read_stock_sheet,
     read_stored_image,
     update_product,
+    upload_short,
     upload_stock_sheet,
 )
 
@@ -815,6 +817,16 @@ def api(req: Request) -> Response:
     update_match = re.fullmatch(r"/api/products/update/(\d+)", path)
     if req.method == "POST" and update_match:
         body, status = update_product(req, int(update_match.group(1)))
+        return _json(body, status)
+
+    short_delete = re.fullmatch(r"/api/products/(\d+)/short/delete", path)
+    if req.method == "POST" and short_delete:
+        body, status = delete_short(req, int(short_delete.group(1)))
+        return _json(body, status)
+
+    short_match = re.fullmatch(r"/api/products/(\d+)/short", path)
+    if req.method == "POST" and short_match:
+        body, status = upload_short(req, int(short_match.group(1)))
         return _json(body, status)
 
     delete_match = re.fullmatch(r"/api/products/delete/(\d+)", path)

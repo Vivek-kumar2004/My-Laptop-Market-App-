@@ -6,6 +6,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +48,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -61,7 +64,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import com.mylaptopmarket.network.SessionManager
 import com.mylaptopmarket.ui.components.ListingDate
 import com.mylaptopmarket.util.unitCountLabel
@@ -84,6 +89,7 @@ import coil3.compose.AsyncImage
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -173,6 +179,8 @@ fun AppHeader(store: PreviewStore, savedAction: Boolean = false) {
 fun AppMenu(store: PreviewStore) {
     val dismiss = remember { MutableInteractionSource() }
     val panel = remember { MutableInteractionSource() }
+    val scope = rememberCoroutineScope()
+    val notices = remember { com.mylaptopmarket.repository.ApiNotificationRepository() }
     Box(
         Modifier
             .fillMaxSize()
@@ -211,10 +219,14 @@ fun AppMenu(store: PreviewStore) {
                     tint = PreviewColor.Danger,
                     labelColor = PreviewColor.Danger,
                 ) {
-                    SessionManager.logout()
-                    store.menuOpen = false
-                    store.tab(PreviewRoute.Market)
-                    store.show("Logged out")
+                    val vendorId = session?.id
+                    scope.launch {
+                        if (vendorId != null) notices.logoutCleanup(vendorId)
+                        SessionManager.logout()
+                        store.menuOpen = false
+                        store.tab(PreviewRoute.Market)
+                        store.show("Logged out")
+                    }
                 }
             }
         }
@@ -324,47 +336,50 @@ fun SearchField(value: String, placeholder: String, onChange: (String) -> Unit) 
 }
 
 @Composable
-fun PrimaryButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun PrimaryButton(label: String, modifier: Modifier = Modifier, compact: Boolean = false, onClick: () -> Unit) {
+    val height = if (compact) 40.dp else 50.dp
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .requiredHeight(50.dp)
-            .clip(RoundedCornerShape(25.dp))
+            .requiredHeight(height)
+            .clip(RoundedCornerShape(height / 2))
             .background(PreviewColor.Blue)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text(label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = if (compact) 14.sp else 15.sp)
     }
 }
 
 @Composable
-fun WhatsAppButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun WhatsAppButton(label: String, modifier: Modifier = Modifier, compact: Boolean = false, onClick: () -> Unit) {
+    val height = if (compact) 40.dp else 50.dp
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(50.dp)
-            .clip(RoundedCornerShape(25.dp))
+            .height(height)
+            .clip(RoundedCornerShape(height / 2))
             .background(Color(0xFF25D366))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text(label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = if (compact) 14.sp else 15.sp)
     }
 }
 
 @Composable
-fun OutlineButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun OutlineButton(label: String, modifier: Modifier = Modifier, compact: Boolean = false, onClick: () -> Unit) {
+    val height = if (compact) 40.dp else 50.dp
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .requiredHeight(50.dp)
-            .clip(RoundedCornerShape(25.dp))
+            .requiredHeight(height)
+            .clip(RoundedCornerShape(height / 2))
             .background(PreviewColor.BlueSoft)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Text(label, color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, fontSize = if (compact) 13.sp else 14.sp)
     }
 }
 
@@ -468,6 +483,69 @@ fun LaptopArt(brand: String, modifier: Modifier = Modifier, onPlay: (() -> Unit)
 }
 
 @Composable
+fun LotGallery(lot: Lot, modifier: Modifier = Modifier, onPlay: (() -> Unit)? = null) {
+    val photos = lot.imageUrls.ifEmpty { listOfNotNull(lot.imageUrl.takeIf { it.isNotBlank() }) }
+    if (photos.isEmpty()) {
+        LotPhoto(lot, modifier, onPlay)
+        return
+    }
+    val pagerState = rememberPagerState(pageCount = { photos.size })
+    Box(modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFFE7EEF6))) {
+        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+            AsyncImage(
+                model = photos[page],
+                contentDescription = lot.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        if (photos.size > 1) {
+            Text(
+                "${pagerState.currentPage + 1} / ${photos.size}",
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                photos.forEachIndexed { index, _ ->
+                    Box(
+                        Modifier
+                            .size(if (pagerState.currentPage == index) 8.dp else 6.dp)
+                            .clip(CircleShape)
+                            .background(if (pagerState.currentPage == index) Color.White else Color.White.copy(alpha = 0.55f)),
+                    )
+                }
+            }
+        }
+        if (onPlay != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(8.dp)
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .clickable(onClick = onPlay),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.PlayArrow, contentDescription = "Play", tint = PreviewColor.Blue, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
 fun LotPhoto(lot: Lot, modifier: Modifier = Modifier, onPlay: (() -> Unit)? = null) {
     if (lot.imageUrl.isBlank()) {
         LaptopArt(lot.brand, modifier, onPlay)
@@ -516,17 +594,20 @@ fun LotPhoto(lot: Lot, modifier: Modifier = Modifier, onPlay: (() -> Unit)? = nu
     }
 }
 
+val LotCardHeight = 288.dp
+
 @Composable
 fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
     val dealer = store.dealer(lot.dealerId)
     val saved = lot.id in store.saved
     Column(
         modifier = modifier
+            .height(LotCardHeight)
             .clip(RoundedCornerShape(16.dp))
             .background(Color.White)
             .border(1.dp, Color(0xFFE6ECF0), RoundedCornerShape(16.dp))
             .clickable { store.open(PreviewRoute.LotDetail(lot.id)) }
-            .padding(10.dp),
+            .padding(12.dp),
     ) {
         Box {
             LotPhoto(lot, Modifier.fillMaxWidth().height(108.dp))
@@ -544,43 +625,104 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
                     },
             )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
+        Box(Modifier.fillMaxWidth().height(18.dp), contentAlignment = Alignment.CenterStart) {
+            if (lot.stockDate.isNotBlank() || lot.isNewLot) {
+                ListingDate(lot.stockDate, lot.isNewLot)
+            }
+        }
+        Spacer(Modifier.height(4.dp))
         Text(
-            lot.name.ifBlank { " " },
+            lot.name,
             fontWeight = FontWeight.Bold,
-            fontSize = 13.sp,
+            fontSize = 14.sp,
+            lineHeight = 18.sp,
             color = PreviewColor.Ink,
             minLines = 2,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(
-            rupee(lot.price),
-            fontWeight = FontWeight.Bold,
-            fontSize = 15.sp,
-            color = PreviewColor.Ink,
-            maxLines = 1,
+        Spacer(Modifier.height(4.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(rupee(lot.price), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = PreviewColor.Ink, maxLines = 1)
+            if (lot.units > 0) {
+                Text(unitCountLabel(lot.units), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = PreviewColor.Blue, maxLines = 1)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { store.open(PreviewRoute.DealerProfile(dealer.id)) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DealerLogo(dealer)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                dealer.name,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = PreviewColor.Ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (dealer.verified) {
+                Spacer(Modifier.width(4.dp))
+                VerifiedBadge()
+            }
+        }
+    }
+}
+
+@Composable
+private fun VerifiedBadge() {
+    Box(
+        modifier = Modifier
+            .size(15.dp)
+            .clip(CircleShape)
+            .background(Color(0xFF0095F6)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Filled.Check,
+            contentDescription = "Verified",
+            tint = Color.White,
+            modifier = Modifier.size(10.dp),
         )
-        Text(unitCountLabel(lot.units), fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = PreviewColor.Blue, maxLines = 1)
-        Text(
-            dealer.name.ifBlank { " " },
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = PreviewColor.Ink,
-            minLines = 1,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.clickable { store.open(PreviewRoute.DealerProfile(dealer.id)) },
-        )
-        Text(
-            if (dealer.verified) "Verified" else lot.city.ifBlank { " " },
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (dealer.verified) PreviewColor.Blue else PreviewColor.Muted,
-            maxLines = 1,
-        )
-        Spacer(Modifier.height(8.dp))
-        OutlineButton("View Lot") { store.open(PreviewRoute.LotDetail(lot.id)) }
+    }
+}
+
+@Composable
+fun DealerLogo(dealer: Dealer, size: Dp = 22.dp) {
+    var failed by remember(dealer.logoUrl) { mutableStateOf(false) }
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(PreviewColor.BlueSoft),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (dealer.logoUrl.isNotBlank() && !failed) {
+            AsyncImage(
+                model = dealer.logoUrl,
+                contentDescription = "${dealer.name} logo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                onError = { failed = true },
+            )
+        } else {
+            Text(
+                dealer.initials.ifBlank { dealer.name.take(1) }.take(if (size < 36.dp) 1 else 2).uppercase(),
+                fontSize = if (size < 36.dp) 10.sp else 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = PreviewColor.Blue,
+            )
+        }
     }
 }
 

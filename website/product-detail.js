@@ -419,7 +419,7 @@
       els.videoFrame.innerHTML =
         '<iframe src="' +
         escapeHtml(embed) +
-        '" title="Product video" allowfullscreen loading="lazy"></iframe>';
+        '" title="Shorts" allowfullscreen loading="lazy"></iframe>';
     }
 
     renderRelated(product, all);

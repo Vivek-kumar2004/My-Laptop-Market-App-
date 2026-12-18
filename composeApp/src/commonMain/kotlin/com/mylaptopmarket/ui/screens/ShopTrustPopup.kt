@@ -49,6 +49,7 @@ import coil3.compose.AsyncImage
 import com.mylaptopmarket.network.GstProfile
 import com.mylaptopmarket.network.SessionManager
 import com.mylaptopmarket.network.VendorSession
+import com.mylaptopmarket.network.showsAsVerified
 import com.mylaptopmarket.repository.ApiAuthRepository
 import com.mylaptopmarket.ui.theme.PrimaryBlue
 import com.mylaptopmarket.ui.theme.SurfaceWhite
@@ -126,8 +127,8 @@ fun ShopTrustPopup(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Shop trust", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
                                 Text(
-                                    if (current.shopTrusted) "Your shop carries the verified stamp."
-                                    else "Optional. An active GSTIN and a shop photo unlock the stamp.",
+                                    if (current.showsAsVerified()) "Your shop carries the verified stamp."
+                                    else "Optional. An active GSTIN unlocks the verified stamp.",
                                     color = Color.White.copy(alpha = 0.78f),
                                     fontSize = 13.sp
                                 )
@@ -136,7 +137,7 @@ fun ShopTrustPopup(
                                 Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
                             }
                         }
-                        if (current.shopTrusted) {
+                        if (current.showsAsVerified()) {
                             Spacer(Modifier.height(14.dp))
                             ShopVerifiedStamp()
                         }

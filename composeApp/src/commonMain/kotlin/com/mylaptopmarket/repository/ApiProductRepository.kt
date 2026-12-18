@@ -28,6 +28,16 @@ private data class AddProductResponse(
 )
 
 @kotlinx.serialization.Serializable
+private data class ShortUploadData(val id: Int? = null, val url: String? = null)
+
+@kotlinx.serialization.Serializable
+private data class ShortUploadResponse(
+    val status: Boolean,
+    val message: String? = null,
+    val data: ShortUploadData? = null
+)
+
+@kotlinx.serialization.Serializable
 private data class MarketListResponse(
     val status: Boolean = false,
     val data: List<com.mylaptopmarket.model.MarketListing> = emptyList()
@@ -367,6 +377,76 @@ class ApiProductRepository : ProductRepository {
         } catch (e: Exception) {
             e.printStackTrace()
             Result.failure(e)
+        }
+    }
+
+    suspend fun uploadShort(vendorId: Int, productId: String, video: ByteArray, mime: String): Result<String> {
+        return try {
+            val ext = when {
+                mime.contains("quicktime") -> "mov"
+                mime.contains("webm") -> "webm"
+                mime.contains("3gpp") -> "3gp"
+                else -> "mp4"
+            }
+            val type = when (ext) {
+                "mov" -> "video/quicktime"
+                "webm" -> "video/webm"
+                "3gp" -> "video/3gpp"
+                else -> "video/mp4"
+            }
+            val response: ShortUploadResponse = KtorClient.httpClient.post(
+                "${KtorClient.getBaseUrl()}api/products/$productId/short"
+            ) {
+                timeout {
+                    connectTimeoutMillis = 20_000
+                    requestTimeoutMillis = 180_000
+                    socketTimeoutMillis = 180_000
+                }
+                setBody(
+                    MultiPartFormDataContent(
+                        formData {
+                            append("vendor_id", vendorId.toString())
+                            append(
+                                "short_video",
+                                video,
+                                Headers.build {
+                                    append(HttpHeaders.ContentType, type)
+                                    append(HttpHeaders.ContentDisposition, "filename=\"short.$ext\"")
+                                }
+                            )
+                        }
+                    )
+                )
+            }.body()
+            val url = response.data?.url?.takeIf { it.isNotBlank() }
+            if (!response.status || url == null) {
+                Result.failure(Exception(response.message ?: "Could not upload this short"))
+            } else {
+                Result.success(url)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Result.failure(Exception(friendlyNetworkError(e)))
+        }
+    }
+
+    suspend fun deleteShort(vendorId: Int, productId: String): Result<Boolean> {
+        return try {
+            val response: AddProductResponse = KtorClient.httpClient.submitForm(
+                url = "${KtorClient.getBaseUrl()}api/products/$productId/short/delete",
+                formParameters = Parameters.build {
+                    append("vendor_id", vendorId.toString())
+                }
+            ).body()
+            if (response.status) Result.success(true)
+            else Result.failure(Exception(response.message ?: "Could not remove this short"))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Result.failure(Exception(friendlyNetworkError(e)))
         }
     }
 

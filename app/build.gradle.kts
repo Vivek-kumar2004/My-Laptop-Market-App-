@@ -69,8 +69,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.findByName("release")
-                ?: error("Release signing is missing. Create keystore.properties and the upload keystore first.")
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
 
@@ -91,6 +90,18 @@ android {
     }
 }
 
+tasks.configureEach {
+    if (name.matches(Regex("(assemble|bundle|package).*Release"))) {
+        doFirst {
+            if (android.signingConfigs.findByName("release") == null) {
+                throw GradleException(
+                    "Release signing is missing. Create keystore.properties and the upload keystore first."
+                )
+            }
+        }
+    }
+}
+
 dependencies {
     implementation(project(":composeApp"))
     implementation(libs.google.material)
@@ -99,6 +110,7 @@ dependencies {
     implementation(libs.play.app.update)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    "storeImplementation"("com.facebook.android:facebook-android-sdk:19.0.1")
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
