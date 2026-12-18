@@ -21,6 +21,8 @@ expect fun makeCall(phoneNumber: String)
 
 expect fun openUrl(url: String)
 
+expect fun sharePlainText(text: String)
+
 expect fun currentTimeMillis(): Long
 
 expect fun currentHourOfDay(): Int

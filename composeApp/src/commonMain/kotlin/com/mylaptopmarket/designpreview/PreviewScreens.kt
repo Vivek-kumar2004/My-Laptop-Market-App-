@@ -45,6 +45,7 @@ import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Inventory2
@@ -56,9 +57,13 @@ import androidx.compose.material.icons.outlined.Monitor
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Usb
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.VolumeOff
+import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -76,6 +81,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
@@ -143,23 +149,68 @@ private fun Page(content: @Composable () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MarketScreen(store: PreviewStore, savedOnly: Boolean) {
     val lots = store.lots()
     val requirements = store.requirements()
     val showingRequirements = !savedOnly && store.marketPane == "requirements"
+    var typed by remember { mutableStateOf(store.query) }
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(
+        initialFirstVisibleItemIndex = store.marketIndex,
+        initialFirstVisibleItemScrollOffset = store.marketOffset,
+    )
+    val shown = lots.take(store.marketVisible.coerceAtLeast(24))
+    LaunchedEffect(typed) {
+        kotlinx.coroutines.delay(220)
+        store.query = typed
+        store.rememberSearch(typed)
+    }
+    val filterKey = listOf(store.query, store.brand, store.city, store.category, store.sort, store.marketPane)
+    var lastFilterKey by remember { mutableStateOf(filterKey) }
+    LaunchedEffect(filterKey) {
+        if (filterKey != lastFilterKey) {
+            store.marketVisible = 24
+            store.marketIndex = 0
+            store.marketOffset = 0
+            lastFilterKey = filterKey
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(gridState) {
+        onDispose {
+            store.marketIndex = gridState.firstVisibleItemIndex
+            store.marketOffset = gridState.firstVisibleItemScrollOffset
+        }
+    }
+    LaunchedEffect(gridState, lots.size, store.marketVisible) {
+        androidx.compose.runtime.snapshotFlow {
+            gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+        }.collect { index ->
+            if (index >= store.marketVisible - 4 && store.marketVisible < lots.size) {
+                store.marketVisible += 24
+            }
+        }
+    }
+    val headerCollapsed = gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 48
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    val columns = when {
+        maxWidth >= 840.dp -> 4
+        maxWidth >= 600.dp -> 3
+        else -> 2
+    }
     Column(Modifier.fillMaxSize()) {
         AppHeader(store, savedAction = true)
         Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (store.searchOpen || store.query.isNotBlank() || typed.isNotBlank()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(1f)) {
-                    SearchField(store.query, store.t("Search stock", "स्टॉक खोजें")) { store.query = it }
+                    SearchField(typed, store.t("Search stock", "स्टॉक खोजें")) { typed = it }
                 }
                 Box(
                     Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White)
+                        .background(PreviewColor.White)
                         .border(1.dp, PreviewColor.Line, RoundedCornerShape(12.dp))
                         .clickable { store.open(PreviewRoute.Filters) },
                     contentAlignment = Alignment.Center,
@@ -181,12 +232,39 @@ fun MarketScreen(store: PreviewStore, savedOnly: Boolean) {
                     }
                 }
             }
+            }
+            if (!store.searchOpen && store.query.isBlank() && typed.isBlank()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Box(
+                        Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(PreviewColor.White)
+                            .border(1.dp, PreviewColor.Line, RoundedCornerShape(12.dp))
+                            .clickable { store.open(PreviewRoute.Filters) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Outlined.Tune, contentDescription = "Filters", tint = PreviewColor.Ink)
+                    }
+                }
+            }
+            if (store.searchOpen && store.recentSearches.isNotEmpty() && typed.isBlank()) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    store.recentSearches.forEach { recent ->
+                        ChoiceChip(recent, false) {
+                            typed = recent
+                            store.query = recent
+                        }
+                    }
+                }
+            }
             if (!savedOnly) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ChoiceChip(store.t("Available Stock", "उपलब्ध स्टॉक"), store.marketPane == "stock") { store.marketPane = "stock" }
                     ChoiceChip(store.t("Buyer Requirements", "खरीदार ज़रूरतें"), store.marketPane == "requirements") { store.marketPane = "requirements" }
                 }
             }
+            if (!headerCollapsed) {
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -197,6 +275,7 @@ fun MarketScreen(store: PreviewStore, savedOnly: Boolean) {
                 store.brandOptions().forEach { brand ->
                     ChoiceChip(brand, store.brand == brand) { store.brand = brand }
                 }
+            }
             }
         }
         if (showingRequirements) {
@@ -216,32 +295,41 @@ fun MarketScreen(store: PreviewStore, savedOnly: Boolean) {
                 }
             }
         } else {
+            androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                isRefreshing = !store.ready && store.catalog.isNotEmpty(),
+                onRefresh = { store.retry() },
+                modifier = Modifier.fillMaxSize(),
+            ) {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+                columns = GridCells.Fixed(columns),
+                state = gridState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 when {
-                    !store.ready -> item(span = { GridItemSpan(2) }) { SkeletonCards() }
-                    store.failed -> item(span = { GridItemSpan(2) }) { ErrorState(store.loadError) { store.retry() } }
-                    lots.isEmpty() -> item(span = { GridItemSpan(2) }) {
+                    !store.ready && store.catalog.isEmpty() -> item(span = { GridItemSpan(columns) }) { SkeletonCards() }
+                    store.failed -> item(span = { GridItemSpan(columns) }) { ErrorState(dealerSafeError(store.loadError)) { store.retry() } }
+                    lots.isEmpty() -> item(span = { GridItemSpan(columns) }) {
                         EmptyState(
                             title = if (savedOnly) "Your shortlist starts here" else "No matching stock",
                             body = if (savedOnly) "Tap the heart on any product to save it." else "Try another brand, city, or search.",
                             action = "Clear filters",
                         ) {
                             store.clearFilters()
+                            typed = ""
                             store.tab(PreviewRoute.Market)
                         }
                     }
-                    else -> items(lots, key = { it.id }) { lot ->
+                    else -> items(shown, key = { it.id }) { lot ->
                         LotCard(store, lot, Modifier.fillMaxWidth())
                     }
                 }
             }
+            }
         }
+    }
     }
 }
 
@@ -329,7 +417,9 @@ fun SellScreen(store: PreviewStore) {
     val scope = rememberCoroutineScope()
     val products = remember { ApiProductRepository() }
     var saving by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(Color(0xFFF4F7FB))) {
+    var attempted by remember { mutableStateOf(false) }
+    val problem = sellProblem(form)
+    Column(Modifier.fillMaxSize().background(PreviewColor.Page)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -337,7 +427,7 @@ fun SellScreen(store: PreviewStore) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(44.dp).clip(CircleShape).clickable { store.back() },
+                Modifier.size(48.dp).clip(CircleShape).clickable { store.back() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = SellInk)
@@ -361,6 +451,7 @@ fun SellScreen(store: PreviewStore) {
             SellSection("Stock details") {
                 SellLabel("Product name")
                 SellField(form.name, { form.name = it }, "e.g. HP EliteBook 840 G7")
+                if (attempted && form.name.isBlank()) Text("Add the product name", color = PreviewColor.Danger, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         SellLabel("Stock quantity")
@@ -370,6 +461,9 @@ fun SellScreen(store: PreviewStore) {
                             "e.g. 50",
                             number = true,
                         )
+                        if (attempted && (form.quantity.toIntOrNull() ?: 0) < 1) {
+                            Text("Enter the number of units", color = PreviewColor.Danger, fontSize = 12.sp)
+                        }
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         SellLabel("Category")
@@ -383,6 +477,7 @@ fun SellScreen(store: PreviewStore) {
                     "CPU, RAM, SSD, battery health, and adapter details...",
                     singleLine = false,
                 )
+                if (attempted && form.description.isBlank()) Text("Add a description", color = PreviewColor.Danger, fontSize = 12.sp)
             }
             Column(
                 Modifier
@@ -443,6 +538,9 @@ fun SellScreen(store: PreviewStore) {
                             "24500",
                             number = true,
                         )
+                        if (attempted && form.sellingPrice.toIntOrNull() == null) {
+                            Text("Enter the selling price", color = PreviewColor.Danger, fontSize = 12.sp)
+                        }
                     }
                 }
                 Row(
@@ -487,6 +585,28 @@ fun SellScreen(store: PreviewStore) {
                                 modifier = Modifier.fillMaxWidth(),
                                 onClick = openPicker,
                             )
+                        }
+                    }
+                }
+                form.frontBytes?.let { bytes ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AsyncImage(model = bytes, contentDescription = "Front photo preview", modifier = Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+                        Text("Remove front photo", color = PreviewColor.Danger, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable {
+                            form.frontBytes = null
+                            form.frontPhoto = false
+                        })
+                    }
+                }
+                if (form.imageBytes.isNotEmpty()) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        form.imageBytes.forEachIndexed { index, bytes ->
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                AsyncImage(model = bytes, contentDescription = "Product image ${index + 1}", modifier = Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+                                Text("Remove", color = PreviewColor.Danger, fontSize = 12.sp, modifier = Modifier.clickable {
+                                    form.imageBytes = form.imageBytes.filterIndexed { i, _ -> i != index }
+                                    form.images = form.imageBytes.size
+                                })
+                            }
                         }
                     }
                 }
@@ -563,13 +683,13 @@ fun SellScreen(store: PreviewStore) {
                     .clip(RoundedCornerShape(999.dp))
                     .background(if (saving) SellMuted else SellBlue)
                     .clickable(enabled = !saving) {
+                        attempted = true
                         val vendorId = session?.id
                         if (vendorId == null) {
                             store.show("Log in to list this stock")
                             store.open(PreviewRoute.Profile)
                             return@clickable
                         }
-                        val problem = sellProblem(form)
                         if (problem != null) {
                             store.show(problem)
                             return@clickable
@@ -599,7 +719,7 @@ fun SellScreen(store: PreviewStore) {
                                 store.show(if (hadSheet) "Stock listed with the Excel sheet" else "Stock listed")
                                 store.back()
                             }.onFailure { error ->
-                                store.show(error.message ?: "Could not list this stock")
+                                store.show(dealerSafeError(error.message).ifBlank { "Could not list this stock. Your details are still here." })
                             }
                         }
                     },
@@ -827,16 +947,34 @@ fun ProfileScreen(store: PreviewStore) {
     if (session == null) {
         LiveLogin(store)
     } else {
-        val model = remember(session.id) { ProfileViewModel(ApiAuthRepository()) }
-        com.mylaptopmarket.ui.screens.ProfileScreen(
-            viewModel = model,
-            onBackClick = { store.back() },
-            onAccountDeleted = {
-                SessionManager.logout()
-                store.tab(PreviewRoute.Market)
-            },
+        val dealer = store.dealer(session.id.toString()).copy(
+            name = session.shopName.takeIf { it.isNotBlank() } ?: store.dealer(session.id.toString()).name,
+            city = session.location.takeIf { it.isNotBlank() } ?: store.dealer(session.id.toString()).city,
+            verified = session.showsAsVerified() || store.dealer(session.id.toString()).verified,
+            logoUrl = session.logoUrl.orEmpty().ifBlank { store.dealer(session.id.toString()).logoUrl },
         )
+        DealerScreen(store, dealer, rooted = true)
     }
+    }
+}
+
+@Composable
+fun EditProfileScreen(store: PreviewStore) {
+    val session = SessionManager.currentSession.collectAsState().value
+    Column(Modifier.fillMaxSize()) {
+        if (session == null) {
+            LiveLogin(store)
+        } else {
+            val model = remember(session.id) { ProfileViewModel(ApiAuthRepository()) }
+            com.mylaptopmarket.ui.screens.ProfileScreen(
+                viewModel = model,
+                onBackClick = { store.back() },
+                onAccountDeleted = {
+                    SessionManager.logout()
+                    store.tab(PreviewRoute.Market)
+                },
+            )
+        }
     }
 }
 
@@ -875,7 +1013,7 @@ fun LiveLogin(store: PreviewStore) {
 
 @Composable
 fun VideosScreen(store: PreviewStore) {
-    val lots = store.catalog
+    val lots = store.catalog.filter { it.videoUrl.isNotBlank() }
     var adding by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         if (lots.isEmpty()) {
@@ -890,7 +1028,7 @@ fun VideosScreen(store: PreviewStore) {
                 } else {
                     Page {
                         ShortsAddRow { adding = true }
-                        EmptyState("No live stock yet", "The server returned an empty catalogue.", "Reload") { store.retry() }
+                        EmptyState("No shorts yet", "Dealer-uploaded shorts will appear here.", "Reload") { store.retry() }
                     }
                 }
             }
@@ -910,6 +1048,7 @@ private fun VideoFeed(store: PreviewStore, lots: List<Lot>, onAdd: () -> Unit, h
     val pagerState = rememberPagerState(initialPage = initial, pageCount = { lots.size })
     val progress = remember { Animatable(0f) }
     var paused by remember { mutableStateOf(false) }
+    var muted by remember { mutableStateOf(false) }
     val rooted = store.stack.size == 1
     val playingVideo = lots.getOrNull(pagerState.currentPage)?.videoUrl?.isNotBlank() == true
     // Do not restart this when currentPage changes. That used to cancel the
@@ -933,7 +1072,11 @@ private fun VideoFeed(store: PreviewStore, lots: List<Lot>, onAdd: () -> Unit, h
         }
     }
     Box(Modifier.fillMaxSize().background(Color(0xFF0B1220))) {
-        VerticalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+        VerticalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+            beyondViewportPageCount = 1,
+        ) { page ->
             ShortPage(
                 store = store,
                 item = lots[page],
@@ -941,8 +1084,11 @@ private fun VideoFeed(store: PreviewStore, lots: List<Lot>, onAdd: () -> Unit, h
                 pageCount = lots.size,
                 progress = if (page == pagerState.currentPage) progress.value else if (page < pagerState.currentPage) 1f else 0f,
                 paused = paused,
+                muted = muted,
+                active = page == pagerState.currentPage && !hold,
                 rooted = rooted,
                 onTogglePause = { paused = !paused },
+                onToggleMute = { muted = !muted },
                 onAdd = onAdd,
             )
         }
@@ -957,8 +1103,11 @@ private fun ShortPage(
     pageCount: Int,
     progress: Float,
     paused: Boolean,
+    muted: Boolean,
+    active: Boolean,
     rooted: Boolean,
     onTogglePause: () -> Unit,
+    onToggleMute: () -> Unit,
     onAdd: () -> Unit,
 ) {
     val seller = store.dealer(item.dealerId)
@@ -982,16 +1131,21 @@ private fun ShortPage(
     ) {
         Box(
             Modifier
-                .align(Alignment.Center)
+                .fillMaxSize()
                 .clickable(onClick = onTogglePause),
             contentAlignment = Alignment.Center,
         ) {
             val video = item.videoUrl
             val youtube = video.contains("youtu", ignoreCase = true) && extractYoutubeVideoId(video) != null
             when {
-                youtube -> YoutubeVideoPlayer(video, Modifier.width(260.dp).height(420.dp).clip(RoundedCornerShape(16.dp)))
-                video.isNotBlank() -> GalleryShortPlayer(video, Modifier.width(260.dp).height(420.dp).clip(RoundedCornerShape(16.dp)))
-                else -> LotPhoto(item, Modifier.width(260.dp).height(180.dp))
+                youtube -> YoutubeVideoPlayer(video, Modifier.fillMaxSize())
+                video.isNotBlank() -> GalleryShortPlayer(
+                    video,
+                    Modifier.fillMaxSize(),
+                    playing = active && !paused,
+                    muted = muted,
+                )
+                else -> LotPhoto(item, Modifier.fillMaxSize())
             }
             if (paused) {
                 Box(
@@ -1100,23 +1254,46 @@ private fun ShortPage(
                 .align(Alignment.BottomStart)
                 .padding(start = 16.dp, end = 72.dp, bottom = 20.dp),
         ) {
-            Text(seller.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Text(item.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 24.sp)
-            Text("${rupee(item.price)} / unit · ${item.units} units", color = Color.White.copy(alpha = 0.86f), fontSize = 14.sp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clickable { store.open(PreviewRoute.DealerProfile(seller.id)) },
+            ) {
+                Text(seller.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (seller.verified) {
+                    Spacer(Modifier.width(6.dp))
+                    Text("GST verified", color = Color(0xFF7DD3FC), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Text(item.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 24.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text("${rupee(item.price)} / unit · ${com.mylaptopmarket.util.unitCountLabel(item.units)}", color = Color.White.copy(alpha = 0.86f), fontSize = 14.sp)
             Text(item.category.ifBlank { "Live stock" }, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
             if (page == 0) {
                 Spacer(Modifier.height(8.dp))
                 Text("Swipe up for the next short", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
             }
             Spacer(Modifier.height(12.dp))
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White)
-                    .clickable { store.open(PreviewRoute.LotDetail(item.id)) }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            ) {
-                Text("View lot", color = PreviewColor.Ink, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White)
+                        .clickable { store.open(PreviewRoute.LotDetail(item.id)) }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    Text("View lot", color = PreviewColor.Ink, fontWeight = FontWeight.SemiBold)
+                }
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(PreviewColor.Blue)
+                        .clickable {
+                            store.messageNames = store.messageNames + (seller.id to seller.name)
+                            store.open(PreviewRoute.Messages(seller.id))
+                        }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    Text("Message dealer", color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
         Column(
@@ -1124,22 +1301,30 @@ private fun ShortPage(
                 .align(Alignment.BottomEnd)
                 .padding(end = 12.dp, bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.16f))
-                    .clickable {
-                        store.saved = if (saved) store.saved - item.id else store.saved + item.id
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                androidx.compose.material3.Icon(
-                    if (saved) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
-                    contentDescription = "Save",
-                    tint = if (saved) Color(0xFFFF8A80) else Color.White,
+            ShortAction(if (muted) Icons.Outlined.VolumeOff else Icons.Outlined.VolumeUp, if (muted) "Unmute" else "Mute", onToggleMute)
+            ShortAction(if (saved) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder, if (saved) "Saved" else "Save") {
+                store.saved = if (saved) store.saved - item.id else store.saved + item.id
+                store.show(if (saved) "Removed from saved" else "Saved for later")
+            }
+            ShortAction(Icons.Outlined.ChatBubbleOutline, "WhatsApp") {
+                shareProductOnWhatsApp(
+                    Product(
+                        id = item.id,
+                        name = item.name,
+                        description = item.description,
+                        stockStatus = if (item.units > 0) StockStatus.AVAILABLE else StockStatus.OUT_OF_STOCK,
+                        stockCount = item.units,
+                        providerId = seller.id,
+                        providerName = seller.name,
+                        providerNumber = seller.phone,
+                        media = emptyList(),
+                    ),
                 )
+            }
+            ShortAction(Icons.Outlined.Share, "Share") {
+                com.mylaptopmarket.util.sharePlainText("${item.name} · ${rupee(item.price)} · ${seller.name}")
             }
         }
         if (confirmDelete) {
@@ -1212,6 +1397,20 @@ private fun RemoveShortConfirm(removing: Boolean, onCancel: () -> Unit, onRemove
 private fun ShortsAddRow(onAdd: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         AddShortButton(onDark = false, onClick = onAdd)
+    }
+}
+
+@Composable
+private fun ShortAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.45f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = label, tint = Color.White)
     }
 }
 
@@ -1385,10 +1584,14 @@ private fun AddShortSheet(store: PreviewStore, onClose: () -> Unit) {
 @Composable
 fun LotDetailScreen(store: PreviewStore, item: Lot) {
     val seller = store.dealer(item.dealerId)
+    var zoomed by remember { mutableStateOf(false) }
+    var zoom by remember { mutableStateOf(1f) }
     Column(Modifier.fillMaxSize()) {
         SheetHeader("Stock details") { store.back() }
         Page {
-            LotGallery(item, Modifier.fillMaxWidth().height(220.dp)) { store.open(PreviewRoute.Videos(item.id)) }
+            Box(Modifier.fillMaxWidth().height(220.dp).clickable { zoomed = true; zoom = 1f }) {
+                LotGallery(item, Modifier.fillMaxSize()) { store.open(PreviewRoute.Videos(item.id)) }
+            }
             WhatsAppButton("Share on WhatsApp", compact = true) {
                 shareProductOnWhatsApp(
                     Product(
@@ -1405,7 +1608,14 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
                 )
             }
             Text(item.category.ifBlank { "Live stock" }, color = PreviewColor.Muted, fontSize = 12.sp)
-            Text("${item.units} units in stock", color = PreviewColor.Blue, fontWeight = FontWeight.Bold)
+            Text(com.mylaptopmarket.util.unitCountLabel(item.units) + " in stock", color = PreviewColor.Blue, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val saved = item.id in store.saved
+                OutlineButton(if (saved) "Saved" else "Save", compact = true) {
+                    store.saved = if (saved) store.saved - item.id else store.saved + item.id
+                    store.show(if (saved) "Removed from saved" else "Saved for later")
+                }
+            }
             Text(item.name, fontWeight = FontWeight.Bold, fontSize = 22.sp)
             val specLine = listOf(item.cpu, item.generation, item.ram, item.storage).filter { it.isNotBlank() }
             if (specLine.isNotEmpty()) {
@@ -1419,6 +1629,18 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
                 fontWeight = FontWeight.Bold,
                 fontSize = 18.sp,
             )
+            PrimaryButton("Message dealer") {
+                store.messageNames = store.messageNames + (seller.id to seller.name)
+                store.open(PreviewRoute.Messages(seller.id))
+            }
+            OutlineButton("Share") {
+                com.mylaptopmarket.util.sharePlainText("${item.name} · ${rupee(item.price)} · ${seller.name}")
+            }
+            Text("Specifications", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            if (item.cpu.isNotBlank()) Spec("Processor", item.cpu)
+            if (item.generation.isNotBlank()) Spec("Generation", item.generation)
+            if (item.ram.isNotBlank()) Spec("RAM", item.ram)
+            if (item.storage.isNotBlank()) Spec("Storage", item.storage)
             Text("About this stock", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Note(item.description.ifBlank { "The dealer has not added a written description for this lot." })
             if (item.hasStockSheet) {
@@ -1449,7 +1671,32 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
             }
             PrimaryButton("Make Offer", compact = true) { store.open(PreviewRoute.MakeOffer(item.id)) }
             OutlineButton("View dealer profile", compact = true) { store.open(PreviewRoute.DealerProfile(seller.id)) }
-            OutlineButton("Contact dealer", compact = true) { store.open(PreviewRoute.Messages(seller.id)) }
+        }
+    }
+    if (zoomed) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .clickable { zoomed = false },
+            contentAlignment = Alignment.Center,
+        ) {
+            LotGallery(
+                item,
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = zoom
+                        scaleY = zoom
+                    },
+            )
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(24.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                OutlineButton("Zoom in", compact = true) { zoom = (zoom + 0.5f).coerceAtMost(3f) }
+                OutlineButton("Close", compact = true) { zoomed = false }
+            }
         }
     }
 }
@@ -1592,7 +1839,7 @@ fun PostRequirementScreen(store: PreviewStore) {
 }
 
 @Composable
-fun DealerScreen(store: PreviewStore, seller: Dealer) {
+fun DealerScreen(store: PreviewStore, seller: Dealer, rooted: Boolean = false) {
     var tab by remember { mutableStateOf("Stock") }
     var composing by remember { mutableStateOf(false) }
     var post by remember { mutableStateOf("") }
@@ -1610,7 +1857,7 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
     val shopName = live?.shopName?.takeIf { it.isNotBlank() } ?: seller.name
     val banner = live?.shopPhotoUrl
     Column(Modifier.fillMaxSize().background(PreviewColor.Page)) {
-        SheetHeader(shopName) { store.back() }
+        if (rooted) AppHeader(store) else SheetHeader(shopName) { store.back() }
         Column(
             Modifier
                 .weight(1f)
@@ -1669,7 +1916,7 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
             }
             if (banner.isNullOrBlank() && mine) {
                 Note("Add a banner from My Profile. Other dealers see it here.")
-                OutlineButton("Add banner") { store.open(PreviewRoute.Profile) }
+                OutlineButton("Add banner") { store.open(PreviewRoute.EditProfile) }
             }
             Text(live?.location?.ifBlank { seller.city } ?: seller.city, color = PreviewColor.Muted)
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1677,13 +1924,18 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
                 Column { Text("${stock.sumOf { it.units }}", fontWeight = FontWeight.Bold, fontSize = 18.sp); Text("Units available", fontSize = 12.sp, color = PreviewColor.Muted) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceChip(if (following) "Saved dealer" else "Fav dealer", following) {
-                    store.followed = if (following) store.followed - seller.id else store.followed + seller.id
-                    store.show(if (following) "Removed from Fav dealer" else "Saved in Fav dealer")
+                if (!mine) {
+                    ChoiceChip(if (following) "Saved dealer" else "Fav dealer", following) {
+                        store.followed = if (following) store.followed - seller.id else store.followed + seller.id
+                        store.show(if (following) "Removed from Fav dealer" else "Saved in Fav dealer")
+                    }
+                    ChoiceChip("Message", false) {
+                        store.messageNames = store.messageNames + (seller.id to shopName)
+                        store.open(PreviewRoute.Messages(seller.id))
+                    }
                 }
-                ChoiceChip("Message", false) {
-                    store.messageNames = store.messageNames + (seller.id to shopName)
-                    store.open(PreviewRoute.Messages(seller.id))
+                ChoiceChip("Share profile", false) {
+                    com.mylaptopmarket.util.sharePlainText("$shopName on My Laptop Market")
                 }
             }
             if (!live?.state.isNullOrBlank()) Spec("State", live?.state.orEmpty())
@@ -1692,11 +1944,13 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
             if (!live?.email.isNullOrBlank()) Spec("Email", live?.email.orEmpty())
             if (!live?.gstin.isNullOrBlank()) Spec("GSTIN", live?.gstin.orEmpty())
             live?.gstProfile?.let { registry -> GstDetailsCard(registry) }
-            Text("Stock", fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Stock", "Posts", "Shorts").forEach { name ->
+                listOf("Stock", "Shorts", "Requirements").forEach { name ->
                     ChoiceChip(name, tab == name) { tab = name }
                 }
+            }
+            if (mine) {
+                OutlineButton("Edit profile") { store.open(PreviewRoute.EditProfile) }
             }
             when (tab) {
                 "Stock" -> stock.forEach { item ->
@@ -1712,29 +1966,25 @@ fun DealerScreen(store: PreviewStore, seller: Dealer) {
                         )
                     }
                 }
-                "Posts" -> {
-                    Text("Dealer posts", fontWeight = FontWeight.Bold)
-                    ChoiceChip(if (composing) "Cancel" else "Create post", composing) { composing = !composing }
-                    Note("Sample business updates. Demo posts are local previews only and reset when you leave this profile.")
-                    if (composing) {
-                        OutlinedTextField(post, { post = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = fieldColors)
-                        PrimaryButton("Publish preview") {
-                            if (post.isBlank()) store.show("Write a short update")
-                            else {
-                                posts = listOf(post) + posts
-                                post = ""
-                                composing = false
-                            }
+                "Requirements" -> {
+                    val asks = store.requirements().filter { it.dealerId == seller.id || it.dealerName.equals(shopName, ignoreCase = true) }
+                    if (asks.isEmpty()) {
+                        EmptyState("No requirements", "This dealer has no live buying requirements.", if (mine) "Post requirement" else "Back to stock") {
+                            if (mine) store.open(PreviewRoute.PostRequirement) else tab = "Stock"
                         }
-                    }
-                    posts.forEach { text ->
-                        InfoCard(seller.name, text, "Sample update") { store.show("Posts are not published") }
+                    } else {
+                        asks.forEach { item -> RequirementCard(store, item) }
                     }
                 }
                 else -> {
-                    Text("Shorts", fontWeight = FontWeight.Bold)
-                    Note("Shorts from ${seller.name}. No published shorts are attached yet.")
-                    EmptyState("No shorts yet", "Nothing will be uploaded or published.", "Back to stock") { tab = "Stock" }
+                    val shorts = stock.filter { it.videoUrl.isNotBlank() }
+                    if (shorts.isEmpty()) {
+                        EmptyState("No shorts yet", "This dealer has not published a short.", "Back to stock") { tab = "Stock" }
+                    } else {
+                        shorts.forEach { item ->
+                            InfoCard(item.name, "Open short", "Play") { store.tab(PreviewRoute.Videos(item.id)) }
+                        }
+                    }
                 }
             }
             }
@@ -1975,7 +2225,8 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var reload by remember { mutableStateOf(0) }
-    var draft by remember { mutableStateOf("") }
+    var draft by remember(dealerId) { mutableStateOf(store.messageDrafts[dealerId.orEmpty()].orEmpty()) }
+    var conversationQuery by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     val contactId = dealerId?.toIntOrNull()
     val title = when {
@@ -1993,17 +2244,17 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
                     conversations = it
                     store.unreadMessages = it.sumOf { row -> row.unread_count.coerceAtLeast(0) }
                 }
-                .onFailure { error = it.message ?: "Could not load messages" }
+                .onFailure { error = dealerSafeError(it.message) }
         } else {
             repo.getChat(vendorId, contactId)
                 .onSuccess { thread = it }
-                .onFailure { error = it.message ?: "Could not open this chat" }
+                .onFailure { error = dealerSafeError(it.message) }
         }
         loading = false
     }
     val named = dealerId?.let { store.messageNames[it] }
     val header = named ?: title
-    Column(Modifier.fillMaxSize().background(Color.White)) {
+    Column(Modifier.fillMaxSize().background(PreviewColor.White)) {
         if (store.stack.size == 1 && contactId == null) {
             AppHeader(store)
         } else {
@@ -2047,8 +2298,17 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
                         }
                     }
                 } else {
+                    Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        SearchField(conversationQuery, store.t("Search conversations", "बातचीत खोजें")) { conversationQuery = it }
+                    }
+                    val visible = conversations.filter {
+                        conversationQuery.isBlank() ||
+                            it.contact_name.contains(conversationQuery, ignoreCase = true) ||
+                            it.last_message.contains(conversationQuery, ignoreCase = true)
+                    }
                     LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                        items(conversations, key = { it.contact_id }) { conversation ->
+                        items(visible, key = { it.contact_id }) { conversation ->
+                            val dealer = store.dealer(conversation.contact_id.toString())
                             Row(
                                 Modifier
                                     .fillMaxWidth()
@@ -2059,14 +2319,27 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                DealerLogo(dealer.copy(name = conversation.contact_name), 44.dp)
+                                Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(conversation.contact_name, fontWeight = FontWeight.Bold, color = PreviewColor.Ink)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(conversation.contact_name, fontWeight = FontWeight.Bold, color = PreviewColor.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                        if (dealer.verified) {
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Verified", color = PreviewColor.Blue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
                                     Text(
                                         conversation.last_message.ifBlank { "No message yet" },
                                         color = if (conversation.unread_count > 0) PreviewColor.Ink else PreviewColor.Muted,
                                         fontWeight = if (conversation.unread_count > 0) FontWeight.SemiBold else FontWeight.Normal,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        conversation.last_message_time.replace('T', ' ').take(16),
+                                        color = PreviewColor.Muted,
+                                        fontSize = 11.sp,
                                     )
                                 }
                                 if (conversation.unread_count > 0) {
@@ -2094,7 +2367,10 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
             else -> {
                 val listState = rememberLazyListState()
                 LaunchedEffect(thread.size) {
-                    if (thread.isNotEmpty()) listState.animateScrollToItem(thread.lastIndex)
+                    if (thread.isNotEmpty()) {
+                        if (com.mylaptopmarket.ui.adaptive.prefersReducedMotion()) listState.scrollToItem(thread.lastIndex)
+                        else listState.animateScrollToItem(thread.lastIndex)
+                    }
                 }
                 LazyColumn(
                     state = listState,
@@ -2115,7 +2391,10 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
                 ) {
                     OutlinedTextField(
                         draft,
-                        { draft = it },
+                        {
+                            draft = it
+                            store.messageDrafts = store.messageDrafts + ((dealerId ?: "") to it)
+                        },
                         modifier = Modifier.weight(1f),
                         placeholder = { Text("Type a message...") },
                         shape = RoundedCornerShape(24.dp),
@@ -2143,9 +2422,10 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
                     sending = false
                     result.onSuccess { sent ->
                         draft = ""
+                        store.messageDrafts = store.messageDrafts - (dealerId ?: "")
                         thread = thread + sent
                     }.onFailure { failure ->
-                        store.show(failure.message ?: "Message was not sent")
+                        store.show(dealerSafeError(failure.message))
                     }
                 }
             }
@@ -2419,7 +2699,7 @@ private fun SkeletonCards() {
                 .fillMaxWidth()
                 .height(180.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFFE6EDF5))
+                .background(PreviewColor.Line)
         )
     }
 }

@@ -130,6 +130,7 @@ sealed interface PreviewRoute {
     data object Sell : PreviewRoute
     data object Orders : PreviewRoute
     data object Profile : PreviewRoute
+    data object EditProfile : PreviewRoute
     data class Videos(val startId: String? = null) : PreviewRoute
     data class LotDetail(val id: String) : PreviewRoute
     data class MakeOffer(val id: String) : PreviewRoute
@@ -170,6 +171,12 @@ class PreviewStore {
     var city by mutableStateOf("All locations")
     var sort by mutableStateOf("Recommended")
     var query by mutableStateOf("")
+    var searchOpen by mutableStateOf(false)
+    var recentSearches by mutableStateOf(listOf<String>())
+    var messageDrafts by mutableStateOf(mapOf<String, String>())
+    var marketIndex by mutableStateOf(0)
+    var marketOffset by mutableStateOf(0)
+    var marketVisible by mutableStateOf(24)
     var offers by mutableStateOf(listOf<OfferDraft>())
     var drafts by mutableStateOf(listOf<SellDraft>())
     var posted by mutableStateOf(listOf<Requirement>())
@@ -211,8 +218,13 @@ class PreviewStore {
     }
 
     fun tab(route: PreviewRoute) {
-        query = ""
         stack = listOf(route)
+    }
+
+    fun rememberSearch(value: String) {
+        val needle = value.trim()
+        if (needle.isBlank()) return
+        recentSearches = (listOf(needle) + recentSearches.filterNot { it.equals(needle, ignoreCase = true) }).take(6)
     }
 
     fun show(message: String) {
@@ -299,6 +311,9 @@ class PreviewStore {
         sort = "Recommended"
         category = "All categories"
         query = ""
+        marketIndex = 0
+        marketOffset = 0
+        marketVisible = 24
     }
 }
 

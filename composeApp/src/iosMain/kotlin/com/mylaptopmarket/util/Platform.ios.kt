@@ -24,6 +24,15 @@ actual fun openUrl(url: String) {
     }
 }
 
+actual fun sharePlainText(text: String) {
+    val controller = platform.UIKit.UIActivityViewController(
+        activityItems = listOf(text),
+        applicationActivities = null,
+    )
+    val root = UIApplication.sharedApplication.keyWindow?.rootViewController ?: return
+    root.presentViewController(controller, animated = true, completion = null)
+}
+
 actual fun currentTimeMillis(): Long =
     (NSDate().timeIntervalSince1970 * 1000.0).toLong()
 

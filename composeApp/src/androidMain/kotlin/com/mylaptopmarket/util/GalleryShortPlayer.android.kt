@@ -27,7 +27,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-actual fun GalleryShortPlayer(url: String, modifier: Modifier) {
+actual fun GalleryShortPlayer(
+    url: String,
+    modifier: Modifier,
+    playing: Boolean,
+    muted: Boolean,
+) {
     val context = LocalContext.current
     var path by remember(url) { mutableStateOf<String?>(null) }
     var failed by remember(url) { mutableStateOf(false) }
@@ -40,7 +45,7 @@ actual fun GalleryShortPlayer(url: String, modifier: Modifier) {
     Box(modifier, contentAlignment = Alignment.Center) {
         val videoPath = path
         if (videoPath != null && !failed) {
-            ShortVideo(videoPath, Modifier.fillMaxSize()) { failed = true }
+            ShortVideo(videoPath, Modifier.fillMaxSize(), playing, muted) { failed = true }
         } else if (!failed) {
             CircularProgressIndicator(color = Color.White)
         }
@@ -48,15 +53,27 @@ actual fun GalleryShortPlayer(url: String, modifier: Modifier) {
 }
 
 @Composable
-private fun ShortVideo(path: String, modifier: Modifier, onFailed: () -> Unit) {
+private fun ShortVideo(
+    path: String,
+    modifier: Modifier,
+    playing: Boolean,
+    muted: Boolean,
+    onFailed: () -> Unit,
+) {
     val context = LocalContext.current
     val player = remember(path) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(Uri.fromFile(File(path))))
             repeatMode = Player.REPEAT_MODE_ONE
-            playWhenReady = true
+            playWhenReady = playing
+            volume = if (muted) 0f else 1f
             prepare()
         }
+    }
+    LaunchedEffect(player, playing, muted) {
+        player.playWhenReady = playing
+        player.volume = if (muted) 0f else 1f
+        if (playing) player.play() else player.pause()
     }
     DisposableEffect(player) {
         val listener = object : Player.Listener {

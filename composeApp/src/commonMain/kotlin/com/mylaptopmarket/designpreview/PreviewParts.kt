@@ -94,19 +94,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 object PreviewColor {
-    val Page = Color(0xFFF5F8FC)
-    val Blue = Color(0xFF0767D8)
-    val BlueDeep = Color(0xFF17499C)
-    val BlueSoft = Color(0xFFEDF3FF)
-    val Ink = Color(0xFF172033)
-    val Muted = Color(0xFF687786)
-    val Line = Color(0xFFE0E6E9)
-    val AmberBg = Color(0xFFFFF4E5)
-    val Amber = Color(0xFF9A5B00)
-    val Green = Color(0xFF0F8A4B)
-    val White = Color.White
-    val Danger = Color(0xFFB42318)
-    val DangerBg = Color(0xFFFFF1F0)
+    var palette = com.mylaptopmarket.ui.theme.MlmLightPalette
+    val Page get() = palette.page
+    val Blue = com.mylaptopmarket.ui.theme.MlmTokens.Brand
+    val BlueDeep = com.mylaptopmarket.ui.theme.MlmTokens.BrandDeep
+    val BlueSoft = com.mylaptopmarket.ui.theme.MlmTokens.BrandSoft
+    val Ink get() = palette.ink
+    val Muted get() = palette.muted
+    val Line get() = palette.line
+    val AmberBg = com.mylaptopmarket.ui.theme.MlmTokens.WarningBg
+    val Amber = com.mylaptopmarket.ui.theme.MlmTokens.Warning
+    val Green = com.mylaptopmarket.ui.theme.MlmTokens.Success
+    val White get() = palette.surface
+    val Danger = com.mylaptopmarket.ui.theme.MlmTokens.Danger
+    val DangerBg get() = palette.dangerBg
 }
 
 fun PreviewStore.t(english: String, hindi: String): String = if (this.hindi) hindi else english
@@ -160,6 +161,7 @@ fun AppHeader(store: PreviewStore, savedAction: Boolean = false) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        HeaderIcon(Icons.Outlined.Search, "Search stock") { store.searchOpen = !store.searchOpen }
         HeaderIcon(Icons.Outlined.FavoriteBorder, "Saved lots") { store.tab(PreviewRoute.Saved) }
         Spacer(Modifier.width(4.dp))
         BadgedBox(
@@ -191,7 +193,7 @@ fun AppMenu(store: PreviewStore) {
             Modifier
                 .fillMaxHeight()
                 .width(288.dp)
-                .background(Color.White)
+                .background(PreviewColor.White)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .clickable(interactionSource = panel, indication = null) {}
@@ -276,7 +278,7 @@ private fun MenuRow(
 private fun HeaderIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -295,7 +297,7 @@ fun SheetHeader(title: String, onBack: () -> Unit) {
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onBack),
             contentAlignment = Alignment.Center,
@@ -308,31 +310,7 @@ fun SheetHeader(title: String, onBack: () -> Unit) {
 
 @Composable
 fun SearchField(value: String, placeholder: String, onChange: (String) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(Color(0xFFE8EDF2))
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Outlined.Search, contentDescription = null, tint = PreviewColor.Muted, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        androidx.compose.foundation.text.BasicTextField(
-            value = value,
-            onValueChange = onChange,
-            singleLine = true,
-            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = PreviewColor.Ink),
-            modifier = Modifier.weight(1f),
-            decorationBox = { inner ->
-                if (value.isEmpty()) {
-                    Text(placeholder, color = PreviewColor.Muted, fontSize = 14.sp)
-                }
-                inner()
-            },
-        )
-    }
+    com.mylaptopmarket.ui.adaptive.AdaptiveSearchBar(value, placeholder, onChange)
 }
 
 @Composable
@@ -430,9 +408,12 @@ fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(if (selected) PreviewColor.Blue else Color.White)
+            .background(if (selected) PreviewColor.Blue else PreviewColor.White)
             .border(1.dp, if (selected) PreviewColor.Blue else PreviewColor.Line, RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick)
+            .clickable {
+                com.mylaptopmarket.ui.adaptive.hapticSelect()
+                onClick()
+            }
             .padding(horizontal = 12.dp, vertical = 8.dp),
     )
 }
@@ -604,8 +585,8 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
         modifier = modifier
             .height(LotCardHeight)
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.White)
-            .border(1.dp, Color(0xFFE6ECF0), RoundedCornerShape(16.dp))
+            .background(PreviewColor.White)
+            .border(1.dp, PreviewColor.Line, RoundedCornerShape(16.dp))
             .clickable { store.open(PreviewRoute.LotDetail(lot.id)) }
             .padding(12.dp),
     ) {
@@ -620,6 +601,7 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
                     .padding(6.dp)
                     .size(22.dp)
                     .clickable {
+                        com.mylaptopmarket.ui.adaptive.hapticSelect()
                         store.saved = if (saved) store.saved - lot.id else store.saved + lot.id
                         store.show(if (saved) "Removed from saved" else "Saved for later")
                     },
@@ -727,59 +709,36 @@ fun DealerLogo(dealer: Dealer, size: Dp = 22.dp) {
 }
 
 @Composable
-fun BottomNav(store: PreviewStore) {
-    val items = listOf(
-        Triple("Market", store.t("Market", "मार्केट"), Icons.Filled.ShoppingBag),
-        Triple("Messages", store.t("Messages", "संदेश"), Icons.Outlined.ChatBubbleOutline),
-        Triple("Sell", "Sell", Icons.Filled.Add),
-        Triple("Shorts", store.t("Shorts", "शॉर्ट्स"), Icons.Filled.PlayArrow),
-        Triple("Profile", "Profile", Icons.Filled.Person),
+fun BottomNav(store: PreviewStore, rail: Boolean = false) {
+    val tabs = listOf(
+        com.mylaptopmarket.ui.adaptive.AdaptiveTab("Market", store.t("Market", "मार्केट"), Icons.Filled.ShoppingBag, store.route is PreviewRoute.Market || store.route is PreviewRoute.Saved),
+        com.mylaptopmarket.ui.adaptive.AdaptiveTab("Messages", store.t("Messages", "संदेश"), Icons.Outlined.ChatBubbleOutline, store.route is PreviewRoute.Messages && store.stack.size == 1, store.unreadMessages),
+        com.mylaptopmarket.ui.adaptive.AdaptiveTab("Sell", "Sell", Icons.Filled.Add, store.route is PreviewRoute.Sell),
+        com.mylaptopmarket.ui.adaptive.AdaptiveTab("Shorts", store.t("Shorts", "शॉर्ट्स"), Icons.Filled.PlayArrow, store.route is PreviewRoute.Videos),
+        com.mylaptopmarket.ui.adaptive.AdaptiveTab("Profile", "Profile", Icons.Filled.Person, store.route is PreviewRoute.Profile),
     )
-    NavigationBar(containerColor = Color.White) {
-        items.forEach { (key, label, icon) ->
-            val selected = when (key) {
-                "Market" -> store.route is PreviewRoute.Market || store.route is PreviewRoute.Saved
-                "Messages" -> store.route is PreviewRoute.Messages && store.stack.size == 1
-                "Shorts" -> store.route is PreviewRoute.Videos
-                "Profile" -> store.route is PreviewRoute.Profile
-                else -> false
-            }
-            NavigationBarItem(
-                selected = selected,
-                onClick = {
-                    when (key) {
-                        "Market" -> store.tab(PreviewRoute.Market)
-                        "Messages" -> store.tab(PreviewRoute.Messages(null))
-                        "Sell" -> store.open(PreviewRoute.Sell)
-                        "Shorts" -> store.tab(PreviewRoute.Videos())
-                        "Profile" -> store.tab(PreviewRoute.Profile)
-                    }
-                },
-                icon = {
-                    val badge = unreadBadgeLabel(store.unreadMessages)
-                    if (key == "Messages" && badge.isNotBlank()) {
-                        BadgedBox(badge = { Badge(containerColor = PreviewColor.Danger) { Text(badge, color = Color.White) } }) {
-                            Icon(icon, contentDescription = label)
-                        }
-                    } else {
-                        Icon(icon, contentDescription = label)
-                    }
-                },
-                label = {
-                    Text(
-                        label,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    )
-                },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = PreviewColor.Blue,
-                    selectedTextColor = PreviewColor.Blue,
-                    indicatorColor = PreviewColor.Blue.copy(alpha = 0.12f),
-                    unselectedIconColor = if (key == "Sell") PreviewColor.Blue else PreviewColor.Muted,
-                    unselectedTextColor = if (key == "Sell") PreviewColor.Blue else PreviewColor.Muted,
-                ),
-            )
+    val select: (String) -> Unit = { key ->
+        when (key) {
+            "Market" -> store.tab(PreviewRoute.Market)
+            "Messages" -> store.tab(PreviewRoute.Messages(null))
+            "Sell" -> store.open(PreviewRoute.Sell)
+            "Shorts" -> store.tab(PreviewRoute.Videos())
+            "Profile" -> store.tab(PreviewRoute.Profile)
         }
+    }
+    if (rail) com.mylaptopmarket.ui.adaptive.AdaptiveNavigationRail(tabs, select)
+    else com.mylaptopmarket.ui.adaptive.AdaptiveBottomNavigation(tabs, select)
+}
+
+fun dealerSafeError(raw: String?): String {
+    val text = raw?.trim().orEmpty()
+    if (text.isBlank()) return "Could not complete that. Check the connection and try again."
+    val lower = text.lowercase()
+    val technical = listOf("exception", "http", "json", "ktor", "timeout", "failed to", "stack", "null pointer")
+    return if (technical.any { it in lower } || text.length > 90) {
+        "Could not complete that. Check the connection and try again."
+    } else {
+        text
     }
 }
 
@@ -832,7 +791,7 @@ fun ArrowRow(title: String, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.White)
+            .background(PreviewColor.White)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,

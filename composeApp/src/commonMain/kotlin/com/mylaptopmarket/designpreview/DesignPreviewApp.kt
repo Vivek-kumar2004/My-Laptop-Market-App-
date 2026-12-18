@@ -3,16 +3,23 @@ package com.mylaptopmarket.designpreview
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -55,6 +62,10 @@ fun DesignPreviewApp(
     deepLinkUri: String? = null,
     onDeepLinkConsumed: () -> Unit = {},
 ) {
+    val dark = isSystemInDarkTheme()
+    SideEffect {
+        PreviewColor.palette = if (dark) com.mylaptopmarket.ui.theme.MlmDarkPalette else com.mylaptopmarket.ui.theme.MlmLightPalette
+    }
     val store = remember {
         PreviewStore().also { created ->
             created.hindi = com.mylaptopmarket.util.savedAppLanguage().startsWith("hi")
@@ -69,7 +80,11 @@ fun DesignPreviewApp(
     val scope = rememberCoroutineScope()
     val products = remember { ApiProductRepository() }
     val requirements = remember { ApiRequirementRepository() }
-    LaunchedEffect(Unit) { SessionManager.restore() }
+    LaunchedEffect(Unit) {
+        SessionManager.restore()
+        com.mylaptopmarket.util.NetworkStatus.start()
+    }
+    val online by com.mylaptopmarket.util.NetworkStatus.online.collectAsState()
     setSingletonImageLoaderFactory { context ->
         val cacheDir = appCacheDir()
         ImageLoader.Builder(context)
@@ -178,8 +193,7 @@ fun DesignPreviewApp(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            store.loadError = error.message?.takeIf { it.isNotBlank() }
-                ?: "Could not reach the live stock server."
+            store.loadError = dealerSafeError(error.message).ifBlank { "Could not reach the live stock server." }
             store.failed = true
             store.ready = true
         }
@@ -244,17 +258,22 @@ fun DesignPreviewApp(
     LaunchedEffect(tab) {
         if (tab >= 0 && previousTab >= 0 && tab != previousTab) {
             slide.snapTo(0f)
-            slide.animateTo(1f, tween(280))
+            slide.animateTo(1f, tween(com.mylaptopmarket.ui.adaptive.adaptivePageDuration()))
         } else {
             slide.snapTo(1f)
         }
         if (tab >= 0) previousTab = tab
     }
     Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val wide = maxWidth >= 840.dp
+    Row(Modifier.fillMaxSize()) {
+    if (showTabs && store.finishProfile == null && wide) BottomNav(store, rail = true)
     Scaffold(
+        modifier = Modifier.weight(1f),
         containerColor = PreviewColor.Page,
         bottomBar = {
-            if (showTabs && store.finishProfile == null) BottomNav(store)
+            if (showTabs && store.finishProfile == null && !wide) BottomNav(store)
         },
     ) { padding ->
         Box(
@@ -263,6 +282,22 @@ fun DesignPreviewApp(
                 .padding(padding)
                 .consumeWindowInsets(padding)
                 .imePadding()
+                .then(
+                    if (com.mylaptopmarket.ui.adaptive.isIosPlatform() && store.stack.size > 1) {
+                        Modifier.pointerInput(store.stack.size) {
+                            var dragged = 0f
+                            detectHorizontalDragGestures(
+                                onDragEnd = {
+                                    if (dragged > 96f) store.back()
+                                    dragged = 0f
+                                },
+                                onHorizontalDrag = { _, amount -> dragged += amount },
+                            )
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
                 .then(
                     if (store.route is PreviewRoute.Videos) {
                         Modifier
@@ -283,6 +318,7 @@ fun DesignPreviewApp(
                 PreviewRoute.Sell -> SellScreen(store)
                 PreviewRoute.Orders -> OrdersScreen(store)
                 PreviewRoute.Profile -> ProfileScreen(store)
+                PreviewRoute.EditProfile -> EditProfileScreen(store)
                 is PreviewRoute.Videos -> VideosScreen(store)
                 is PreviewRoute.LotDetail -> LotDetailScreen(store, store.lot(route.id))
                 is PreviewRoute.MakeOffer -> OfferScreen(store, store.lot(route.id))
@@ -318,6 +354,18 @@ fun DesignPreviewApp(
                     if (order == null) MissingScreen(store) else RaiseIssueScreen(store, order)
                 }
             }
+            if (!online) {
+                Text(
+                    "You are offline. Saved screens stay available.",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .background(PreviewColor.Danger)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
             store.toast?.let { message ->
                 Text(
                     message,
@@ -333,6 +381,8 @@ fun DesignPreviewApp(
                 )
             }
         }
+    }
+    }
     }
         if (store.menuOpen) AppMenu(store)
         store.finishProfile?.let { draft ->

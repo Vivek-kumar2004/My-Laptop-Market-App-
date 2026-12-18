@@ -74,7 +74,7 @@ private class VideoPickerDelegate(
             "video/mp4"
         }
         provider.loadDataRepresentationForTypeIdentifier("public.movie") { data, _ ->
-            val bytes = (data as? NSData)?.toVideoBytes().orEmpty()
+            val bytes = (data as? NSData)?.toVideoBytes() ?: ByteArray(0)
             dispatch_async(dispatch_get_main_queue()) {
                 if (bytes.isNotEmpty()) onPicked(bytes, mime)
                 retainedVideoDelegate = null
