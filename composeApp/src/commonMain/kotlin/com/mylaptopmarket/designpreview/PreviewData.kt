@@ -131,6 +131,7 @@ sealed interface PreviewRoute {
     data object Orders : PreviewRoute
     data object Profile : PreviewRoute
     data object EditProfile : PreviewRoute
+    data object Settings : PreviewRoute
     data class Videos(val startId: String? = null) : PreviewRoute
     data class LotDetail(val id: String) : PreviewRoute
     data class MakeOffer(val id: String) : PreviewRoute
@@ -176,7 +177,10 @@ class PreviewStore {
     var messageDrafts by mutableStateOf(mapOf<String, String>())
     var marketIndex by mutableStateOf(0)
     var marketOffset by mutableStateOf(0)
+    var requirementIndex by mutableStateOf(0)
+    var requirementOffset by mutableStateOf(0)
     var marketVisible by mutableStateOf(24)
+    var savedPane by mutableStateOf("stock")
     var offers by mutableStateOf(listOf<OfferDraft>())
     var drafts by mutableStateOf(listOf<SellDraft>())
     var posted by mutableStateOf(listOf<Requirement>())

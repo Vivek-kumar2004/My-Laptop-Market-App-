@@ -439,7 +439,7 @@ fun ProductDetailScreen(
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
                                             )
-                                            if (prod.shopTrusted) {
+                                            if (prod.gstVerified) {
                                                 Spacer(modifier = Modifier.height(6.dp))
                                                 ShopVerifiedStamp()
                                             }

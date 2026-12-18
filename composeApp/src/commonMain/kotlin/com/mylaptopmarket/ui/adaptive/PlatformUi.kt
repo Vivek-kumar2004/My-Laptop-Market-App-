@@ -7,3 +7,6 @@ expect fun hapticSelect()
 expect fun prefersReducedMotion(): Boolean
 
 expect fun prefersReducedTransparency(): Boolean
+
+@androidx.compose.runtime.Composable
+expect fun rememberIsAppForeground(): Boolean

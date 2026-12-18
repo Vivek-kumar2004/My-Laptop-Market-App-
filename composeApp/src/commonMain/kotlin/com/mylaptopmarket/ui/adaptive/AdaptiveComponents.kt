@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
@@ -125,7 +126,7 @@ fun AdaptiveBottomNavigation(
                     },
                     icon = {
                         AdaptiveNotificationBadge(tab.badge) {
-                            Icon(tab.icon, contentDescription = tab.label)
+                            Icon(tab.icon, contentDescription = tab.label, modifier = Modifier.size(22.dp))
                         }
                     },
                     label = {
@@ -133,8 +134,9 @@ fun AdaptiveBottomNavigation(
                             tab.label,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             fontWeight = if (tab.selected) FontWeight.Bold else FontWeight.Medium,
+                            softWrap = false,
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
@@ -200,7 +202,12 @@ fun AdaptiveButton(label: String, modifier: Modifier = Modifier, enabled: Boolea
 }
 
 @Composable
-fun AdaptiveSearchBar(value: String, placeholder: String, onChange: (String) -> Unit) {
+fun AdaptiveSearchBar(
+    value: String,
+    placeholder: String,
+    onChange: (String) -> Unit,
+    focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -219,7 +226,8 @@ fun AdaptiveSearchBar(value: String, placeholder: String, onChange: (String) -> 
             textStyle = TextStyle(fontSize = MlmTokens.Body, color = PreviewColor.Ink),
             modifier = Modifier
                 .weight(1f)
-                .padding(start = MlmTokens.Space8),
+                .padding(start = MlmTokens.Space8)
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
             decorationBox = { inner ->
                 if (value.isEmpty()) Text(placeholder, color = PreviewColor.Muted, fontSize = MlmTokens.Body)
                 inner()

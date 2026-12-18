@@ -226,7 +226,7 @@ class ApiRequirementRepository {
                 description = it.description,
                 updatedAt = it.updatedAt,
                 location = it.location.orEmpty(),
-                verified = it.verified == true || it.shopTrusted == true,
+                verified = it.verified == true,
             )
         },
         count = count ?: vendors.size,

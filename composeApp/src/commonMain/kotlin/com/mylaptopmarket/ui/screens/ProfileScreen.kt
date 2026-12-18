@@ -51,7 +51,9 @@ fun ProfileScreen(
     onBackClick: () -> Unit,
     onAccountDeleted: () -> Unit = {},
     onMainTabSelected: ((com.mylaptopmarket.ui.components.MainTab) -> Unit)? = null,
-    messagesBadge: Int = 0
+    messagesBadge: Int = 0,
+    showAccountActions: Boolean = true,
+    onSaved: (() -> Unit)? = null,
 ) {
     val session by SessionManager.currentSession.collectAsState()
     val profile by viewModel.profile.collectAsState()
@@ -107,9 +109,12 @@ fun ProfileScreen(
             selectedLogo = null
             removeLogo = false
             dirty = false
+            onSaved?.invoke()
         }
-        if (message != null) {
+        if (message != null && onSaved == null) {
             scope.launch { snackbarHostState.showSnackbar(message) }
+            viewModel.consumeMessages()
+        } else if (message != null) {
             viewModel.consumeMessages()
         }
     }
@@ -461,6 +466,7 @@ fun ProfileScreen(
                 }
             }
 
+            if (showAccountActions) {
             OutlinedButton(
                 onClick = { SessionManager.logout() },
                 enabled = !isLoading,
@@ -506,6 +512,7 @@ fun ProfileScreen(
                 Icon(Icons.Default.DeleteForever, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text("Delete Account", fontWeight = FontWeight.Bold)
+            }
             }
             Spacer(Modifier.height(12.dp))
         }

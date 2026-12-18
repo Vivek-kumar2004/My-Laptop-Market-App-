@@ -581,6 +581,9 @@ class ApiProductRepository : ProductRepository {
                 img.isBlank() -> return@mapNotNull null
                 else -> "${baseImageUrl}${img.trimStart('/')}"
             }
+            if (url.contains("no-product", ignoreCase = true) || url.contains("no-image", ignoreCase = true)) {
+                return@mapNotNull null
+            }
             if (front != null && (url == front || url.substringAfterLast('/') == front.substringAfterLast('/'))) {
                 return@mapNotNull null
             }
@@ -608,7 +611,8 @@ class ApiProductRepository : ProductRepository {
             isActive = (status ?: 1) == 1,
             providerLogoUrl = resolveLogoFromResponse(vendorLogoUrl, vendorLogo),
             hasStockSheet = hasStockSheet == true,
-            shopTrusted = vendorShopTrusted == true || vendorGstVerified == 1,
+            shopTrusted = vendorShopTrusted == true,
+            gstVerified = vendorGstVerified == 1,
             vendorState = vendorState.orEmpty(),
             vendorCity = vendorCity.orEmpty()
         )

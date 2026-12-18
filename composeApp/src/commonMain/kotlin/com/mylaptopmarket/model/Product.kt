@@ -24,6 +24,7 @@ data class Product(
     val providerLogoUrl: String? = null,
     val hasStockSheet: Boolean = false,
     val shopTrusted: Boolean = false,
+    val gstVerified: Boolean = false,
     val vendorState: String = "",
     val vendorCity: String = ""
 )

@@ -4,6 +4,7 @@ import com.mylaptopmarket.model.Product
 import com.mylaptopmarket.model.RequirementGroup
 import com.mylaptopmarket.model.coverImageUrl
 import com.mylaptopmarket.model.galleryMedia
+import com.mylaptopmarket.util.isUploadedShort
 
 private val knownBrands = listOf(
     "HP", "Dell", "Lenovo", "Apple", "Acer", "ASUS", "Asus", "Microsoft", "Samsung", "HPE", "Cisco",
@@ -28,7 +29,7 @@ fun productsToCatalog(products: List<Product>): Pair<List<Lot>, List<Dealer>> {
                 if (phone.isNotBlank()) append(" Phone $phone.")
             },
             phone = phone,
-            verified = first.shopTrusted,
+            verified = first.gstVerified,
             logoUrl = rows.firstNotNullOfOrNull { row -> row.providerLogoUrl?.takeIf { it.isNotBlank() } }.orEmpty(),
         )
     }
@@ -50,7 +51,7 @@ fun productsToCatalog(products: List<Product>): Pair<List<Lot>, List<Dealer>> {
             dealerId = product.providerId,
             imageUrl = product.coverImageUrl().orEmpty(),
             imageUrls = product.galleryMedia().map { it.url }.filter { it.isNotBlank() }.distinct(),
-            videoUrl = product.videoUrl.orEmpty(),
+            videoUrl = product.videoUrl.orEmpty().takeIf { isUploadedShort(it) }.orEmpty(),
             description = product.description.trim(),
             category = product.category?.trim().orEmpty(),
             originalPrice = amountOf(product.originalPrice),

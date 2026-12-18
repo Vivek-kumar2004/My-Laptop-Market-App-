@@ -1081,7 +1081,7 @@ fun ProductCard(
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        if (product.shopTrusted) {
+                        if (product.gstVerified) {
                             Spacer(Modifier.width(4.dp))
                             Icon(
                                 Icons.Default.Verified,

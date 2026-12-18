@@ -98,7 +98,7 @@ class ProfileViewModel(private val repository: ApiAuthRepository) : ViewModel() 
                 val updated = session.copy(daysLeft = if (session.daysLeft > 0) session.daysLeft else currentDays)
                 _profile.value = updated
                 SessionManager.login(updated)
-                _successMessage.value = "Profile updated"
+                _successMessage.value = "Profile updated successfully"
             }.onFailure { error ->
                 _error.value = error.message ?: "Failed to update profile"
             }

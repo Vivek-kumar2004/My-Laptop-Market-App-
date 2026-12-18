@@ -137,7 +137,7 @@ def format_product(product: dict, vendor: dict, include_vendor: bool, for_web: b
             "updated_at": product.get("updated_at"),
             "has_stock_sheet": bool(product.get("has_stock_sheet")),
             "vendor_shop_trusted": _trusted(vendor),
-            "vendor_gst_verified": 1 if _trusted(vendor) else int(vendor.get("gst_verified") or 0),
+            "vendor_gst_verified": int(vendor.get("gst_verified") or 0),
             "vendor_gstin": _text(vendor.get("gstin")),
             "vendor_shop_photo": vendor.get("shop_photo"),
             "vendor_state": vendor.get("state") or "",

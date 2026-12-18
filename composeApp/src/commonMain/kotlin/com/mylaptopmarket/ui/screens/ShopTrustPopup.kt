@@ -61,21 +61,7 @@ private val Ink = Color(0xFF0B1220)
 
 @Composable
 fun ShopVerifiedStamp(modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(50.dp),
-        color = Color(0xFFFFF7D6),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Gold)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Default.Verified, contentDescription = null, tint = Color(0xFFB45309), modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("Verified", color = Color(0xFF92400E), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        }
-    }
+    com.mylaptopmarket.ui.components.GstBlueTick(modifier = modifier)
 }
 
 @Composable
@@ -256,7 +242,7 @@ fun GstDetailsCard(profile: GstProfile, modifier: Modifier = Modifier) {
             GstDetailLine("Legal name", profile.legalName)
             GstDetailLine("Constitution", profile.constitution)
             GstDetailLine("Taxpayer type", profile.taxpayerType)
-            GstDetailLine("Registered on", profile.registrationDate)
+            GstDetailLine("Registered on", com.mylaptopmarket.ui.components.formatRegistryDate(profile.registrationDate))
             GstDetailLine("State jurisdiction", profile.stateJurisdiction)
             GstDetailLine("Centre jurisdiction", profile.centralJurisdiction)
             GstDetailLine("Address", profile.address)

@@ -389,7 +389,7 @@ fun SearchProductResultItem(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        if (product.shopTrusted) {
+                        if (product.gstVerified) {
                             Spacer(modifier = Modifier.width(4.dp))
                             Icon(
                                 Icons.Default.Verified,

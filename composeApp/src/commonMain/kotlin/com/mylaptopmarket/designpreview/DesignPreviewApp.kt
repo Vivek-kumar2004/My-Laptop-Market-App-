@@ -69,7 +69,15 @@ fun DesignPreviewApp(
     val store = remember {
         PreviewStore().also { created ->
             created.hindi = com.mylaptopmarket.util.savedAppLanguage().startsWith("hi")
-            created.saved = com.mylaptopmarket.util.readSavedLotsJson()
+            val savedRaw = com.mylaptopmarket.util.readSavedLotsJson().orEmpty()
+            val savedParts = savedRaw.split("||")
+            created.saved = savedParts.firstOrNull()
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotBlank() }
+                ?.toSet()
+                .orEmpty()
+            created.followed = savedParts.getOrNull(1)
                 ?.split(',')
                 ?.map { it.trim() }
                 ?.filter { it.isNotBlank() }
@@ -110,8 +118,10 @@ fun DesignPreviewApp(
         com.mylaptopmarket.util.persistAppLanguage(if (store.hindi) "hi" else "en")
         session?.id?.let { noticeRepository.saveLanguage(it, if (store.hindi) "hi" else "en") }
     }
-    LaunchedEffect(store.saved) {
-        com.mylaptopmarket.util.writeSavedLotsJson(store.saved.joinToString(","))
+    LaunchedEffect(store.saved, store.followed) {
+        com.mylaptopmarket.util.writeSavedLotsJson(
+            store.saved.joinToString(",") + "||" + store.followed.joinToString(","),
+        )
     }
     LaunchedEffect(session?.id) {
         ensureVendorNotifications(session?.id)
@@ -314,11 +324,12 @@ fun DesignPreviewApp(
             when (val route = store.route) {
                 PreviewRoute.Home -> MarketScreen(store, savedOnly = false)
                 PreviewRoute.Market -> MarketScreen(store, savedOnly = false)
-                PreviewRoute.Saved -> MarketScreen(store, savedOnly = true)
+                PreviewRoute.Saved -> SavedItemsScreen(store)
                 PreviewRoute.Sell -> SellScreen(store)
                 PreviewRoute.Orders -> OrdersScreen(store)
                 PreviewRoute.Profile -> ProfileScreen(store)
                 PreviewRoute.EditProfile -> EditProfileScreen(store)
+                PreviewRoute.Settings -> SettingsScreen(store)
                 is PreviewRoute.Videos -> VideosScreen(store)
                 is PreviewRoute.LotDetail -> LotDetailScreen(store, store.lot(route.id))
                 is PreviewRoute.MakeOffer -> OfferScreen(store, store.lot(route.id))

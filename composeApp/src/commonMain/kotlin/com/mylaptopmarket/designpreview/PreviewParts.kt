@@ -161,8 +161,8 @@ fun AppHeader(store: PreviewStore, savedAction: Boolean = false) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        HeaderIcon(Icons.Outlined.Search, "Search stock") { store.searchOpen = !store.searchOpen }
-        HeaderIcon(Icons.Outlined.FavoriteBorder, "Saved lots") { store.tab(PreviewRoute.Saved) }
+        HeaderIcon(Icons.Outlined.Search, "Search stock") { store.searchOpen = true }
+        HeaderIcon(Icons.Outlined.FavoriteBorder, "Saved lots") { store.open(PreviewRoute.Saved) }
         Spacer(Modifier.width(4.dp))
         BadgedBox(
             badge = {
@@ -309,8 +309,13 @@ fun SheetHeader(title: String, onBack: () -> Unit) {
 }
 
 @Composable
-fun SearchField(value: String, placeholder: String, onChange: (String) -> Unit) {
-    com.mylaptopmarket.ui.adaptive.AdaptiveSearchBar(value, placeholder, onChange)
+fun SearchField(
+    value: String,
+    placeholder: String,
+    focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
+    onChange: (String) -> Unit,
+) {
+    com.mylaptopmarket.ui.adaptive.AdaptiveSearchBar(value, placeholder, onChange, focusRequester)
 }
 
 @Composable
@@ -406,6 +411,9 @@ fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
         color = if (selected) Color.White else PreviewColor.Ink,
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        softWrap = false,
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
             .background(if (selected) PreviewColor.Blue else PreviewColor.White)
@@ -533,11 +541,26 @@ fun LotPhoto(lot: Lot, modifier: Modifier = Modifier, onPlay: (() -> Unit)? = nu
         return
     }
     Box(modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFFE7EEF6))) {
-        var failed by remember { mutableStateOf(false) }
-        var loading by remember { mutableStateOf(true) }
+        var failed by remember(lot.imageUrl) { mutableStateOf(false) }
+        var loading by remember(lot.imageUrl) { mutableStateOf(true) }
+        var attempt by remember(lot.imageUrl) { mutableStateOf(0) }
         if (failed) {
-            LaptopArt(lot.brand, Modifier.fillMaxSize(), onPlay)
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                LaptopArt(lot.brand, Modifier.weight(1f).fillMaxWidth(), onPlay)
+                Text(
+                    "Retry photo",
+                    color = PreviewColor.Blue,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable {
+                        failed = false
+                        loading = true
+                        attempt += 1
+                    }.padding(bottom = 6.dp),
+                )
+            }
         } else {
+            androidx.compose.runtime.key(attempt) {
             AsyncImage(
                 model = lot.imageUrl,
                 contentDescription = lot.name,
@@ -550,6 +573,7 @@ fun LotPhoto(lot: Lot, modifier: Modifier = Modifier, onPlay: (() -> Unit)? = nu
                     failed = true
                 },
             )
+            }
             if (loading) {
                 CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center).size(22.dp),
@@ -575,7 +599,7 @@ fun LotPhoto(lot: Lot, modifier: Modifier = Modifier, onPlay: (() -> Unit)? = nu
     }
 }
 
-val LotCardHeight = 288.dp
+val LotCardHeight = 268.dp
 
 @Composable
 fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
@@ -588,10 +612,10 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
             .background(PreviewColor.White)
             .border(1.dp, PreviewColor.Line, RoundedCornerShape(16.dp))
             .clickable { store.open(PreviewRoute.LotDetail(lot.id)) }
-            .padding(12.dp),
+            .padding(8.dp),
     ) {
         Box {
-            LotPhoto(lot, Modifier.fillMaxWidth().height(108.dp))
+            LotPhoto(lot, Modifier.fillMaxWidth().height(112.dp))
             Icon(
                 if (saved) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
                 contentDescription = "Save",
@@ -655,27 +679,9 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
             )
             if (dealer.verified) {
                 Spacer(Modifier.width(4.dp))
-                VerifiedBadge()
+                com.mylaptopmarket.ui.components.GstBlueTick()
             }
         }
-    }
-}
-
-@Composable
-private fun VerifiedBadge() {
-    Box(
-        modifier = Modifier
-            .size(15.dp)
-            .clip(CircleShape)
-            .background(Color(0xFF0095F6)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            Icons.Filled.Check,
-            contentDescription = "Verified",
-            tint = Color.White,
-            modifier = Modifier.size(10.dp),
-        )
     }
 }
 

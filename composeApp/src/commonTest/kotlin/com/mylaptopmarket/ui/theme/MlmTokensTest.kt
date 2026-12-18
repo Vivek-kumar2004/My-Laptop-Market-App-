@@ -25,3 +25,18 @@ class DealerSafeErrorTest {
         assertEquals("Log in to continue", com.mylaptopmarket.designpreview.dealerSafeError("Log in to continue"))
     }
 }
+
+class ShortAndGstFormatTest {
+    @Test
+    fun onlyUploadedVideoFilesCountAsShorts() {
+        kotlin.test.assertTrue(com.mylaptopmarket.util.isUploadedShort("https://mylaptopmarket.com/api/media/products/1_ab.mp4"))
+        kotlin.test.assertFalse(com.mylaptopmarket.util.isUploadedShort("https://youtube.com/watch?v=abcdefghijk"))
+        kotlin.test.assertFalse(com.mylaptopmarket.util.isUploadedShort("https://mylaptopmarket.com/assets/images/no-product.svg"))
+        kotlin.test.assertFalse(com.mylaptopmarket.util.isUploadedShort(""))
+    }
+
+    @Test
+    fun registryDatesUseAReadableDay() {
+        kotlin.test.assertEquals("16 August 2020", com.mylaptopmarket.ui.components.formatRegistryDate("2020-08-16T00:00:00+05:30"))
+    }
+}

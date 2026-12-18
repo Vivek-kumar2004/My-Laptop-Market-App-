@@ -32,12 +32,11 @@ data class VendorSession(
 )
 
 fun VendorSession.showsAsVerified(): Boolean {
-    if (shopTrusted || gstVerified) return true
-    val profile = gstProfile
-    val status = profile?.status?.trim().orEmpty()
-    if (status.isNotEmpty() && !status.equals("active", ignoreCase = true)) return false
-    if (!profile?.legalName.isNullOrBlank() || !profile?.tradeName.isNullOrBlank()) return true
-    return gstin.trim().length == 15
+    val status = gstProfile?.status?.trim().orEmpty()
+    if (status.equals("active", ignoreCase = true)) return true
+    if (status.isNotEmpty()) return false
+    return gstVerified && gstProfile != null &&
+        (!gstProfile.legalName.isBlank() || !gstProfile.tradeName.isBlank())
 }
 
 @Serializable
