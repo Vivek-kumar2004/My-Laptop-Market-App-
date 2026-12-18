@@ -50,6 +50,12 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
+        let type = notification.request.content.userInfo["type"] as? String ?? ""
+        let target = notification.request.content.userInfo["target_id"] as? String ?? ""
+        if type == "message", let contact = Int(target), VendorPushBridge.shared.viewingContactId == contact {
+            completionHandler([])
+            return
+        }
         completionHandler([.banner, .sound, .badge])
     }
 

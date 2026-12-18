@@ -51,6 +51,7 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.LaptopMac
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Monitor
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -229,55 +230,100 @@ fun HomeScreen(store: PreviewStore) {
 @Composable
 fun MarketScreen(store: PreviewStore, savedOnly: Boolean) {
     val lots = store.lots()
+    val requirements = store.requirements()
+    val showingRequirements = !savedOnly && store.marketPane == "requirements"
     Column(Modifier.fillMaxSize()) {
         AppHeader(store, savedAction = true)
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item(span = { GridItemSpan(2) }) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Your marketplace", color = PreviewColor.Muted, fontSize = 14.sp)
-                    Text(if (savedOnly) "Saved lots" else "Market", fontWeight = FontWeight.Bold, fontSize = 27.sp)
-                    Text(if (savedOnly) "Saved for later" else "Available stock", color = PreviewColor.Muted)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ChoiceChip("Filters", selected = false) { store.open(PreviewRoute.Filters) }
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) {
+                    SearchField(store.query, store.t("Search stock", "स्टॉक खोजें")) { store.query = it }
+                }
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White)
+                        .border(1.dp, PreviewColor.Line, RoundedCornerShape(12.dp))
+                        .clickable { store.open(PreviewRoute.Filters) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.Tune, contentDescription = "Filters", tint = PreviewColor.Ink)
+                    val count = store.activeFilterCount()
+                    if (count > 0) {
+                        Text(
+                            count.toString(),
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .clip(CircleShape)
+                                .background(PreviewColor.Blue)
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
                     }
-                    SearchField(store.query, "Search stock") { store.query = it }
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        store.brandOptions().forEach { brand ->
-                            ChoiceChip(brand, store.brand == brand) { store.brand = brand }
+                }
+            }
+            if (!savedOnly) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChoiceChip(store.t("Available Stock", "उपलब्ध स्टॉक"), store.marketPane == "stock") { store.marketPane = "stock" }
+                    ChoiceChip(store.t("Buyer Requirements", "खरीदार ज़रूरतें"), store.marketPane == "requirements") { store.marketPane = "requirements" }
+                }
+            }
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                store.categoryOptions().forEach { category ->
+                    ChoiceChip(category, store.category == category) { store.category = category }
+                }
+                store.brandOptions().forEach { brand ->
+                    ChoiceChip(brand, store.brand == brand) { store.brand = brand }
+                }
+            }
+        }
+        if (showingRequirements) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (requirements.isEmpty()) {
+                    item {
+                        EmptyState("No buyer requirements", "Posted requirements will appear here.", "Post requirement") {
+                            store.open(PreviewRoute.PostRequirement)
                         }
                     }
+                } else {
+                    items(requirements, key = { it.id }) { item -> RequirementCard(store, item) }
                 }
             }
-            when {
-                !store.ready -> item(span = { GridItemSpan(2) }) { SkeletonCards() }
-                store.failed -> item(span = { GridItemSpan(2) }) { ErrorState(store.loadError) { store.retry() } }
-                lots.isEmpty() -> item(span = { GridItemSpan(2) }) {
-                    EmptyState(
-                        title = if (savedOnly) "Your shortlist starts here" else "No matching stock",
-                        body = if (savedOnly) "Tap the heart on any product to save it." else "Try another brand, city, or search.",
-                        action = "Explore all stock",
-                    ) {
-                        store.brand = "All stock"
-                        store.city = "All locations"
-                        store.query = ""
-                        store.tab(PreviewRoute.Market)
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                when {
+                    !store.ready -> item(span = { GridItemSpan(2) }) { SkeletonCards() }
+                    store.failed -> item(span = { GridItemSpan(2) }) { ErrorState(store.loadError) { store.retry() } }
+                    lots.isEmpty() -> item(span = { GridItemSpan(2) }) {
+                        EmptyState(
+                            title = if (savedOnly) "Your shortlist starts here" else "No matching stock",
+                            body = if (savedOnly) "Tap the heart on any product to save it." else "Try another brand, city, or search.",
+                            action = "Clear filters",
+                        ) {
+                            store.clearFilters()
+                            store.tab(PreviewRoute.Market)
+                        }
+                    }
+                    else -> items(lots, key = { it.id }) { lot ->
+                        LotCard(store, lot, Modifier.fillMaxWidth())
                     }
                 }
-                else -> items(lots, key = { it.id }) { lot ->
-                    LotCard(store, lot, Modifier.fillMaxWidth())
-                }
-            }
-            item(span = { GridItemSpan(2) }) {
-                Text("Live stock from My Laptop Market", color = PreviewColor.Muted, fontSize = 12.sp)
             }
         }
     }
@@ -304,10 +350,18 @@ private fun RequirementCard(store: PreviewStore, item: Requirement) {
         if (item.description.isNotBlank()) {
             Text(item.description, color = PreviewColor.Ink, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Text(item.budget, color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        if (item.quantityLabel.isNotBlank()) {
+            Text("${item.quantityLabel} units required", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        }
+        if (item.budget.isNotBlank() && !item.budget.contains("units asked")) {
+            Text(item.budget, color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        }
         Text("${item.place} · ${item.whenLabel}", color = PreviewColor.Muted, fontSize = 12.sp)
+        if (item.vendors.isNotBlank()) {
+            Text(item.vendors.lineSequence().first(), color = PreviewColor.Ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         Spacer(Modifier.height(8.dp))
-        Text("Send quote →", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold)
+        Text("Message buyer →", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -459,20 +513,36 @@ fun SellScreen(store: PreviewStore) {
             }
             SellSection("Photos & Video") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SellMediaTile(
-                        icon = if (form.frontPhoto) Icons.Outlined.Check else Icons.Outlined.AddAPhoto,
-                        title = "Front photo",
-                        status = if (form.frontPhoto) "Front photo added" else "Optional",
-                        added = form.frontPhoto,
-                        modifier = Modifier.weight(1f),
-                    ) { form.frontPhoto = !form.frontPhoto }
-                    SellMediaTile(
-                        icon = if (form.images > 0) Icons.Outlined.Check else Icons.Outlined.AddPhotoAlternate,
-                        title = "Product images",
-                        status = if (form.images > 0) "${form.images} image(s) selected" else "Ports, screen, lot",
-                        added = form.images > 0,
-                        modifier = Modifier.weight(1f),
-                    ) { form.images = if (form.images >= 6) 0 else form.images + 1 }
+                    Box(Modifier.weight(1f)) {
+                        com.mylaptopmarket.util.ImagePicker(selectionLimit = 1, onImagesSelected = { bytes ->
+                            form.frontBytes = bytes.firstOrNull()
+                            form.frontPhoto = form.frontBytes != null
+                        }) { openPicker ->
+                            SellMediaTile(
+                                icon = if (form.frontPhoto) Icons.Outlined.Check else Icons.Outlined.AddAPhoto,
+                                title = "Front photo",
+                                status = if (form.frontPhoto) "Front photo added" else "Optional",
+                                added = form.frontPhoto,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = openPicker,
+                            )
+                        }
+                    }
+                    Box(Modifier.weight(1f)) {
+                        com.mylaptopmarket.util.ImagePicker(selectionLimit = 6, onImagesSelected = { bytes ->
+                            form.imageBytes = bytes
+                            form.images = bytes.size
+                        }) { openPicker ->
+                            SellMediaTile(
+                                icon = if (form.images > 0) Icons.Outlined.Check else Icons.Outlined.AddPhotoAlternate,
+                                title = "Product images",
+                                status = if (form.images > 0) "${form.images} image(s) selected" else "Ports, screen, lot",
+                                added = form.images > 0,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = openPicker,
+                            )
+                        }
+                    }
                 }
                 Row(
                     Modifier
@@ -570,8 +640,8 @@ fun SellScreen(store: PreviewStore) {
                                 stock = form.quantity.toIntOrNull() ?: 0,
                                 youtubeVideo = null,
                                 status = 1,
-                                images = emptyList(),
-                                frontImage = null,
+                                images = form.imageBytes,
+                                frontImage = form.frontBytes,
                                 stockSheetName = form.sheetName,
                                 stockSheetBytes = form.sheetBytes,
                             )
@@ -817,7 +887,7 @@ fun ProfileScreen(store: PreviewStore) {
             onBackClick = { store.back() },
             onAccountDeleted = {
                 SessionManager.logout()
-                store.tab(PreviewRoute.Home)
+                store.tab(PreviewRoute.Market)
             },
         )
     }
@@ -1241,11 +1311,17 @@ fun FilterScreen(store: PreviewStore) {
     Column(Modifier.fillMaxSize()) {
         SheetHeader("Filter stock") { store.back() }
         Page {
+            Text("Category", fontWeight = FontWeight.SemiBold)
+            store.categoryOptions().forEach { category -> ChoiceChip(category, store.category == category) { store.category = category } }
             Text("Dealer location", fontWeight = FontWeight.SemiBold)
             store.locationOptions().forEach { city -> ChoiceChip(city, store.city == city) { store.city = city } }
             Text("Sort by", fontWeight = FontWeight.SemiBold)
             sorts.forEach { sort -> ChoiceChip(sort, store.sort == sort) { store.sort = sort } }
             PrimaryButton("Show matching stock") { store.back() }
+            OutlineButton("Clear filters") {
+                store.clearFilters()
+                store.back()
+            }
         }
     }
 }
@@ -1696,8 +1772,33 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
     val named = dealerId?.let { store.messageNames[it] }
     val header = named ?: title
     Column(Modifier.fillMaxSize().background(Color.White)) {
-        SheetHeader(if (contactId == null) "Messages" else header) { store.back() }
+        if (store.stack.size == 1 && contactId == null) {
+            AppHeader(store)
+        } else {
+            SheetHeader(if (contactId == null) "Messages" else header) { store.back() }
+        }
         val vendor = session
+        val notices = remember { com.mylaptopmarket.repository.ApiNotificationRepository() }
+        val scope = rememberCoroutineScope()
+        if (contactId != null && vendor != null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChip("Mute", false) {
+                    scope.launch {
+                        notices.mute(vendor.id, contactId, true)
+                        store.show("Conversation muted")
+                    }
+                }
+                ChoiceChip("Block", false) {
+                    scope.launch {
+                        notices.block(vendor.id, contactId, true)
+                        store.show("Dealer blocked")
+                    }
+                }
+            }
+        }
+        LaunchedEffect(contactId) {
+            com.mylaptopmarket.network.VendorPushEvents.viewingContactId = contactId
+        }
         when {
             vendor == null -> LiveLogin(store)
             contactId == null && dealerId != null -> Page {
@@ -1822,15 +1923,153 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
 
 @Composable
 fun NotificationsScreen(store: PreviewStore) {
+    val session by SessionManager.currentSession.collectAsState()
+    val repo = remember { com.mylaptopmarket.repository.ApiNotificationRepository() }
+    var kind by remember { mutableStateOf("all") }
+    var rows by remember { mutableStateOf(listOf<com.mylaptopmarket.repository.InboxNotification>()) }
+    var cursor by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    fun load(reset: Boolean) {
+        val vendorId = session?.id ?: return
+        scope.launch {
+            loading = true
+            repo.inbox(vendorId, kind, if (reset) "" else cursor)
+                .onSuccess { payload ->
+                    rows = if (reset) payload.notifications else rows + payload.notifications
+                    cursor = payload.next_cursor
+                    store.unreadNotifications = payload.unread
+                    error = ""
+                }
+                .onFailure { error = it.message ?: "Could not load notifications" }
+            loading = false
+        }
+    }
+    LaunchedEffect(session?.id, kind) { load(true) }
     Column(Modifier.fillMaxSize()) {
         SheetHeader("Notifications") { store.back() }
-        Page {
-            InfoCard(
-                "Welcome",
-                "Welcome to your redesigned workspace. Explore stock, save your favourites, or try creating a listing.",
-                "These are sample notifications",
-            ) { store.show("Sample notification") }
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf("all" to "All", "messages" to "Messages", "lots" to "New Lots", "requirements" to "Requirements", "matches" to "Matches", "reminders" to "Reminders").forEach { (key, label) ->
+                ChoiceChip(label, kind == key) { kind = key }
+            }
         }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Mark all as read", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable {
+                val vendorId = session?.id ?: return@clickable
+                scope.launch {
+                    repo.markRead(vendorId, all = true)
+                    load(true)
+                }
+            })
+            Text("Refresh", color = PreviewColor.Blue, modifier = Modifier.clickable { load(true) })
+        }
+        when {
+            session == null -> LiveLogin(store)
+            loading && rows.isEmpty() -> Page { Note("Loading notifications") }
+            error.isNotBlank() && rows.isEmpty() -> Page { Note(error) }
+            rows.isEmpty() -> Page {
+                EmptyState("No notifications yet", "Marketplace alerts and reminders will appear here.", "Open market") {
+                    store.tab(PreviewRoute.Market)
+                }
+            }
+            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(rows, key = { it.id }) { item ->
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (item.read) Color.White else PreviewColor.BlueSoft)
+                            .border(1.dp, PreviewColor.Line, RoundedCornerShape(14.dp))
+                            .clickable {
+                                val vendorId = session?.id ?: return@clickable
+                                scope.launch { repo.markRead(vendorId, item.id) }
+                                openNotification(store, item.kind, item.target_id, item.target_name)
+                            }
+                            .padding(12.dp),
+                    ) {
+                        Text(item.title, fontWeight = if (item.read) FontWeight.SemiBold else FontWeight.Bold, color = PreviewColor.Ink)
+                        Text(item.body, color = PreviewColor.Muted, fontSize = 13.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(item.created_at.replace('T', ' ').take(16), color = PreviewColor.Muted, fontSize = 11.sp)
+                            Text("Dismiss", color = PreviewColor.Danger, fontSize = 12.sp, modifier = Modifier.clickable {
+                                val vendorId = session?.id ?: return@clickable
+                                scope.launch {
+                                    repo.dismiss(vendorId, item.id)
+                                    rows = rows.filterNot { it.id == item.id }
+                                }
+                            })
+                        }
+                    }
+                }
+                if (cursor.isNotBlank()) {
+                    item { OutlineButton("Load more") { load(false) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun NotificationSettingsScreen(store: PreviewStore) {
+    val session by SessionManager.currentSession.collectAsState()
+    val repo = remember { com.mylaptopmarket.repository.ApiNotificationRepository() }
+    var prefs by remember { mutableStateOf(com.mylaptopmarket.repository.NotificationPrefs()) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(session?.id) {
+        val vendorId = session?.id ?: return@LaunchedEffect
+        repo.prefs(vendorId).onSuccess { prefs = it.prefs }
+    }
+    fun save(next: com.mylaptopmarket.repository.NotificationPrefs) {
+        prefs = next
+        val vendorId = session?.id ?: return
+        scope.launch { repo.savePrefs(vendorId, next, if (store.hindi) "hi" else "en") }
+    }
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("Notification settings") { store.back() }
+        Page {
+            if (session == null) {
+                LiveLogin(store)
+            } else {
+                PrefToggle("All notifications", prefs.all) { save(prefs.copy(all = it)) }
+                PrefToggle("Chat messages", prefs.chat) { save(prefs.copy(chat = it)) }
+                PrefToggle("New lots", prefs.new_lots) { save(prefs.copy(new_lots = it)) }
+                PrefToggle("New requirements", prefs.new_requirements) { save(prefs.copy(new_requirements = it)) }
+                PrefToggle("Matching stock", prefs.match_stock) { save(prefs.copy(match_stock = it)) }
+                PrefToggle("Matching buyers", prefs.match_buyers) { save(prefs.copy(match_buyers = it)) }
+                PrefToggle("Upload lot reminders", prefs.upload_reminders) { save(prefs.copy(upload_reminders = it)) }
+                PrefToggle("Post requirement reminders", prefs.requirement_reminders) { save(prefs.copy(requirement_reminders = it)) }
+                PrefToggle("Unread message reminders", prefs.unread_reminders) { save(prefs.copy(unread_reminders = it)) }
+                PrefToggle("Daily market summary", prefs.daily_summary) { save(prefs.copy(daily_summary = it)) }
+                PrefToggle("Message previews", prefs.message_previews) { save(prefs.copy(message_previews = it)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrefToggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, modifier = Modifier.weight(1f), color = PreviewColor.Ink, fontWeight = FontWeight.SemiBold)
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+private fun openNotification(store: PreviewStore, kind: String, targetId: String, targetName: String) {
+    when (kind) {
+        "chat", "message", "unread_reminder", "messages" -> {
+            val contactId = targetId.toIntOrNull()
+            if (contactId != null) store.open(PreviewRoute.Messages(contactId.toString()))
+            else store.tab(PreviewRoute.Messages(null))
+        }
+        "new_lot", "match_stock", "product" -> if (targetId.isNotBlank()) store.open(PreviewRoute.LotDetail(targetId)) else store.tab(PreviewRoute.Market)
+        "new_requirement", "match_buyer", "requirement" -> if (targetId.isNotBlank()) store.open(PreviewRoute.RequirementDetail(targetId)) else store.open(PreviewRoute.Requirements)
+        "first_lot", "upload_lot" -> store.open(PreviewRoute.Sell)
+        "first_requirement", "post_requirement" -> store.open(PreviewRoute.PostRequirement)
+        else -> store.tab(PreviewRoute.Market)
     }
 }
 
@@ -2021,8 +2260,8 @@ fun MissingScreen(store: PreviewStore) {
     Column(Modifier.fillMaxSize()) {
         SheetHeader("Not found") { store.back() }
         Page {
-            EmptyState("That screen is no longer available", "It was only kept for this preview session.", "Back to home") {
-                store.tab(PreviewRoute.Home)
+            EmptyState("That screen is no longer available", "Go back to the market to continue.", "Back to market") {
+                store.tab(PreviewRoute.Market)
             }
         }
     }

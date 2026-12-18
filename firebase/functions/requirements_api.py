@@ -231,23 +231,16 @@ def create(req, vendor_id: int | None = None) -> tuple[dict, int]:
 
 def _notify_posted(vendor_id: int, title: str, requirement_id: int) -> None:
     try:
-        from push_apns import notify
+        from notification_engine import notify_new_requirement
 
-        vendor = _vendor(vendor_id) or {}
-        shop = _text(vendor.get("shop_name")) or _text(vendor.get("username")) or "A vendor"
-        ids = []
-        for doc in firestore.client().collection("vendors").stream():
-            row = doc.to_dict() or {}
-            other = int(row.get("id") or 0)
-            if other != vendor_id and int(row.get("status") or 0) == 1:
-                ids.append(other)
-        notify(
-            ids,
-            "New requirement",
-            f"{shop} posted: {title}",
-            "requirement",
-            {"target_id": str(requirement_id), "target_name": title},
-        )
+        doc = firestore.client().collection("requirements").document(str(requirement_id)).get()
+        requirement = doc.to_dict() or {
+            "id": requirement_id,
+            "vendor_id": vendor_id,
+            "title": title,
+            "status": "active",
+        }
+        notify_new_requirement(requirement)
     except Exception:
         return
 

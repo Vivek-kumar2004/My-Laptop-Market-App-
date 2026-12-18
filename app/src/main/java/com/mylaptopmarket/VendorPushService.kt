@@ -27,6 +27,9 @@ class VendorPushService : FirebaseMessagingService() {
         val type = message.data["type"].orEmpty()
         val targetId = message.data["target_id"].orEmpty()
         val targetName = message.data["target_name"].orEmpty()
+        if (type == "message" && targetId.toIntOrNull() == VendorPushEvents.viewingContactId) {
+            return
+        }
         show(title, body, type, targetId, targetName)
     }
 

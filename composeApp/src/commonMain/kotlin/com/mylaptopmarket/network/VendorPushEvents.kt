@@ -36,4 +36,6 @@ object VendorPushEvents {
     fun consumeOpen() {
         _open.value = null
     }
+
+    var viewingContactId: Int? = null
 }

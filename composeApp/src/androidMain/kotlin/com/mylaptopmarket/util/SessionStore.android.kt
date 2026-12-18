@@ -8,6 +8,8 @@ private const val KEY_ADMIN_SESSION = "admin_session"
 private const val KEY_WISHLIST = "wishlist"
 private const val KEY_SEEN_ANNOUNCEMENT = "seen_announcement"
 private const val KEY_VENDOR_TUTORIAL = "vendor_flow_tour_seen"
+private const val KEY_APP_LANGUAGE = "app_language"
+private const val KEY_SAVED_LOTS = "saved_lots"
 
 internal actual fun readSessionJson(): String? {
     val context = applicationContextOrNull() ?: return null
@@ -74,6 +76,36 @@ internal actual fun writeVendorTutorialSeen(seen: Boolean) {
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         .edit()
         .putBoolean(KEY_VENDOR_TUTORIAL, seen)
+        .apply()
+}
+
+internal actual fun readAppLanguage(): String? {
+    val context = applicationContextOrNull() ?: return null
+    return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .getString(KEY_APP_LANGUAGE, null)
+}
+
+internal actual fun writeAppLanguage(language: String) {
+    val context = applicationContextOrNull() ?: return
+    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .edit()
+        .putString(KEY_APP_LANGUAGE, language)
+        .apply()
+}
+
+internal actual fun readSavedLotsJson(): String? {
+    val context = applicationContextOrNull() ?: return null
+    return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .getString(KEY_SAVED_LOTS, null)
+}
+
+internal actual fun writeSavedLotsJson(json: String?) {
+    val context = applicationContextOrNull() ?: return
+    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .edit()
+        .apply {
+            if (json.isNullOrBlank()) remove(KEY_SAVED_LOTS) else putString(KEY_SAVED_LOTS, json)
+        }
         .apply()
 }
 

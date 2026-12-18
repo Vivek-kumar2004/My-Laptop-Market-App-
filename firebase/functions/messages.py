@@ -231,7 +231,7 @@ def send_message(sender_id, receiver_id, text) -> tuple[dict, int]:
     client.collection("messages").document(str(message_id)).set(row)
     from alerts import message_sent
 
-    message_sent(sender_id, receiver_id, text)
+    message_sent(sender_id, receiver_id, text, message_id)
     return {"success": True, "message": _message_row(row)}, 200
 
 

@@ -52,7 +52,17 @@ fun DesignPreviewApp(
     deepLinkUri: String? = null,
     onDeepLinkConsumed: () -> Unit = {},
 ) {
-    val store = remember { PreviewStore() }
+    val store = remember {
+        PreviewStore().also { created ->
+            created.hindi = com.mylaptopmarket.util.savedAppLanguage().startsWith("hi")
+            created.saved = com.mylaptopmarket.util.readSavedLotsJson()
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotBlank() }
+                ?.toSet()
+                .orEmpty()
+        }
+    }
     val scope = rememberCoroutineScope()
     val products = remember { ApiProductRepository() }
     val requirements = remember { ApiRequirementRepository() }
@@ -74,10 +84,60 @@ fun DesignPreviewApp(
             .build()
     }
     val session by SessionManager.currentSession.collectAsState()
+    val pushToken by com.mylaptopmarket.network.VendorPushEvents.token.collectAsState()
+    val pushOpen by com.mylaptopmarket.network.VendorPushEvents.open.collectAsState()
+    val authRepository = remember { ApiAuthRepository() }
+    val noticeRepository = remember { com.mylaptopmarket.repository.ApiNotificationRepository() }
+    LaunchedEffect(store.hindi) {
+        com.mylaptopmarket.util.persistAppLanguage(if (store.hindi) "hi" else "en")
+        session?.id?.let { noticeRepository.saveLanguage(it, if (store.hindi) "hi" else "en") }
+    }
+    LaunchedEffect(store.saved) {
+        com.mylaptopmarket.util.writeSavedLotsJson(store.saved.joinToString(","))
+    }
+    LaunchedEffect(session?.id) {
+        com.mylaptopmarket.util.ensureVendorNotifications(session?.id)
+    }
+    LaunchedEffect(session?.id, pushToken?.token, pushToken?.environment, pushToken?.platform) {
+        val token = pushToken ?: return@LaunchedEffect
+        val current = session
+        if (current == null) {
+            authRepository.clearPushToken(token.token)
+        } else {
+            authRepository.savePushToken(current.id, token.token, token.environment, token.platform)
+        }
+    }
+    LaunchedEffect(session?.id) {
+        val vendorId = session?.id ?: return@LaunchedEffect
+        noticeRepository.inbox(vendorId).onSuccess { store.unreadNotifications = it.unread }
+    }
+    LaunchedEffect(pushOpen, session?.id) {
+        val event = pushOpen ?: return@LaunchedEffect
+        if (session == null) return@LaunchedEffect
+        when (event.type) {
+            "requirement", "new_requirement", "match_buyer", "post_requirement" -> {
+                if (event.type == "post_requirement") store.open(PreviewRoute.PostRequirement)
+                else if (event.targetId.isNotBlank() && event.targetId != "requirement") store.open(PreviewRoute.RequirementDetail(event.targetId))
+                else store.open(PreviewRoute.Requirements)
+            }
+            "product", "new_lot", "match_stock" -> if (event.targetId.isNotBlank()) {
+                store.open(PreviewRoute.LotDetail(event.targetId))
+            }
+            "message", "chat" -> event.targetId.toIntOrNull()?.let { contactId ->
+                store.open(PreviewRoute.Messages(contactId.toString()))
+            } ?: store.tab(PreviewRoute.Messages(null))
+            "messages", "unread_reminder" -> store.tab(PreviewRoute.Messages(null))
+            "upload_lot", "first_lot" -> store.open(PreviewRoute.Sell)
+            "market", "daily_summary" -> store.tab(PreviewRoute.Market)
+            "warning" -> store.open(PreviewRoute.Profile)
+        }
+        com.mylaptopmarket.network.VendorPushEvents.consumeOpen()
+    }
     LaunchedEffect(session?.id) {
         val vendorId = session?.id
         if (vendorId == null) {
             store.unreadMessages = 0
+            store.unreadNotifications = 0
             return@LaunchedEffect
         }
         val messages = ApiMessageRepository()
@@ -156,10 +216,10 @@ fun DesignPreviewApp(
             else -> store.back()
         }
     }
-    val showTabs = store.route is PreviewRoute.Home ||
-        store.route is PreviewRoute.Market ||
+    val showTabs = store.route is PreviewRoute.Market ||
         store.route is PreviewRoute.Saved ||
         store.route is PreviewRoute.Profile ||
+        (store.route is PreviewRoute.Messages && store.stack.size == 1) ||
         (store.route is PreviewRoute.Videos && store.stack.size == 1)
     val tab = tabSlot(store.route)
     var previousTab by remember { mutableIntStateOf(tab) }
@@ -195,7 +255,7 @@ fun DesignPreviewApp(
                 .background(PreviewColor.Page)
         ) {
             when (val route = store.route) {
-                PreviewRoute.Home -> HomeScreen(store)
+                PreviewRoute.Home -> MarketScreen(store, savedOnly = false)
                 PreviewRoute.Market -> MarketScreen(store, savedOnly = false)
                 PreviewRoute.Saved -> MarketScreen(store, savedOnly = true)
                 PreviewRoute.Sell -> SellScreen(store)
@@ -219,6 +279,7 @@ fun DesignPreviewApp(
                 PreviewRoute.FavDealers -> FavDealersScreen(store)
                 is PreviewRoute.Messages -> MessagesScreen(store, route.dealerId)
                 PreviewRoute.Notifications -> NotificationsScreen(store)
+                PreviewRoute.NotificationSettings -> NotificationSettingsScreen(store)
                 is PreviewRoute.Checkout -> CheckoutScreen(store, store.lot(route.lotId))
                 is PreviewRoute.Tracking -> {
                     val order = store.orders.firstOrNull { it.id == route.orderId }
@@ -275,8 +336,8 @@ fun DesignPreviewApp(
 }
 
 private fun tabSlot(route: PreviewRoute): Int = when (route) {
-    PreviewRoute.Home -> 0
-    PreviewRoute.Market, PreviewRoute.Saved -> 1
+    PreviewRoute.Market, PreviewRoute.Saved -> 0
+    is PreviewRoute.Messages -> 1
     PreviewRoute.Sell -> 2
     is PreviewRoute.Videos -> 3
     PreviewRoute.Profile -> 4

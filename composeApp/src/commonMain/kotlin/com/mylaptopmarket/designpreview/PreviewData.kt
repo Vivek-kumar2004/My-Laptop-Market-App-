@@ -84,6 +84,8 @@ class SellWizard {
     var frontPhoto by mutableStateOf(false)
     var images by mutableStateOf(0)
     var video by mutableStateOf(false)
+    var frontBytes by mutableStateOf<ByteArray?>(null)
+    var imageBytes by mutableStateOf(listOf<ByteArray>())
     var sheetName by mutableStateOf<String?>(null)
     var sheetBytes by mutableStateOf<ByteArray?>(null)
 
@@ -99,6 +101,8 @@ class SellWizard {
         frontPhoto = false
         images = 0
         video = false
+        frontBytes = null
+        imageBytes = emptyList()
         sheetName = null
         sheetBytes = null
     }
@@ -134,6 +138,7 @@ sealed interface PreviewRoute {
     data object FavDealers : PreviewRoute
     data class Messages(val dealerId: String?) : PreviewRoute
     data object Notifications : PreviewRoute
+    data object NotificationSettings : PreviewRoute
     data class Checkout(val lotId: String) : PreviewRoute
     data class Tracking(val orderId: String) : PreviewRoute
     data class RaiseIssue(val orderId: String) : PreviewRoute
@@ -147,9 +152,12 @@ data class FinishProfile(
 )
 
 class PreviewStore {
-    var stack by mutableStateOf(listOf<PreviewRoute>(PreviewRoute.Home))
+    var stack by mutableStateOf(listOf<PreviewRoute>(PreviewRoute.Market))
     var hindi by mutableStateOf(false)
     var saved by mutableStateOf(setOf<String>())
+    var category by mutableStateOf("All categories")
+    var marketPane by mutableStateOf("stock")
+    var unreadNotifications by mutableStateOf(0)
     var followed by mutableStateOf(setOf<String>())
     var brand by mutableStateOf("All stock")
     var city by mutableStateOf("All locations")
@@ -248,9 +256,10 @@ class PreviewStore {
                 (brand == "Dell" && lot.brand == "Dell") ||
                 (brand == "Lenovo" && lot.brand == "Lenovo")
             val cityOk = city == "All locations" || lot.city == city
+            val categoryOk = category == "All categories" || lot.category.equals(category, ignoreCase = true)
             val text = "${lot.name} ${lot.brand} ${lot.cpu} ${lot.city} ${dealer.name}"
             val queryOk = needle.isEmpty() || text.contains(needle, ignoreCase = true)
-            brandOk && cityOk && queryOk
+            brandOk && cityOk && categoryOk && queryOk
         }
         if (route is PreviewRoute.Saved) list = list.filter { it.id in saved }
         list = when (sort) {
@@ -261,7 +270,29 @@ class PreviewStore {
         return list
     }
 
-    fun requirements(): List<Requirement> = posted + liveRequirements.ifEmpty { previewRequirements }
+    fun requirements(): List<Requirement> = posted + liveRequirements
+
+    fun categoryOptions(): List<String> {
+        val names = catalog.map { it.category }.filter { it.isNotBlank() }.distinct().sorted()
+        return listOf("All categories") + names
+    }
+
+    fun activeFilterCount(): Int {
+        var count = 0
+        if (brand != "All stock") count += 1
+        if (city != "All locations") count += 1
+        if (sort != "Recommended") count += 1
+        if (category != "All categories") count += 1
+        return count
+    }
+
+    fun clearFilters() {
+        brand = "All stock"
+        city = "All locations"
+        sort = "Recommended"
+        category = "All categories"
+        query = ""
+    }
 }
 
 fun rupee(amount: Int): String {

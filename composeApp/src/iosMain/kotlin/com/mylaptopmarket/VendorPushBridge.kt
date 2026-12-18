@@ -10,4 +10,7 @@ object VendorPushBridge {
     fun onOpen(type: String, targetId: String, targetName: String) {
         VendorPushEvents.onOpen(type, targetId, targetName)
     }
+
+    val viewingContactId: Int
+        get() = VendorPushEvents.viewingContactId ?: -1
 }

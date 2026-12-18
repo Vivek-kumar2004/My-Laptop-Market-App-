@@ -20,6 +20,18 @@ internal expect fun readVendorTutorialSeen(): Boolean
 
 internal expect fun writeVendorTutorialSeen(seen: Boolean)
 
+internal expect fun readAppLanguage(): String?
+
+internal expect fun writeAppLanguage(language: String)
+
+internal expect fun readSavedLotsJson(): String?
+
+internal expect fun writeSavedLotsJson(json: String?)
+
+fun savedAppLanguage(): String = readAppLanguage().orEmpty().ifBlank { "en" }
+
+fun persistAppLanguage(language: String) = writeAppLanguage(if (language.startsWith("hi")) "hi" else "en")
+
 fun seenAnnouncement(): String = readSeenAnnouncement().orEmpty()
 
 fun markAnnouncementSeen(message: String) = writeSeenAnnouncement(message)

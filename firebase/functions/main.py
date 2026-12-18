@@ -585,6 +585,70 @@ def api(req: Request) -> Response:
         payload, status = delete_vendor_push(req)
         return _json(payload, status)
 
+    if path.startswith("/api/vendor/notifications") or path in {
+        "/api/vendor/notification-prefs",
+        "/api/vendor/language",
+        "/api/vendor/chat-mute",
+        "/api/vendor/chat-block",
+        "/api/internal/notifications/tick",
+    }:
+        from notification_engine import (
+            delete_vendor_tokens,
+            dismiss,
+            get_preferences,
+            list_inbox,
+            mark_read,
+            save_language,
+            save_preferences,
+            set_block,
+            set_mute,
+            tick,
+        )
+
+        body = req.get_json(silent=True) or {}
+        vendor_raw = body.get("vendor_id") or req.args.get("vendor_id") or 0
+        try:
+            vendor_id = int(vendor_raw)
+        except (TypeError, ValueError):
+            vendor_id = 0
+        if path == "/api/internal/notifications/tick":
+            payload, status = tick(req)
+            return _json(payload, status)
+        if vendor_id <= 0:
+            return _json({"success": False, "message": "Vendor login required."}, 401)
+        if req.method == "GET" and path == "/api/vendor/notifications":
+            payload, status = list_inbox(
+                vendor_id,
+                req.args.get("kind") or "",
+                req.args.get("cursor") or "",
+                int(req.args.get("limit") or 20),
+            )
+            return _json(payload, status)
+        if req.method == "POST" and path == "/api/vendor/notifications/read":
+            payload, status = mark_read(vendor_id, str(body.get("id") or ""), bool(body.get("all")))
+            return _json(payload, status)
+        if req.method == "POST" and path == "/api/vendor/notifications/dismiss":
+            payload, status = dismiss(vendor_id, str(body.get("id") or ""))
+            return _json(payload, status)
+        if req.method == "GET" and path == "/api/vendor/notification-prefs":
+            payload, status = get_preferences(vendor_id)
+            return _json(payload, status)
+        if req.method == "POST" and path == "/api/vendor/notification-prefs":
+            payload, status = save_preferences(vendor_id, body)
+            return _json(payload, status)
+        if req.method == "POST" and path == "/api/vendor/language":
+            payload, status = save_language(vendor_id, str(body.get("language") or "en"))
+            return _json(payload, status)
+        if req.method == "POST" and path == "/api/vendor/chat-mute":
+            payload, status = set_mute(vendor_id, int(body.get("contact_id") or 0), bool(body.get("muted", True)))
+            return _json(payload, status)
+        if req.method == "POST" and path == "/api/vendor/chat-block":
+            payload, status = set_block(vendor_id, int(body.get("contact_id") or 0), bool(body.get("blocked", True)))
+            return _json(payload, status)
+        if req.method == "POST" and path == "/api/vendor/notifications/logout":
+            delete_vendor_tokens(vendor_id)
+            return _json({"success": True})
+
     if req.method == "POST" and path == "/api/vendor/warning/ack":
         body = req.get_json(silent=True) or {}
         raw_vendor = body.get("vendor_id") or 0

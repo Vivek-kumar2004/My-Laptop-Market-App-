@@ -32,35 +32,27 @@ def product_posted(vendor_id: int, product_name: str, product_id: int, status: i
     try:
         if int(status) != 1:
             return
-        from push_apns import notify
+        from notification_engine import notify_new_lot
 
-        name = _text(product_name) or "New product"
-        notify(
-            _others(vendor_id),
-            "New product",
-            f"{_shop(vendor_id)} listed {name}",
-            "product",
-            {"target_id": str(product_id), "target_name": name},
-        )
+        doc = firestore.client().collection("products").document(str(product_id)).get()
+        product = doc.to_dict() or {
+            "id": product_id,
+            "vendor_id": vendor_id,
+            "product_name": product_name,
+            "status": status,
+        }
+        notify_new_lot(product)
     except Exception:
         return
 
 
-def message_sent(sender_id: int, receiver_id: int, text: str) -> None:
+def message_sent(sender_id: int, receiver_id: int, text: str, message_id: int = 0) -> None:
     try:
-        from push_apns import notify
+        from notification_engine import notify_chat
 
-        sender = _shop(sender_id)
+        notify_chat(sender_id, receiver_id, text, message_id)
+    except Exception:
         preview = re.sub(r"\s+", " ", _text(text))
         if len(preview) > 80:
             preview = preview[:77] + "..."
-        body = f"{sender}: {preview}" if preview else f"{sender} sent you a message"
-        notify(
-            [receiver_id],
-            "New message",
-            body,
-            "message",
-            {"target_id": str(sender_id), "target_name": sender},
-        )
-    except Exception:
         return

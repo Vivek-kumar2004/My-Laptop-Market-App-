@@ -1,0 +1,722 @@
+from __future__ import annotations
+
+import hashlib
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+from notification_match import lots_match_requirement
+from notification_templates import render, rotate_index
+
+IST = ZoneInfo("Asia/Kolkata")
+DEFAULT_PREFS = {
+    "all": True,
+    "chat": True,
+    "new_lots": True,
+    "new_requirements": True,
+    "match_stock": True,
+    "match_buyers": True,
+    "upload_reminders": True,
+    "requirement_reminders": True,
+    "unread_reminders": True,
+    "daily_summary": True,
+    "message_previews": True,
+}
+KIND_PREF = {
+    "chat": "chat",
+    "new_lot": "new_lots",
+    "new_requirement": "new_requirements",
+    "match_stock": "match_stock",
+    "match_buyer": "match_buyers",
+    "first_lot": "upload_reminders",
+    "first_requirement": "requirement_reminders",
+    "unread_reminder": "unread_reminders",
+    "daily_summary": "daily_summary",
+}
+
+
+def _text(value) -> str:
+    if value is None:
+        return ""
+    return str(value).strip()
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _ist(moment: datetime | None = None) -> datetime:
+    return (moment or _now()).astimezone(IST)
+
+
+def badge_label(count: int) -> str:
+    if count <= 0:
+        return ""
+    if count > 99:
+        return "99+"
+    return str(count)
+
+
+def unit_label(count: int) -> str:
+    value = int(count or 0)
+    return "1 unit" if value == 1 else f"{value} units"
+
+
+def in_quiet_hours(moment: datetime | None = None) -> bool:
+    hour = _ist(moment).hour
+    return hour >= 21 or hour < 9
+
+
+def next_allowed_time(moment: datetime | None = None) -> datetime:
+    local = _ist(moment)
+    if local.hour >= 21:
+        nxt = (local + timedelta(days=1)).replace(hour=9, minute=0, second=0, microsecond=0)
+    elif local.hour < 9:
+        nxt = local.replace(hour=9, minute=0, second=0, microsecond=0)
+    else:
+        nxt = local
+    return nxt.astimezone(timezone.utc)
+
+
+def _db():
+    from firebase_admin import firestore
+
+    return firestore.client()
+
+
+def _vendor(vendor_id: int) -> dict:
+    doc = _db().collection("vendors").document(str(vendor_id)).get()
+    return doc.to_dict() or {} if doc.exists else {}
+
+
+def _prefs(vendor: dict) -> dict:
+    stored = vendor.get("notification_prefs") or {}
+    prefs = dict(DEFAULT_PREFS)
+    if isinstance(stored, dict):
+        for key, value in stored.items():
+            if key in prefs:
+                prefs[key] = bool(value)
+    return prefs
+
+
+def _language(vendor: dict) -> str:
+    language = _text(vendor.get("app_language")).lower()
+    return "hi" if language.startswith("hi") else "en"
+
+
+def _eligible(vendor: dict) -> bool:
+    if not vendor:
+        return False
+    if int(vendor.get("status") or 0) != 1:
+        return False
+    if vendor.get("deleted"):
+        return False
+    shop = _text(vendor.get("shop_name"))
+    mobile = "".join(ch for ch in _text(vendor.get("mobile")) if ch.isdigit())
+    return bool(shop) and len(mobile) >= 10
+
+
+def _event_id(*parts) -> str:
+    raw = "|".join(_text(part) for part in parts)
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def _claim_event(event_id: str) -> bool:
+    ref = _db().collection("notification_events").document(event_id)
+    try:
+        ref.create({"created_at": _now().strftime("%Y-%m-%d %H:%M:%S")})
+        return True
+    except Exception:
+        return False
+
+
+def _inbox_write(vendor_id: int, kind: str, title: str, body: str, target_id: str, target_name: str) -> None:
+    _db().collection("vendor_notifications").add(
+        {
+            "vendor_id": vendor_id,
+            "kind": kind,
+            "title": title,
+            "body": body,
+            "target_id": target_id,
+            "target_name": target_name,
+            "read": False,
+            "dismissed": False,
+            "created_at": _now().strftime("%Y-%m-%d %H:%M:%S"),
+        }
+    )
+
+
+def _queue(vendor_id: int, payload: dict, send_at: datetime) -> None:
+    _db().collection("notification_queue").add(
+        {
+            "vendor_id": vendor_id,
+            "payload": payload,
+            "send_at": send_at.strftime("%Y-%m-%d %H:%M:%S"),
+            "sent": False,
+        }
+    )
+
+
+def _blocked_or_muted(receiver_id: int, sender_id: int) -> bool:
+    vendor = _vendor(receiver_id)
+    blocked = {int(item) for item in (vendor.get("blocked_vendors") or []) if str(item).isdigit() or isinstance(item, int)}
+    muted = {int(item) for item in (vendor.get("muted_conversations") or []) if str(item).isdigit() or isinstance(item, int)}
+    return sender_id in blocked or sender_id in muted
+
+
+def deliver(
+    vendor_id: int,
+    kind: str,
+    title: str,
+    body: str,
+    push_type: str,
+    extra: dict | None = None,
+    event_id: str = "",
+    allow_quiet: bool = False,
+) -> bool:
+    vendor = _vendor(vendor_id)
+    if not _eligible(vendor):
+        return False
+    prefs = _prefs(vendor)
+    pref_key = KIND_PREF.get(kind)
+    if not prefs.get("all", True):
+        return False
+    if pref_key and not prefs.get(pref_key, True):
+        return False
+    extra = extra or {}
+    target_id = _text(extra.get("target_id"))
+    target_name = _text(extra.get("target_name"))
+    if event_id and not _claim_event(event_id):
+        return False
+    _inbox_write(vendor_id, kind, title, body, target_id, target_name)
+    if kind != "chat" and not allow_quiet and in_quiet_hours():
+        _queue(
+            vendor_id,
+            {"kind": kind, "title": title, "body": body, "push_type": push_type, "extra": extra},
+            next_allowed_time(),
+        )
+        return True
+    try:
+        from push_apns import notify
+
+        notify([vendor_id], title, body, push_type, extra)
+    except Exception:
+        return False
+    return True
+
+
+def notify_chat(sender_id: int, receiver_id: int, text: str, message_id: int = 0) -> None:
+    if sender_id == receiver_id:
+        return
+    if _blocked_or_muted(receiver_id, sender_id):
+        return
+    vendor = _vendor(receiver_id)
+    sender = _vendor(sender_id)
+    sender_name = _text(sender.get("shop_name")) or _text(sender.get("username")) or "Dealer"
+    prefs = _prefs(vendor)
+    preview = " ".join(_text(text).split())
+    if len(preview) > 80:
+        preview = preview[:77] + "..."
+    title, body = render(
+        "chat",
+        _language(vendor),
+        sender_name=sender_name,
+        message_preview=preview,
+        hide_preview=not prefs.get("message_previews", True),
+    )
+    deliver(
+        receiver_id,
+        "chat",
+        title,
+        body,
+        "message",
+        {"target_id": str(sender_id), "target_name": sender_name},
+        event_id=_event_id("chat", message_id or f"{sender_id}-{receiver_id}-{preview}"),
+        allow_quiet=True,
+    )
+
+
+def _active_vendors(except_id: int = 0) -> list[dict]:
+    rows = []
+    for doc in _db().collection("vendors").stream():
+        row = doc.to_dict() or {}
+        vendor_id = int(row.get("id") or 0)
+        if vendor_id and vendor_id != except_id and _eligible(row):
+            rows.append(row)
+    return rows
+
+
+def _price_label(product: dict) -> tuple[str, bool]:
+    try:
+        price = float(product.get("price") or 0)
+    except (TypeError, ValueError):
+        price = 0
+    if price <= 0:
+        return "", False
+    digits = str(int(price))
+    if len(digits) > 3:
+        head, tail = digits[:-3], digits[-3:]
+        parts = []
+        while len(head) > 2:
+            parts.append(head[-2:])
+            head = head[:-2]
+        if head:
+            parts.append(head)
+        formatted = "₹" + ",".join(reversed(parts)) + "," + tail
+    else:
+        formatted = f"₹{digits}"
+    return f"{formatted}/unit", True
+
+
+def _city(vendor: dict) -> str:
+    return _text(vendor.get("location")) or _text(vendor.get("state")) or "India"
+
+
+def notify_new_lot(product: dict) -> None:
+    if int(product.get("status") or 0) != 1:
+        return
+    vendor_id = int(product.get("vendor_id") or 0)
+    product_id = int(product.get("id") or 0)
+    name = _text(product.get("product_name")) or "Stock"
+    quantity = int(product.get("stock") or product.get("stock_count") or 0)
+    seller = _vendor(vendor_id)
+    price, per_unit = _price_label(product)
+    city = _city(seller)
+    matched_buyers = set()
+    for req in _db().collection("requirements").stream():
+        row = req.to_dict() or {}
+        if _text(row.get("status") or "active") != "active":
+            continue
+        buyer_id = int(row.get("vendor_id") or 0)
+        if not buyer_id or buyer_id == vendor_id:
+            continue
+        if lots_match_requirement(name, _text(product.get("category")), _text(row.get("title")), _text(row.get("category"))):
+            buyer = _vendor(buyer_id)
+            title, body = render(
+                "match_stock",
+                _language(buyer),
+                quantity=quantity or int(row.get("quantity") or 0) or 1,
+                productName=name,
+            )
+            deliver(
+                buyer_id,
+                "match_stock",
+                title,
+                body,
+                "product",
+                {"target_id": str(product_id), "target_name": name},
+                event_id=_event_id("match_stock", product_id, buyer_id),
+            )
+            matched_buyers.add(buyer_id)
+    for vendor in _active_vendors(vendor_id):
+        other_id = int(vendor.get("id") or 0)
+        if other_id in matched_buyers:
+            continue
+        title, body = render(
+            "new_lot",
+            _language(vendor),
+            product_name=name,
+            quantity=quantity,
+            price=price,
+            city=city,
+            per_unit=per_unit,
+        )
+        deliver(
+            other_id,
+            "new_lot",
+            title,
+            body,
+            "product",
+            {"target_id": str(product_id), "target_name": name},
+            event_id=_event_id("new_lot", product_id, other_id),
+        )
+    _db().collection("vendors").document(str(vendor_id)).set({"first_lot_at": _now().strftime("%Y-%m-%d %H:%M:%S")}, merge=True)
+
+
+def notify_new_requirement(requirement: dict) -> None:
+    if _text(requirement.get("status") or "active") != "active":
+        return
+    vendor_id = int(requirement.get("vendor_id") or 0)
+    requirement_id = int(requirement.get("id") or 0)
+    title_text = _text(requirement.get("title")) or "stock"
+    quantity = int(requirement.get("quantity") or 0)
+    buyer = _vendor(vendor_id)
+    city = _city(buyer)
+    matched_sellers = set()
+    products = _db().collection("products").where("status", "==", 1).stream()
+    inventory = {}
+    for doc in products:
+        row = doc.to_dict() or {}
+        seller_id = int(row.get("vendor_id") or 0)
+        if not seller_id or seller_id == vendor_id:
+            continue
+        if lots_match_requirement(_text(row.get("product_name")), _text(row.get("category")), title_text, _text(requirement.get("category"))):
+            inventory.setdefault(seller_id, row)
+    for seller_id, row in inventory.items():
+        seller = _vendor(seller_id)
+        product_name = _text(row.get("product_name")) or title_text
+        title, body = render(
+            "match_buyer",
+            _language(seller),
+            quantity=quantity or int(row.get("stock") or 0) or 1,
+            productName=product_name,
+        )
+        deliver(
+            seller_id,
+            "match_buyer",
+            title,
+            body,
+            "requirement",
+            {"target_id": str(requirement_id), "target_name": title_text},
+            event_id=_event_id("match_buyer", requirement_id, seller_id),
+        )
+        matched_sellers.add(seller_id)
+    for vendor in _active_vendors(vendor_id):
+        other_id = int(vendor.get("id") or 0)
+        if other_id in matched_sellers:
+            continue
+        title, body = render(
+            "new_requirement",
+            _language(vendor),
+            product_name=title_text,
+            quantity=quantity,
+            city=city,
+        )
+        deliver(
+            other_id,
+            "new_requirement",
+            title,
+            body,
+            "requirement",
+            {"target_id": str(requirement_id), "target_name": title_text},
+            event_id=_event_id("new_requirement", requirement_id, other_id),
+        )
+    _db().collection("vendors").document(str(vendor_id)).set(
+        {"first_requirement_at": _now().strftime("%Y-%m-%d %H:%M:%S")},
+        merge=True,
+    )
+
+
+def _has_lot(vendor_id: int) -> bool:
+    for doc in _db().collection("products").where("vendor_id", "==", vendor_id).limit(1).stream():
+        return True
+    return False
+
+
+def _has_requirement(vendor_id: int) -> bool:
+    for doc in _db().collection("requirements").where("vendor_id", "==", vendor_id).limit(1).stream():
+        return True
+    return False
+
+
+def _parse_stamp(value: str) -> datetime | None:
+    text = _text(value).replace("T", " ")[:19]
+    if not text:
+        return None
+    try:
+        return datetime.strptime(text, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def _ensure_eligible_at(vendor: dict) -> datetime:
+    stamp = _parse_stamp(_text(vendor.get("eligible_at")))
+    if stamp:
+        return stamp
+    now = _now()
+    _db().collection("vendors").document(str(vendor.get("id"))).set(
+        {"eligible_at": now.strftime("%Y-%m-%d %H:%M:%S")},
+        merge=True,
+    )
+    return now
+
+
+def run_scheduled_jobs(now: datetime | None = None) -> dict:
+    moment = now or _now()
+    local = _ist(moment)
+    sent = {"lot_reminders": 0, "requirement_reminders": 0, "unread": 0, "summary": 0, "queued": 0}
+    _flush_queue(moment, sent)
+    vendors = _active_vendors()
+    if local.hour == 11:
+        for vendor in vendors:
+            vendor_id = int(vendor.get("id") or 0)
+            if _has_lot(vendor_id) or vendor.get("first_lot_at"):
+                continue
+            eligible_at = _ensure_eligible_at(vendor)
+            if moment - eligible_at < timedelta(hours=24):
+                continue
+            day_key = local.strftime("%Y-%m-%d")
+            variant = rotate_index(int(vendor.get("lot_reminder_count") or 0))
+            title, body = render("first_lot", _language(vendor), variant=variant)
+            if deliver(
+                vendor_id,
+                "first_lot",
+                title,
+                body,
+                "upload_lot",
+                {"target_id": "upload", "target_name": "Upload lot"},
+                event_id=_event_id("first_lot", vendor_id, day_key),
+            ):
+                _db().collection("vendors").document(str(vendor_id)).set(
+                    {"lot_reminder_count": int(vendor.get("lot_reminder_count") or 0) + 1},
+                    merge=True,
+                )
+                sent["lot_reminders"] += 1
+    if local.hour == 16:
+        for vendor in vendors:
+            vendor_id = int(vendor.get("id") or 0)
+            if _has_requirement(vendor_id) or vendor.get("first_requirement_at"):
+                continue
+            eligible_at = _ensure_eligible_at(vendor)
+            if moment - eligible_at < timedelta(hours=24):
+                continue
+            day_key = local.strftime("%Y-%m-%d")
+            variant = rotate_index(int(vendor.get("requirement_reminder_count") or 0))
+            title, body = render("first_requirement", _language(vendor), variant=variant)
+            if deliver(
+                vendor_id,
+                "first_requirement",
+                title,
+                body,
+                "post_requirement",
+                {"target_id": "requirement", "target_name": "Post requirement"},
+                event_id=_event_id("first_requirement", vendor_id, day_key),
+            ):
+                _db().collection("vendors").document(str(vendor_id)).set(
+                    {"requirement_reminder_count": int(vendor.get("requirement_reminder_count") or 0) + 1},
+                    merge=True,
+                )
+                sent["requirement_reminders"] += 1
+    _unread_reminders(vendors, moment, local, sent)
+    if local.hour == 19:
+        _daily_summary(vendors, local, sent)
+    return sent
+
+
+def _flush_queue(moment: datetime, sent: dict) -> None:
+    if in_quiet_hours(moment):
+        return
+    stamp = moment.strftime("%Y-%m-%d %H:%M:%S")
+    for doc in _db().collection("notification_queue").where("sent", "==", False).stream():
+        row = doc.to_dict() or {}
+        if _text(row.get("send_at")) > stamp:
+            continue
+        payload = row.get("payload") or {}
+        vendor_id = int(row.get("vendor_id") or 0)
+        try:
+            from push_apns import notify
+
+            notify(
+                [vendor_id],
+                _text(payload.get("title")),
+                _text(payload.get("body")),
+                _text(payload.get("push_type")),
+                payload.get("extra") or {},
+            )
+            doc.reference.update({"sent": True})
+            sent["queued"] += 1
+        except Exception:
+            continue
+
+
+def _unread_reminders(vendors: list[dict], moment: datetime, local: datetime, sent: dict) -> None:
+    cutoff = (moment - timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S")
+    day_key = local.strftime("%Y-%m-%d")
+    unread_by_vendor: dict[int, int] = {}
+    for doc in _db().collection("messages").where("is_read", "==", 0).stream():
+        row = doc.to_dict() or {}
+        created = _text(row.get("created_at"))
+        if created > cutoff:
+            continue
+        receiver = int(row.get("receiver_id") or 0)
+        unread_by_vendor[receiver] = unread_by_vendor.get(receiver, 0) + 1
+    vendor_map = {int(row.get("id") or 0): row for row in vendors}
+    for vendor_id, count in unread_by_vendor.items():
+        vendor = vendor_map.get(vendor_id)
+        if not vendor or count <= 0:
+            continue
+        title, body = render("unread_reminder", _language(vendor), count=count)
+        if deliver(
+            vendor_id,
+            "unread_reminder",
+            title,
+            body,
+            "messages",
+            {"target_id": "messages", "target_name": "Messages"},
+            event_id=_event_id("unread_reminder", vendor_id, day_key),
+        ):
+            sent["unread"] += 1
+
+
+def _daily_summary(vendors: list[dict], local: datetime, sent: dict) -> None:
+    start = local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    start_stamp = start.strftime("%Y-%m-%d %H:%M:%S")
+    lot_count = 0
+    requirement_count = 0
+    for doc in _db().collection("products").where("status", "==", 1).stream():
+        row = doc.to_dict() or {}
+        created = _text(row.get("created_at") or row.get("stock_date"))
+        if created >= start_stamp[:10]:
+            lot_count += 1
+    for doc in _db().collection("requirements").stream():
+        row = doc.to_dict() or {}
+        if _text(row.get("status") or "active") != "active":
+            continue
+        created = _text(row.get("created_at"))
+        if created >= start_stamp:
+            requirement_count += 1
+    if lot_count == 0 and requirement_count == 0:
+        return
+    day_key = local.strftime("%Y-%m-%d")
+    for vendor in vendors:
+        vendor_id = int(vendor.get("id") or 0)
+        title, body = render(
+            "daily_summary",
+            _language(vendor),
+            lotCount=lot_count,
+            requirementCount=requirement_count,
+        )
+        if deliver(
+            vendor_id,
+            "daily_summary",
+            title,
+            body,
+            "market",
+            {"target_id": "market", "target_name": "Market"},
+            event_id=_event_id("daily_summary", vendor_id, day_key),
+        ):
+            sent["summary"] += 1
+
+
+def save_preferences(vendor_id: int, body: dict) -> tuple[dict, int]:
+    vendor = _vendor(vendor_id)
+    if not vendor:
+        return {"success": False, "message": "Vendor not found."}, 404
+    prefs = _prefs(vendor)
+    incoming = body.get("prefs") if isinstance(body.get("prefs"), dict) else body
+    for key in DEFAULT_PREFS:
+        if key in incoming:
+            prefs[key] = bool(incoming.get(key))
+    update = {"notification_prefs": prefs}
+    language = _text(body.get("language") or incoming.get("language"))
+    if language:
+        update["app_language"] = "hi" if language.lower().startswith("hi") else "en"
+    _db().collection("vendors").document(str(vendor_id)).set(update, merge=True)
+    return {"success": True, "prefs": prefs, "language": update.get("app_language") or _language(vendor)}, 200
+
+
+def get_preferences(vendor_id: int) -> tuple[dict, int]:
+    vendor = _vendor(vendor_id)
+    if not vendor:
+        return {"success": False, "message": "Vendor not found."}, 404
+    return {
+        "success": True,
+        "prefs": _prefs(vendor),
+        "language": _language(vendor),
+        "blocked_vendors": vendor.get("blocked_vendors") or [],
+        "muted_conversations": vendor.get("muted_conversations") or [],
+    }, 200
+
+
+def save_language(vendor_id: int, language: str) -> tuple[dict, int]:
+    if not _vendor(vendor_id):
+        return {"success": False, "message": "Vendor not found."}, 404
+    lang = "hi" if _text(language).lower().startswith("hi") else "en"
+    _db().collection("vendors").document(str(vendor_id)).set({"app_language": lang}, merge=True)
+    return {"success": True, "language": lang}, 200
+
+
+def list_inbox(vendor_id: int, kind: str = "", cursor: str = "", limit: int = 20) -> tuple[dict, int]:
+    rows = []
+    for doc in _db().collection("vendor_notifications").where("vendor_id", "==", vendor_id).stream():
+        row = doc.to_dict() or {}
+        if row.get("dismissed"):
+            continue
+        if kind and kind != "all" and _text(row.get("kind")) != kind and not _kind_group(kind, _text(row.get("kind"))):
+            continue
+        row["id"] = doc.id
+        rows.append(row)
+    rows.sort(key=lambda item: _text(item.get("created_at")), reverse=True)
+    if cursor:
+        rows = [row for row in rows if _text(row.get("created_at")) < cursor]
+    page = rows[: max(1, min(limit, 50))]
+    unread = sum(1 for row in rows if not row.get("read"))
+    next_cursor = page[-1]["created_at"] if len(rows) > len(page) else ""
+    return {"success": True, "notifications": page, "unread": unread, "next_cursor": next_cursor}, 200
+
+
+def _kind_group(group: str, kind: str) -> bool:
+    mapping = {
+        "messages": {"chat", "unread_reminder"},
+        "lots": {"new_lot"},
+        "requirements": {"new_requirement"},
+        "matches": {"match_stock", "match_buyer"},
+        "reminders": {"first_lot", "first_requirement", "unread_reminder", "daily_summary"},
+    }
+    return kind in mapping.get(group, set())
+
+
+def mark_read(vendor_id: int, notification_id: str = "", all_items: bool = False) -> tuple[dict, int]:
+    client = _db()
+    if all_items:
+        for doc in client.collection("vendor_notifications").where("vendor_id", "==", vendor_id).stream():
+            doc.reference.update({"read": True})
+        return {"success": True}, 200
+    if not notification_id:
+        return {"success": False, "message": "Notification id is required."}, 422
+    ref = client.collection("vendor_notifications").document(notification_id)
+    snap = ref.get()
+    if not snap.exists or int((snap.to_dict() or {}).get("vendor_id") or 0) != vendor_id:
+        return {"success": False, "message": "Notification not found."}, 404
+    ref.update({"read": True})
+    return {"success": True}, 200
+
+
+def dismiss(vendor_id: int, notification_id: str) -> tuple[dict, int]:
+    ref = _db().collection("vendor_notifications").document(notification_id)
+    snap = ref.get()
+    if not snap.exists or int((snap.to_dict() or {}).get("vendor_id") or 0) != vendor_id:
+        return {"success": False, "message": "Notification not found."}, 404
+    ref.update({"dismissed": True, "read": True})
+    return {"success": True}, 200
+
+
+def set_mute(vendor_id: int, contact_id: int, muted: bool) -> tuple[dict, int]:
+    vendor = _vendor(vendor_id)
+    if not vendor:
+        return {"success": False, "message": "Vendor not found."}, 404
+    current = [int(item) for item in (vendor.get("muted_conversations") or [])]
+    if muted and contact_id not in current:
+        current.append(contact_id)
+    if not muted:
+        current = [item for item in current if item != contact_id]
+    _db().collection("vendors").document(str(vendor_id)).set({"muted_conversations": current}, merge=True)
+    return {"success": True, "muted_conversations": current}, 200
+
+
+def set_block(vendor_id: int, contact_id: int, blocked: bool) -> tuple[dict, int]:
+    vendor = _vendor(vendor_id)
+    if not vendor:
+        return {"success": False, "message": "Vendor not found."}, 404
+    current = [int(item) for item in (vendor.get("blocked_vendors") or [])]
+    if blocked and contact_id not in current:
+        current.append(contact_id)
+    if not blocked:
+        current = [item for item in current if item != contact_id]
+    _db().collection("vendors").document(str(vendor_id)).set({"blocked_vendors": current}, merge=True)
+    return {"success": True, "blocked_vendors": current}, 200
+
+
+def delete_vendor_tokens(vendor_id: int) -> None:
+    for doc in _db().collection("vendor_push_tokens").where("vendor_id", "==", vendor_id).stream():
+        doc.reference.delete()
+
+
+def tick(req) -> tuple[dict, int]:
+    import os
+
+    secret = _text(os.environ.get("NOTIFICATION_TICK_SECRET"))
+    provided = _text(req.headers.get("X-Notification-Tick") or (req.get_json(silent=True) or {}).get("secret"))
+    if secret == "" or provided != secret:
+        return {"success": False, "message": "Tick secret missing or invalid."}, 401
+    result = run_scheduled_jobs()
+    return {"success": True, "result": result}, 200

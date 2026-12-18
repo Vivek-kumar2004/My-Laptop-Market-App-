@@ -7,6 +7,8 @@ private const val KEY_ADMIN_SESSION = "admin_session"
 private const val KEY_WISHLIST = "wishlist"
 private const val KEY_SEEN_ANNOUNCEMENT = "seen_announcement"
 private const val KEY_VENDOR_TUTORIAL = "vendor_flow_tour_seen"
+private const val KEY_APP_LANGUAGE = "app_language"
+private const val KEY_SAVED_LOTS = "saved_lots"
 
 internal actual fun readSessionJson(): String? =
     NSUserDefaults.standardUserDefaults.stringForKey(KEY_SESSION)
@@ -53,6 +55,25 @@ internal actual fun writeVendorTutorialSeen(seen: Boolean) {
 
 internal actual fun readSeenAnnouncement(): String? =
     NSUserDefaults.standardUserDefaults.stringForKey(KEY_SEEN_ANNOUNCEMENT)
+
+internal actual fun readAppLanguage(): String? =
+    NSUserDefaults.standardUserDefaults.stringForKey(KEY_APP_LANGUAGE)
+
+internal actual fun writeAppLanguage(language: String) {
+    NSUserDefaults.standardUserDefaults.setObject(language, forKey = KEY_APP_LANGUAGE)
+}
+
+internal actual fun readSavedLotsJson(): String? =
+    NSUserDefaults.standardUserDefaults.stringForKey(KEY_SAVED_LOTS)
+
+internal actual fun writeSavedLotsJson(json: String?) {
+    val defaults = NSUserDefaults.standardUserDefaults
+    if (json.isNullOrBlank()) {
+        defaults.removeObjectForKey(KEY_SAVED_LOTS)
+    } else {
+        defaults.setObject(json, forKey = KEY_SAVED_LOTS)
+    }
+}
 
 internal actual fun writeSeenAnnouncement(message: String?) {
     val defaults = NSUserDefaults.standardUserDefaults

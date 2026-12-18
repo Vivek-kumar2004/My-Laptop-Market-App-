@@ -952,8 +952,10 @@ def delete_account(body: dict) -> tuple[dict, int]:
     _delete_stored_image(_text(vendor.get("logo")))
     _delete_stored_image(_text(vendor.get("shop_photo")))
     from password_reset import clear as clear_password_otp
+    from notification_engine import delete_vendor_tokens
 
     clear_password_otp(vendor_id)
+    delete_vendor_tokens(vendor_id)
     release_vendor_keys(vendor)
     label = vendor.get("shop_name") or vendor.get("username")
     vendor["_ref"].delete()

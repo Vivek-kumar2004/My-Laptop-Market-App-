@@ -31,6 +31,8 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GridView
@@ -57,9 +59,16 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.mylaptopmarket.network.SessionManager
 import com.mylaptopmarket.ui.components.ListingDate
+import com.mylaptopmarket.util.unitCountLabel
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.CircularProgressIndicator
+import com.mylaptopmarket.util.unreadBadgeLabel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -131,7 +140,7 @@ fun AppHeader(store: PreviewStore, savedAction: Boolean = false) {
         Row(
             modifier = Modifier
                 .weight(1f)
-                .clickable { store.tab(PreviewRoute.Home) },
+                .clickable { store.tab(PreviewRoute.Market) },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LogoMark()
@@ -145,26 +154,18 @@ fun AppHeader(store: PreviewStore, savedAction: Boolean = false) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (savedAction) {
-            HeaderIcon(Icons.Outlined.FavoriteBorder, "Saved lots") { store.tab(PreviewRoute.Saved) }
-            Spacer(Modifier.width(8.dp))
-        } else {
-            Box(
-                modifier = Modifier
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .clickable { store.hindi = !store.hindi }
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("EN / हिंदी", fontSize = 10.sp, color = PreviewColor.Muted)
-                    Text(if (store.hindi) "हिंदी" else "English", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = PreviewColor.BlueDeep)
+        HeaderIcon(Icons.Outlined.FavoriteBorder, "Saved lots") { store.tab(PreviewRoute.Saved) }
+        Spacer(Modifier.width(4.dp))
+        BadgedBox(
+            badge = {
+                val label = unreadBadgeLabel(store.unreadNotifications)
+                if (label.isNotBlank()) {
+                    Badge { Text(label) }
                 }
             }
-            Spacer(Modifier.width(8.dp))
+        ) {
+            HeaderIcon(Icons.Outlined.Notifications, "Notifications") { store.open(PreviewRoute.Notifications) }
         }
-        HeaderIcon(Icons.Outlined.Notifications, "Notifications") { store.open(PreviewRoute.Notifications) }
     }
 }
 
@@ -192,15 +193,15 @@ fun AppMenu(store: PreviewStore) {
             Text("Menu", fontWeight = FontWeight.Bold, fontSize = 22.sp, color = PreviewColor.Ink)
             Text(session?.shopName ?: "Log in from Profile", color = PreviewColor.Muted, fontSize = 13.sp)
             Spacer(Modifier.height(16.dp))
-            MenuRow(
-                Icons.Outlined.Email,
-                "Message",
-                badge = store.unreadMessages,
-            ) { store.openFromMenu(PreviewRoute.Messages(null)) }
+            MenuRow(Icons.Outlined.Language, "English / हिंदी") {
+                store.hindi = !store.hindi
+                store.menuOpen = false
+            }
             MenuRow(Icons.Outlined.ShoppingBag, "My stock") { store.openFromMenu(PreviewRoute.MyStock) }
             MenuRow(Icons.Outlined.List, "Requirement") { store.openFromMenu(PreviewRoute.Requirements) }
             MenuRow(Icons.Outlined.CheckCircle, "Partner Verification") { store.openFromMenu(PreviewRoute.PartnerVerification) }
             MenuRow(Icons.Outlined.Favorite, "Fav dealer") { store.openFromMenu(PreviewRoute.FavDealers) }
+            MenuRow(Icons.Outlined.Notifications, "Notification settings") { store.openFromMenu(PreviewRoute.NotificationSettings) }
             Spacer(Modifier.weight(1f))
             if (session != null) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(PreviewColor.Line))
@@ -212,7 +213,7 @@ fun AppMenu(store: PreviewStore) {
                 ) {
                     SessionManager.logout()
                     store.menuOpen = false
-                    store.tab(PreviewRoute.Home)
+                    store.tab(PreviewRoute.Market)
                     store.show("Logged out")
                 }
             }
@@ -249,7 +250,7 @@ private fun MenuRow(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    if (badge > 9) "9+" else badge.toString(),
+                    unreadBadgeLabel(badge),
                     color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -473,12 +474,31 @@ fun LotPhoto(lot: Lot, modifier: Modifier = Modifier, onPlay: (() -> Unit)? = nu
         return
     }
     Box(modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFFE7EEF6))) {
-        AsyncImage(
-            model = lot.imageUrl,
-            contentDescription = lot.name,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
+        var failed by remember { mutableStateOf(false) }
+        var loading by remember { mutableStateOf(true) }
+        if (failed) {
+            LaptopArt(lot.brand, Modifier.fillMaxSize(), onPlay)
+        } else {
+            AsyncImage(
+                model = lot.imageUrl,
+                contentDescription = lot.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                onLoading = { loading = true },
+                onSuccess = { loading = false },
+                onError = {
+                    loading = false
+                    failed = true
+                },
+            )
+            if (loading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.align(Alignment.Center).size(22.dp),
+                    strokeWidth = 2.dp,
+                    color = PreviewColor.Blue,
+                )
+            }
+        }
         if (onPlay != null) {
             Box(
                 modifier = Modifier
@@ -509,7 +529,7 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
             .padding(10.dp),
     ) {
         Box {
-            LotPhoto(lot, Modifier.fillMaxWidth().height(96.dp))
+            LotPhoto(lot, Modifier.fillMaxWidth().height(108.dp))
             Icon(
                 if (saved) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
                 contentDescription = "Save",
@@ -525,11 +545,6 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
             )
         }
         Spacer(Modifier.height(8.dp))
-        Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.CenterStart) {
-            if (lot.stockDate.isNotBlank() || lot.isNewLot) {
-                ListingDate(lot.stockDate, lot.isNewLot)
-            }
-        }
         Text(
             lot.name.ifBlank { " " },
             fontWeight = FontWeight.Bold,
@@ -540,46 +555,13 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            listOf(lot.cpu, lot.generation).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { lot.category.ifBlank { " " } },
-            fontSize = 12.sp,
-            color = PreviewColor.Muted,
-            minLines = 1,
+            rupee(lot.price),
+            fontWeight = FontWeight.Bold,
+            fontSize = 15.sp,
+            color = PreviewColor.Ink,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
-        val memory = listOf(lot.ram, lot.storage).filter { it.isNotBlank() }.joinToString(" · ")
-        Text(
-            memory.ifBlank { " " },
-            fontSize = 12.sp,
-            color = if (memory.isBlank()) Color.Transparent else PreviewColor.Muted,
-            minLines = 1,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(6.dp))
-        Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.CenterStart) {
-            if (lot.gradeA > 0 || lot.gradeB > 0) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    GradeChip("A: ${lot.gradeA}", amber = false)
-                    GradeChip("B: ${lot.gradeB}", amber = true)
-                }
-            } else if (lot.category.isNotBlank()) {
-                GradeChip(lot.category, amber = false)
-            }
-        }
-        Text("${lot.units} units", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = PreviewColor.Blue, maxLines = 1)
-        Text(rupee(lot.price), fontWeight = FontWeight.Bold, fontSize = 16.sp, color = PreviewColor.Ink, maxLines = 1)
-        Text("/unit", fontSize = 11.sp, color = PreviewColor.Muted, maxLines = 1)
-        Text("${rupee(lot.price * lot.units)} total", fontSize = 11.sp, color = PreviewColor.Muted, maxLines = 1)
-        Text(
-            lot.city.ifBlank { " " },
-            fontSize = 12.sp,
-            color = PreviewColor.Muted,
-            minLines = 2,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(6.dp))
+        Text(unitCountLabel(lot.units), fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = PreviewColor.Blue, maxLines = 1)
         Text(
             dealer.name.ifBlank { " " },
             fontSize = 12.sp,
@@ -591,15 +573,13 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
             modifier = Modifier.clickable { store.open(PreviewRoute.DealerProfile(dealer.id)) },
         )
         Text(
-            "Verified",
-            fontSize = 12.sp,
+            if (dealer.verified) "Verified" else lot.city.ifBlank { " " },
+            fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (dealer.verified) PreviewColor.Blue else Color.Transparent,
+            color = if (dealer.verified) PreviewColor.Blue else PreviewColor.Muted,
             maxLines = 1,
         )
         Spacer(Modifier.height(8.dp))
-        PrimaryButton("Make Offer") { store.open(PreviewRoute.MakeOffer(lot.id)) }
-        Spacer(Modifier.height(6.dp))
         OutlineButton("View Lot") { store.open(PreviewRoute.LotDetail(lot.id)) }
     }
 }
@@ -607,8 +587,8 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
 @Composable
 fun BottomNav(store: PreviewStore) {
     val items = listOf(
-        Triple("Home", store.t("Home", "होम"), Icons.Filled.GridView),
         Triple("Market", store.t("Market", "मार्केट"), Icons.Filled.ShoppingBag),
+        Triple("Messages", store.t("Messages", "संदेश"), Icons.Outlined.ChatBubbleOutline),
         Triple("Sell", "Sell", Icons.Filled.Add),
         Triple("Shorts", store.t("Shorts", "शॉर्ट्स"), Icons.Filled.PlayArrow),
         Triple("Profile", "Profile", Icons.Filled.Person),
@@ -616,8 +596,8 @@ fun BottomNav(store: PreviewStore) {
     NavigationBar(containerColor = Color.White) {
         items.forEach { (key, label, icon) ->
             val selected = when (key) {
-                "Home" -> store.route is PreviewRoute.Home
                 "Market" -> store.route is PreviewRoute.Market || store.route is PreviewRoute.Saved
+                "Messages" -> store.route is PreviewRoute.Messages && store.stack.size == 1
                 "Shorts" -> store.route is PreviewRoute.Videos
                 "Profile" -> store.route is PreviewRoute.Profile
                 else -> false
@@ -626,14 +606,23 @@ fun BottomNav(store: PreviewStore) {
                 selected = selected,
                 onClick = {
                     when (key) {
-                        "Home" -> store.tab(PreviewRoute.Home)
                         "Market" -> store.tab(PreviewRoute.Market)
+                        "Messages" -> store.tab(PreviewRoute.Messages(null))
                         "Sell" -> store.open(PreviewRoute.Sell)
                         "Shorts" -> store.tab(PreviewRoute.Videos())
-                        "Profile" -> store.open(PreviewRoute.Profile)
+                        "Profile" -> store.tab(PreviewRoute.Profile)
                     }
                 },
-                icon = { Icon(icon, contentDescription = label) },
+                icon = {
+                    val badge = unreadBadgeLabel(store.unreadMessages)
+                    if (key == "Messages" && badge.isNotBlank()) {
+                        BadgedBox(badge = { Badge(containerColor = PreviewColor.Danger) { Text(badge, color = Color.White) } }) {
+                            Icon(icon, contentDescription = label)
+                        }
+                    } else {
+                        Icon(icon, contentDescription = label)
+                    }
+                },
                 label = {
                     Text(
                         label,
