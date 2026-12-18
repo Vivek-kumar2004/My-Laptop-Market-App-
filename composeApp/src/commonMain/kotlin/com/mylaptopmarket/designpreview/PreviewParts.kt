@@ -716,12 +716,14 @@ fun DealerLogo(dealer: Dealer, size: Dp = 22.dp) {
 
 @Composable
 fun BottomNav(store: PreviewStore, rail: Boolean = false) {
+    val session by SessionManager.currentSession.collectAsState()
+    val profileLogo = session?.logoUrl
     val tabs = listOf(
         com.mylaptopmarket.ui.adaptive.AdaptiveTab("Market", store.t("Market", "मार्केट"), Icons.Filled.ShoppingBag, store.route is PreviewRoute.Market || store.route is PreviewRoute.Saved),
         com.mylaptopmarket.ui.adaptive.AdaptiveTab("Messages", store.t("Messages", "संदेश"), Icons.Outlined.ChatBubbleOutline, store.route is PreviewRoute.Messages && store.stack.size == 1, store.unreadMessages),
         com.mylaptopmarket.ui.adaptive.AdaptiveTab("Sell", "Sell", Icons.Filled.Add, store.route is PreviewRoute.Sell),
         com.mylaptopmarket.ui.adaptive.AdaptiveTab("Shorts", store.t("Shorts", "शॉर्ट्स"), Icons.Filled.PlayArrow, store.route is PreviewRoute.Videos),
-        com.mylaptopmarket.ui.adaptive.AdaptiveTab("Profile", "Profile", Icons.Filled.Person, store.route is PreviewRoute.Profile),
+        com.mylaptopmarket.ui.adaptive.AdaptiveTab("Profile", "Profile", Icons.Filled.Person, store.route is PreviewRoute.Profile, avatarUrl = profileLogo),
     )
     val select: (String) -> Unit = { key ->
         when (key) {

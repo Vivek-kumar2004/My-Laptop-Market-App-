@@ -37,9 +37,15 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -106,6 +112,7 @@ data class AdaptiveTab(
     val icon: ImageVector,
     val selected: Boolean,
     val badge: Int = 0,
+    val avatarUrl: String? = null,
 )
 
 @Composable
@@ -126,7 +133,7 @@ fun AdaptiveBottomNavigation(
                     },
                     icon = {
                         AdaptiveNotificationBadge(tab.badge) {
-                            Icon(tab.icon, contentDescription = tab.label, modifier = Modifier.size(22.dp))
+                            ProfileTabIcon(tab)
                         }
                     },
                     label = {
@@ -167,7 +174,7 @@ fun AdaptiveNavigationRail(
                 },
                 icon = {
                     AdaptiveNotificationBadge(tab.badge) {
-                        Icon(tab.icon, contentDescription = tab.label)
+                        ProfileTabIcon(tab, size = 24.dp)
                     }
                 },
                 label = {
@@ -185,6 +192,38 @@ fun AdaptiveNavigationRail(
 
 @Composable
 expect fun IosAdaptiveTabBar(tabs: List<AdaptiveTab>, onSelect: (String) -> Unit)
+
+@Composable
+private fun ProfileTabIcon(tab: AdaptiveTab, size: androidx.compose.ui.unit.Dp = 22.dp) {
+    val logo = tab.avatarUrl?.takeIf { isUploadedDealerLogo(it) }
+    var failed by remember(logo) { mutableStateOf(false) }
+    if (logo == null || failed) {
+        Icon(tab.icon, contentDescription = tab.label, modifier = Modifier.size(size))
+        return
+    }
+    AsyncImage(
+        model = logo,
+        contentDescription = tab.label,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .then(
+                if (tab.selected) {
+                    Modifier.border(1.5.dp, PreviewColor.Blue, CircleShape)
+                } else {
+                    Modifier
+                },
+            ),
+        onError = { failed = true },
+    )
+}
+
+fun isUploadedDealerLogo(url: String?): Boolean {
+    if (url.isNullOrBlank()) return false
+    val lower = url.lowercase()
+    return !lower.contains("mylaptoplogo") && !lower.contains("refurbit-logo") && !lower.contains("no-image")
+}
 
 @Composable
 fun AdaptiveButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
