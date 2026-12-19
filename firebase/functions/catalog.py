@@ -114,6 +114,13 @@ def format_product(product: dict, vendor: dict, include_vendor: bool, for_web: b
             "front_image": front,
             "has_stock_sheet": bool(product.get("has_stock_sheet")),
             "vendor_shop_trusted": _trusted(vendor),
+            "ssd": _text(product.get("ssd")),
+            "condition": _text(product.get("condition")),
+            "price_type": _text(product.get("price_type")),
+            "processor": _text(product.get("processor")),
+            "generation": _text(product.get("generation")),
+            "ram": _text(product.get("ram")),
+            "min_order": int(product.get("min_order") or 0),
         }
     else:
         item = {
@@ -143,6 +150,13 @@ def format_product(product: dict, vendor: dict, include_vendor: bool, for_web: b
             "vendor_state": vendor.get("state") or "",
             "vendor_city": vendor.get("location") or "",
             "vendor_logo_url": _logo_url(vendor),
+            "ssd": _text(product.get("ssd")),
+            "condition": _text(product.get("condition")),
+            "price_type": _text(product.get("price_type")),
+            "processor": _text(product.get("processor")),
+            "generation": _text(product.get("generation")),
+            "ram": _text(product.get("ram")),
+            "min_order": int(product.get("min_order") or 0),
         }
     if include_vendor:
         item.update(

@@ -412,7 +412,7 @@ fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+        overflow = TextOverflow.Visible,
         softWrap = false,
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
@@ -654,7 +654,7 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(rupee(lot.price), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = PreviewColor.Ink, maxLines = 1)
+            Text(priceLabel(lot.price, lot.priceType), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = PreviewColor.Ink, maxLines = 1)
             if (lot.units > 0) {
                 Text(unitCountLabel(lot.units), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = PreviewColor.Blue, maxLines = 1)
             }
@@ -729,7 +729,7 @@ fun BottomNav(store: PreviewStore, rail: Boolean = false) {
         when (key) {
             "Market" -> store.tab(PreviewRoute.Market)
             "Messages" -> store.tab(PreviewRoute.Messages(null))
-            "Sell" -> store.open(PreviewRoute.Sell)
+            "Sell" -> store.tab(PreviewRoute.Sell)
             "Shorts" -> store.tab(PreviewRoute.Videos())
             "Profile" -> store.tab(PreviewRoute.Profile)
         }

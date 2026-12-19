@@ -239,7 +239,7 @@ def _delete_stored_image(value: str) -> None:
 
 
 def read_stored_image(folder: str, name: str):
-    from flask import Response
+    from flask import Response, request
 
     if folder not in {"products", "vendors"} or not re.fullmatch(r"[A-Za-z0-9._-]+", name):
         return Response("Not found", status=404)
@@ -248,9 +248,36 @@ def read_stored_image(folder: str, name: str):
         return Response("Not found", status=404)
     blob.reload()
     data = blob.download_as_bytes()
-    response = Response(data, status=200, mimetype=blob.content_type or "application/octet-stream")
-    response.headers["Cache-Control"] = "public, max-age=86400"
-    response.headers["Access-Control-Allow-Origin"] = "*"
+    mime = blob.content_type or "application/octet-stream"
+    size = len(data)
+    headers = {
+        "Cache-Control": "public, max-age=86400",
+        "Access-Control-Allow-Origin": "*",
+        "Accept-Ranges": "bytes",
+        "Content-Length": str(size),
+    }
+    if request.method == "HEAD":
+        response = Response(status=200, mimetype=mime)
+        response.headers.extend(headers)
+        return response
+    range_header = (request.headers.get("Range") or "").strip()
+    if range_header.startswith("bytes=") and size > 0:
+        start_text, _, end_text = range_header[6:].partition("-")
+        try:
+            start = int(start_text) if start_text else 0
+            end = int(end_text) if end_text else size - 1
+        except ValueError:
+            start, end = 0, size - 1
+        start = max(0, min(start, size - 1))
+        end = max(start, min(end, size - 1))
+        chunk = data[start:end + 1]
+        response = Response(chunk, status=206, mimetype=mime)
+        response.headers.extend(headers)
+        response.headers["Content-Length"] = str(len(chunk))
+        response.headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+        return response
+    response = Response(data, status=200, mimetype=mime)
+    response.headers.extend(headers)
     return response
 
 
@@ -323,6 +350,13 @@ def add_product(req, vendor_id: int | None = None) -> tuple[dict, int]:
         "front_image": front,
         "status": int(status) if status.lstrip("-").isdigit() else 1,
         "has_stock_sheet": False,
+        "ssd": _field(req, "ssd") or None,
+        "condition": _field(req, "condition") or None,
+        "price_type": _field(req, "price_type") or None,
+        "processor": _field(req, "processor") or None,
+        "generation": _field(req, "generation") or None,
+        "ram": _field(req, "ram") or None,
+        "min_order": int(_field(req, "min_order")) if _field(req, "min_order").isdigit() else 0,
     }
     firestore.client().collection("products").document(str(product_id)).set(doc)
     from alerts import product_posted
@@ -406,6 +440,13 @@ def update_product(req, product_id: int, vendor_id: int | None = None) -> tuple[
             "images": images,
             "front_image": front,
             "status": int(status) if status.lstrip("-").isdigit() else int(product.get("status") or 1),
+            "ssd": _field(req, "ssd") or product.get("ssd"),
+            "condition": _field(req, "condition") or product.get("condition"),
+            "price_type": _field(req, "price_type") or product.get("price_type") or None,
+            "processor": _field(req, "processor") or product.get("processor"),
+            "generation": _field(req, "generation") or product.get("generation"),
+            "ram": _field(req, "ram") or product.get("ram"),
+            "min_order": int(_field(req, "min_order")) if _field(req, "min_order").isdigit() else int(product.get("min_order") or 0),
         }
     )
     return {"status": True, "message": "Product updated successfully", "data": {"id": product_id}}, 200
@@ -423,6 +464,12 @@ def delete_product(req, product_id: int) -> tuple[dict, int]:
     _delete_stored_image(_text(product.get("front_image")))
     _delete_sheet_blob(product_id)
     product["_ref"].delete()
+    try:
+        from shorts import unlink_product_shorts
+
+        unlink_product_shorts(product_id)
+    except Exception:
+        pass
     return {"status": True, "message": "Product deleted successfully"}, 200
 
 

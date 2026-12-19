@@ -26,7 +26,14 @@ data class Product(
     val shopTrusted: Boolean = false,
     val gstVerified: Boolean = false,
     val vendorState: String = "",
-    val vendorCity: String = ""
+    val vendorCity: String = "",
+    val ssd: String = "",
+    val condition: String = "",
+    val priceType: String = "",
+    val processor: String = "",
+    val generation: String = "",
+    val ram: String = "",
+    val minOrder: Int = 0,
 )
 
 @Serializable

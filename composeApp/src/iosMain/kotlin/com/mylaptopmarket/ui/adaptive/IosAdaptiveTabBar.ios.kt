@@ -1,119 +1,139 @@
 package com.mylaptopmarket.ui.adaptive
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.interop.UIKitView
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import platform.Foundation.NSData
-import platform.Foundation.NSURL
-import platform.Foundation.dataWithContentsOfURL
-import platform.UIKit.UIImage
-import platform.UIKit.UIImageRenderingMode
-import platform.UIKit.UITabBar
-import platform.UIKit.UITabBarAppearance
-import platform.UIKit.UITabBarDelegateProtocol
-import platform.UIKit.UITabBarItem
-import platform.darwin.NSObject
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.mylaptopmarket.designpreview.PreviewColor
 
-@OptIn(ExperimentalForeignApi::class)
+/**
+ * iOS tab bar.
+ *
+ * A standalone UITabBar hosted in Compose UIKitView laid out incorrectly on
+ * iOS 26/27: item titles drew on top of the icons, and the dealer photo
+ * overflowed the Profile slot. This bar keeps the required destinations,
+ * icon-above-label order, badges, and home-indicator clearance.
+ */
 @Composable
 actual fun IosAdaptiveTabBar(tabs: List<AdaptiveTab>, onSelect: (String) -> Unit) {
-    val delegate = remember(tabs.map { it.key }) {
-        TabDelegate(tabs.map { it.key }, onSelect)
-    }
-    val profileLogo = tabs.firstOrNull { it.key == "Profile" }?.avatarUrl?.takeIf { isUploadedDealerLogo(it) }
-    var profileImage by remember(profileLogo) { mutableStateOf<UIImage?>(null) }
-    LaunchedEffect(profileLogo) {
-        profileImage = if (profileLogo == null) {
-            null
-        } else {
-            withContext(Dispatchers.Default) { logoImage(profileLogo) }
+    val reduceTransparency = prefersReducedTransparency()
+    val barColor = if (reduceTransparency) Color.White else Color.White.copy(alpha = 0.96f)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(barColor)
+            .windowInsetsPadding(WindowInsets.navigationBars),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .background(Color(0xFFD5DEE8)),
+        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .padding(horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEach { tab ->
+                val selected = tab.selected
+                val tint = if (selected) PreviewColor.Blue else Color(0xFF687786)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable {
+                            hapticSelect()
+                            onSelect(tab.key)
+                        }
+                        .semantics {
+                            role = Role.Tab
+                            contentDescription = tab.label
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    BadgedBox(
+                        badge = {
+                            if (tab.badge > 0) {
+                                Badge { Text(if (tab.badge > 99) "99+" else tab.badge.toString()) }
+                            }
+                        },
+                    ) {
+                        TabGlyph(tab, selected, tint)
+                    }
+                    Text(
+                        tab.label,
+                        color = tint,
+                        fontSize = 10.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
         }
     }
-    val reduceTransparency = prefersReducedTransparency()
-    UIKitView(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .height(56.dp),
-        factory = {
-            UITabBar().apply {
-                this.delegate = delegate
-                applyReadableAppearance(reduceTransparency)
-                items = tabs.mapIndexed { index, tab ->
-                    UITabBarItem(title = tab.label, image = UIImage.systemImageNamed(symbolFor(tab.key)), tag = index.toLong()).also { item ->
-                        if (tab.badge > 0) item.badgeValue = if (tab.badge > 99) "99+" else tab.badge.toString()
-                    }
-                }
-                selectedItem = items?.getOrNull(tabs.indexOfFirst { it.selected }.coerceAtLeast(0)) as? UITabBarItem
-            }
-        },
-        update = { view ->
-            val bar = view as UITabBar
-            bar.delegate = delegate
-            bar.applyReadableAppearance(reduceTransparency)
-            tabs.forEachIndexed { index, tab ->
-                val item = bar.items?.getOrNull(index) as? UITabBarItem ?: return@forEachIndexed
-                item.title = tab.label
-                if (tab.key == "Profile") {
-                    val photo = profileImage?.imageWithRenderingMode(UIImageRenderingMode.UIImageRenderingModeAlwaysOriginal)
-                    item.image = photo ?: UIImage.systemImageNamed(symbolFor(tab.key))
-                    item.selectedImage = photo ?: UIImage.systemImageNamed(symbolFor(tab.key))
-                }
-                item.badgeValue = when {
-                    tab.badge <= 0 -> null
-                    tab.badge > 99 -> "99+"
-                    else -> tab.badge.toString()
-                }
-            }
-            val selected = tabs.indexOfFirst { it.selected }
-            if (selected >= 0) {
-                bar.selectedItem = bar.items?.getOrNull(selected) as? UITabBarItem
-            }
-        },
-    )
 }
 
-@OptIn(ExperimentalForeignApi::class)
-private fun UITabBar.applyReadableAppearance(reduceTransparency: Boolean) {
-    if (!reduceTransparency) return
-    val appearance = UITabBarAppearance().apply { configureWithOpaqueBackground() }
-    standardAppearance = appearance
-    scrollEdgeAppearance = appearance
-}
-
-@OptIn(ExperimentalForeignApi::class)
-private fun logoImage(url: String): UIImage? {
-    val location = NSURL.URLWithString(url) ?: return null
-    val data = NSData.dataWithContentsOfURL(location) ?: return null
-    return UIImage.imageWithData(data)
-}
-
-private fun symbolFor(key: String): String = when (key) {
-    "Market" -> "bag"
-    "Messages" -> "bubble.left"
-    "Sell" -> "plus.circle"
-    "Shorts" -> "play.rectangle"
-    else -> "person"
-}
-
-private class TabDelegate(
-    private val keys: List<String>,
-    private val onSelect: (String) -> Unit,
-) : NSObject(), UITabBarDelegateProtocol {
-    override fun tabBar(tabBar: UITabBar, didSelectItem: UITabBarItem) {
-        hapticSelect()
-        keys.getOrNull(didSelectItem.tag.toInt())?.let(onSelect)
+@Composable
+private fun TabGlyph(tab: AdaptiveTab, selected: Boolean, tint: Color) {
+    val logo = tab.avatarUrl?.takeIf { isUploadedDealerLogo(it) }
+    if (tab.key == "Profile" && logo != null) {
+        AsyncImage(
+            model = logo,
+            contentDescription = tab.label,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(25.dp)
+                .clip(CircleShape)
+                .then(
+                    if (selected) Modifier.border(1.5.dp, PreviewColor.Blue, CircleShape)
+                    else Modifier.border(1.dp, Color(0xFFD5DEE8), CircleShape),
+                ),
+        )
+        return
     }
+    Icon(
+        imageVector = tab.icon,
+        contentDescription = null,
+        tint = tint,
+        modifier = Modifier.size(24.dp),
+    )
 }

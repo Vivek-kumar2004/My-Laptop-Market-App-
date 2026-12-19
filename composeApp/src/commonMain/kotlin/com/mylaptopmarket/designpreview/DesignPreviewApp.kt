@@ -196,6 +196,8 @@ fun DesignPreviewApp(
         try {
             val (lots, shops) = productsToCatalog(products.getAllProducts())
             store.applyCatalog(lots, shops)
+            val remoteShorts = runCatching { products.listShorts() }.getOrDefault(emptyList())
+            store.shorts = shortsToLots(remoteShorts, lots).ifEmpty { catalogShorts(lots) }
             store.liveRequirements = runCatching {
                 requirementGroupsToPreview(requirements.getFeed(SessionManager.currentSession.value?.id))
             }.getOrDefault(emptyList())
@@ -208,8 +210,23 @@ fun DesignPreviewApp(
             store.ready = true
         }
     }
-    LaunchedEffect(deepLinkUri) {
+    LaunchedEffect(deepLinkUri, store.ready) {
         val uri = deepLinkUri ?: return@LaunchedEffect
+        if (uri.startsWith("mylaptopmarket://shorts") || uri.startsWith("mylaptopmarket://product")) {
+            if (!store.ready) return@LaunchedEffect
+            if (uri.startsWith("mylaptopmarket://shorts")) {
+                val id = uri.substringAfter("id=", "").substringBefore("&").ifBlank { null }
+                store.tab(PreviewRoute.Videos(id))
+            } else {
+                val id = uri.substringAfter("id=", "").substringBefore("&")
+                if (id.isNotBlank()) {
+                    store.open(PreviewRoute.LotDetail(id))
+                    if (uri.contains("viewer=1")) store.photoViewerId = id
+                }
+            }
+            onDeepLinkConsumed()
+            return@LaunchedEffect
+        }
         if (uri.startsWith("mylaptopmarket://auth")) {
             val code = uri.substringAfter("code=", "").substringBefore("&")
             if (code.isBlank()) {
@@ -259,6 +276,7 @@ fun DesignPreviewApp(
     val showTabs = store.route is PreviewRoute.Market ||
         store.route is PreviewRoute.Saved ||
         store.route is PreviewRoute.Profile ||
+        store.route is PreviewRoute.Sell ||
         (store.route is PreviewRoute.Messages && store.stack.size == 1) ||
         (store.route is PreviewRoute.Videos && store.stack.size == 1)
     val tab = tabSlot(store.route)
@@ -296,12 +314,24 @@ fun DesignPreviewApp(
                     if (com.mylaptopmarket.ui.adaptive.isIosPlatform() && store.stack.size > 1) {
                         Modifier.pointerInput(store.stack.size) {
                             var dragged = 0f
+                            var fromEdge = false
                             detectHorizontalDragGestures(
-                                onDragEnd = {
-                                    if (dragged > 96f) store.back()
+                                onDragStart = { start ->
+                                    fromEdge = start.x <= 28.dp.toPx()
                                     dragged = 0f
                                 },
-                                onHorizontalDrag = { _, amount -> dragged += amount },
+                                onDragEnd = {
+                                    if (fromEdge && dragged > 72f) store.back()
+                                    dragged = 0f
+                                    fromEdge = false
+                                },
+                                onDragCancel = {
+                                    dragged = 0f
+                                    fromEdge = false
+                                },
+                                onHorizontalDrag = { _, amount ->
+                                    if (fromEdge) dragged += amount
+                                },
                             )
                         }
                     } else {
@@ -332,6 +362,7 @@ fun DesignPreviewApp(
                 PreviewRoute.Settings -> SettingsScreen(store)
                 is PreviewRoute.Videos -> VideosScreen(store)
                 is PreviewRoute.LotDetail -> LotDetailScreen(store, store.lot(route.id))
+                is PreviewRoute.EditLot -> EditLotScreen(store, store.lot(route.id))
                 is PreviewRoute.MakeOffer -> OfferScreen(store, store.lot(route.id))
                 PreviewRoute.MyOffers -> MyOffersScreen(store)
                 PreviewRoute.Filters -> FilterScreen(store)

@@ -37,7 +37,14 @@ data class ProductResponse(
     @SerialName("vendor_gst_verified") val vendorGstVerified: Int? = null,
     @SerialName("vendor_gstin") val vendorGstin: String? = null,
     @SerialName("vendor_state") val vendorState: String? = null,
-    @SerialName("vendor_city") val vendorCity: String? = null
+    @SerialName("vendor_city") val vendorCity: String? = null,
+    @SerialName("ssd") val ssd: String? = null,
+    @SerialName("condition") val condition: String? = null,
+    @SerialName("price_type") val priceType: String? = null,
+    @SerialName("processor") val processor: String? = null,
+    @SerialName("generation") val generation: String? = null,
+    @SerialName("ram") val ram: String? = null,
+    @SerialName("min_order") val minOrder: Int? = null,
 )
 
 @Serializable

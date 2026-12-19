@@ -1,3 +1,5 @@
+// xcode: set sdk=iOS
+
 import SwiftUI
 import UIKit
 import AVFoundation
@@ -19,13 +21,39 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         }
         if isDesignPreview { return true }
         UNUserNotificationCenter.current().delegate = self
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
-            guard granted else { return }
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            switch settings.authorizationStatus {
+            case .authorized, .provisional, .ephemeral:
+                DispatchQueue.main.async {
+                    UIApplication.shared.registerForRemoteNotifications()
+                }
+            case .notDetermined:
+                UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                    guard granted else { return }
+                    DispatchQueue.main.async {
+                        UIApplication.shared.registerForRemoteNotifications()
+                    }
+                }
+            default:
+                break
+            }
+        }
+        if let remote = launchOptions?[.remoteNotification] as? [AnyHashable: Any] {
+            openRemoteNotification(remote)
+        }
+        return true
+    }
+
+    func applicationDidBecomeActive(_ application: UIApplication) {
+        guard !isAdminApp, !isDesignPreview else { return }
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            guard settings.authorizationStatus == .authorized
+                    || settings.authorizationStatus == .provisional
+                    || settings.authorizationStatus == .ephemeral else { return }
             DispatchQueue.main.async {
                 UIApplication.shared.registerForRemoteNotifications()
             }
         }
-        return true
     }
 
     func application(
@@ -49,7 +77,21 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         _ application: UIApplication,
         didFailToRegisterForRemoteNotificationsWithError error: Error
     ) {
-        print("Admin APNs register failed: \(error.localizedDescription)")
+        print("APNs registration failed: \(error.localizedDescription)")
+    }
+
+    private func openRemoteNotification(_ info: [AnyHashable: Any]) {
+        let type = Self.text(info["type"])
+        guard !type.isEmpty else { return }
+        if isAdminApp {
+            AdminPushBridge.shared.onOpen(target: type)
+        } else {
+            VendorPushBridge.shared.onOpen(
+                type: type,
+                targetId: Self.text(info["target_id"]),
+                targetName: Self.text(info["target_name"])
+            )
+        }
     }
 
     func userNotificationCenter(
@@ -116,6 +158,11 @@ struct iOSApp: App {
         if !bundleId.contains("designpreview") {
             FloorDeskSpeech.shared.install()
         }
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
+        if let index = CommandLine.arguments.firstIndex(of: "-MLMRoute"),
+           CommandLine.arguments.indices.contains(index + 1) {
+            IosDeepLinkBus.shared.publish(uri: CommandLine.arguments[index + 1])
+        }
     }
 
     var body: some Scene {
@@ -123,6 +170,12 @@ struct iOSApp: App {
             ContentView()
                 .onOpenURL { url in
                     IosDeepLinkBus.shared.publish(uri: url.absoluteString)
+                }
+                .onAppear {
+                    if let index = CommandLine.arguments.firstIndex(of: "-MLMRoute"),
+                       CommandLine.arguments.indices.contains(index + 1) {
+                        IosDeepLinkBus.shared.publish(uri: CommandLine.arguments[index + 1])
+                    }
                 }
                 .task {
                     storeUpdateURL = await StoreUpdate.newerVersionURL()

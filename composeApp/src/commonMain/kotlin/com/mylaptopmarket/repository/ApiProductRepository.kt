@@ -235,7 +235,14 @@ class ApiProductRepository : ProductRepository {
         images: List<ByteArray>,
         frontImage: ByteArray?,
         stockSheetName: String?,
-        stockSheetBytes: ByteArray?
+        stockSheetBytes: ByteArray?,
+        ssd: String?,
+        condition: String?,
+        priceType: String?,
+        processor: String?,
+        generation: String?,
+        ram: String?,
+        minOrder: Int?,
     ): Result<Boolean> {
         return try {
             val response: AddProductResponse = KtorClient.httpClient.post("${KtorClient.getBaseUrl()}api/products/add") {
@@ -253,6 +260,13 @@ class ApiProductRepository : ProductRepository {
                                 append("youtube_video", youtubeVideo)
                             }
                             append("status", status.toString())
+                            if (!ssd.isNullOrBlank()) append("ssd", ssd)
+                            if (!condition.isNullOrBlank()) append("condition", condition)
+                            if (!priceType.isNullOrBlank()) append("price_type", priceType)
+                            if (!processor.isNullOrBlank()) append("processor", processor)
+                            if (!generation.isNullOrBlank()) append("generation", generation)
+                            if (!ram.isNullOrBlank()) append("ram", ram)
+                            if (minOrder != null && minOrder > 0) append("min_order", minOrder.toString())
                             images.forEachIndexed { index, bytes ->
                                 append(
                                     "images[]",
@@ -311,7 +325,14 @@ class ApiProductRepository : ProductRepository {
         removeFrontImage: Boolean,
         stockSheetName: String?,
         stockSheetBytes: ByteArray?,
-        removeStockSheet: Boolean
+        removeStockSheet: Boolean,
+        ssd: String?,
+        condition: String?,
+        priceType: String?,
+        processor: String?,
+        generation: String?,
+        ram: String?,
+        minOrder: Int?,
     ): Result<Boolean> {
         return try {
             val response: AddProductResponse = KtorClient.httpClient.post(
@@ -331,6 +352,13 @@ class ApiProductRepository : ProductRepository {
                                 append("youtube_video", youtubeVideo)
                             }
                             append("status", status.toString())
+                            if (!ssd.isNullOrBlank()) append("ssd", ssd)
+                            if (!condition.isNullOrBlank()) append("condition", condition)
+                            if (!priceType.isNullOrBlank()) append("price_type", priceType)
+                            if (!processor.isNullOrBlank()) append("processor", processor)
+                            if (!generation.isNullOrBlank()) append("generation", generation)
+                            if (!ram.isNullOrBlank()) append("ram", ram)
+                            if (minOrder != null && minOrder > 0) append("min_order", minOrder.toString())
                             if (keepImageNames != null) {
                                 append("keep_images", json.encodeToString(keepImageNames))
                             }
@@ -424,6 +452,110 @@ class ApiProductRepository : ProductRepository {
             } else {
                 Result.success(url)
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Result.failure(Exception(friendlyNetworkError(e)))
+        }
+    }
+
+    suspend fun listShorts(): List<com.mylaptopmarket.model.ShortItem> {
+        return try {
+            val text = KtorClient.httpClient.get("${KtorClient.getBaseUrl()}api/shorts").bodyAsText()
+            val response = json.decodeFromString(com.mylaptopmarket.model.ShortFeedResponse.serializer(), text)
+            if (response.status) response.data else emptyList()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun publishShort(
+        vendorId: Int,
+        video: ByteArray,
+        mime: String,
+        productId: String? = null,
+        caption: String = "",
+        hashtags: String = "",
+        productName: String = "",
+        price: String = "",
+        priceType: String = "",
+        quantity: String = "",
+        category: String = "",
+        condition: String = "",
+    ): Result<com.mylaptopmarket.model.ShortItem> {
+        return try {
+            val ext = when {
+                mime.contains("quicktime") -> "mov"
+                mime.contains("webm") -> "webm"
+                mime.contains("3gpp") -> "3gp"
+                else -> "mp4"
+            }
+            val type = when (ext) {
+                "mov" -> "video/quicktime"
+                "webm" -> "video/webm"
+                "3gp" -> "video/3gpp"
+                else -> "video/mp4"
+            }
+            val response: com.mylaptopmarket.model.ShortCreateResponse = KtorClient.httpClient.post(
+                "${KtorClient.getBaseUrl()}api/shorts"
+            ) {
+                timeout {
+                    connectTimeoutMillis = 20_000
+                    requestTimeoutMillis = 180_000
+                    socketTimeoutMillis = 180_000
+                }
+                setBody(
+                    MultiPartFormDataContent(
+                        formData {
+                            append("vendor_id", vendorId.toString())
+                            if (!productId.isNullOrBlank()) append("product_id", productId)
+                            append("caption", caption)
+                            append("hashtags", hashtags)
+                            append("product_name", productName)
+                            append("price", price)
+                            append("price_type", priceType)
+                            append("quantity", quantity)
+                            append("category", category)
+                            append("condition", condition)
+                            append(
+                                "short_video",
+                                video,
+                                Headers.build {
+                                    append(HttpHeaders.ContentType, type)
+                                    append(HttpHeaders.ContentDisposition, "filename=\"short.$ext\"")
+                                }
+                            )
+                        }
+                    )
+                )
+            }.body()
+            val item = response.data
+            if (!response.status || item == null || item.url.isBlank()) {
+                Result.failure(Exception(response.message ?: "Could not publish this short"))
+            } else {
+                Result.success(item)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Result.failure(Exception(friendlyNetworkError(e)))
+        }
+    }
+
+    suspend fun deleteIndependentShort(vendorId: Int, shortId: String): Result<Boolean> {
+        return try {
+            val response: AddProductResponse = KtorClient.httpClient.submitForm(
+                url = "${KtorClient.getBaseUrl()}api/shorts/$shortId/delete",
+                formParameters = Parameters.build {
+                    append("vendor_id", vendorId.toString())
+                }
+            ).body()
+            if (response.status) Result.success(true)
+            else Result.failure(Exception(response.message ?: "Could not remove this short"))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -614,7 +746,14 @@ class ApiProductRepository : ProductRepository {
             shopTrusted = vendorShopTrusted == true,
             gstVerified = vendorGstVerified == 1,
             vendorState = vendorState.orEmpty(),
-            vendorCity = vendorCity.orEmpty()
+            vendorCity = vendorCity.orEmpty(),
+            ssd = ssd.orEmpty(),
+            condition = condition.orEmpty(),
+            priceType = priceType.orEmpty().trim(),
+            processor = processor.orEmpty(),
+            generation = generation.orEmpty(),
+            ram = ram.orEmpty(),
+            minOrder = minOrder ?: 0,
         )
     }
 

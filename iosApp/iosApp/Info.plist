@@ -17,9 +17,9 @@
 	<key>CFBundlePackageType</key>
 	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.1.21</string>
+	<string>1.1.22</string>
 	<key>CFBundleVersion</key>
-	<string>31</string>
+	<string>33</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
@@ -50,25 +50,29 @@
 	<key>FacebookAutoLogAppEventsEnabled</key>
 	<true/>
 	<key>FacebookAdvertiserIDCollectionEnabled</key>
-	<true/>
+	<false/>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
 		<false/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Product photos upload karne ke liye camera access chahiye.</string>
+	<string>My Laptop Market uses the camera so you can photograph laptop stock and record Short videos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Product photos select karne ke liye photo library access chahiye.</string>
+	<string>My Laptop Market uses your photo library so you can add product photos and Short videos to your listings.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Voice chatbot ke liye microphone access chahiye.</string>
+	<string>My Laptop Market uses the microphone when you record a Short video or start voice search.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Voice search / chatbot ke liye speech recognition chahiye.</string>
+	<string>My Laptop Market uses speech recognition only when you start voice search.</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>tel</string>
 		<string>https</string>
 		<string>http</string>
+		<string>whatsapp</string>
+		<string>whatsapp-business</string>
 	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>

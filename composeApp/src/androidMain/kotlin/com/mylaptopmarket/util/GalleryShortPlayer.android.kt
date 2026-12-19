@@ -37,6 +37,11 @@ actual fun GalleryShortPlayer(
     var path by remember(url) { mutableStateOf<String?>(null) }
     var failed by remember(url) { mutableStateOf(false) }
     LaunchedEffect(url) {
+        val local = url.removePrefix("file://")
+        if (local.startsWith("/") && File(local).isFile) {
+            path = local
+            return@LaunchedEffect
+        }
         val downloaded = runCatching {
             withContext(Dispatchers.IO) { cacheShort(context.cacheDir, url) }
         }

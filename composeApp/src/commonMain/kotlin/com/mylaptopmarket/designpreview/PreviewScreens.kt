@@ -243,7 +243,7 @@ fun MarketScreen(store: PreviewStore, savedOnly: Boolean) {
         androidx.compose.animation.AnimatedVisibility(visible = !headerCollapsed || store.searchOpen) {
             AppHeader(store, savedAction = true)
         }
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (store.searchOpen) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
@@ -262,16 +262,6 @@ fun MarketScreen(store: PreviewStore, savedOnly: Boolean) {
                 FilterButton(store)
             }
             }
-            if (!store.searchOpen) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    if (headerCollapsed && store.activeFilterCount() > 0) {
-                        Text("${store.activeFilterCount()} filters", color = PreviewColor.Blue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
-                    FilterButton(store)
-                }
-            }
             if (store.searchOpen && store.recentSearches.isNotEmpty() && typed.isBlank()) {
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()).padding(end = 8.dp),
@@ -286,14 +276,20 @@ fun MarketScreen(store: PreviewStore, savedOnly: Boolean) {
                 }
             }
             androidx.compose.animation.AnimatedVisibility(visible = !headerCollapsed && !savedOnly) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     ChoiceChip(store.t("Available Stock", "उपलब्ध स्टॉक"), store.marketPane == "stock") { store.marketPane = "stock" }
                     ChoiceChip(store.t("Buyer Requirements", "खरीदार ज़रूरतें"), store.marketPane == "requirements") { store.marketPane = "requirements" }
+                    Spacer(Modifier.weight(1f))
+                    FilterButton(store)
                 }
             }
             androidx.compose.animation.AnimatedVisibility(visible = !headerCollapsed) {
             Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(end = 12.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(end = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 store.categoryOptions().forEach { category ->
@@ -484,7 +480,9 @@ fun SellScreen(store: PreviewStore) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(48.dp).clip(CircleShape).clickable { store.back() },
+                Modifier.size(48.dp).clip(CircleShape).clickable {
+                    if (store.stack.size > 1) store.back() else store.tab(PreviewRoute.Market)
+                },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = SellInk)
@@ -527,6 +525,29 @@ fun SellScreen(store: PreviewStore) {
                         SellCategoryPicker(form.category) { form.category = it }
                     }
                 }
+                SellLabel("Processor")
+                SellField(form.processor, { form.processor = it }, "e.g. Intel Core i5")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SellLabel("Generation")
+                        SellField(form.generation, { form.generation = it }, "e.g. 11th Gen")
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SellLabel("RAM")
+                        SellField(form.ram, { form.ram = it }, "e.g. 8 GB")
+                    }
+                }
+                SellLabel("SSD")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ssdOptions.forEach { option ->
+                        ChoiceChip(option, form.ssd == option) { form.ssd = option }
+                    }
+                }
+                if (form.ssd == "Other / Custom") {
+                    SellField(form.customSsd, { form.customSsd = it }, "Enter custom capacity")
+                }
+                SellLabel("Minimum order quantity (optional)")
+                SellField(form.minOrder, { form.minOrder = it.filter(Char::isDigit) }, "e.g. 5", number = true)
                 SellLabel("Description")
                 SellField(
                     form.description,
@@ -561,15 +582,16 @@ fun SellScreen(store: PreviewStore) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     sellConditions.forEach { option ->
                         val on = option == condition
+                        val tone = conditionColor(option)
                         Text(
                             option,
-                            color = if (on) Color.White else SellInk,
+                            color = if (on) Color.White else tone,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.sp,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(if (on) SellBlue else Color.White)
-                                .border(1.dp, if (on) SellBlue else SellLine, RoundedCornerShape(999.dp))
+                                .background(if (on) tone else Color.White)
+                                .border(1.dp, tone, RoundedCornerShape(999.dp))
                                 .clickable { form.condition = option }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                         )
@@ -577,6 +599,10 @@ fun SellScreen(store: PreviewStore) {
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(SellLine))
                 Text("Price", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = SellInk)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChoiceChip("Price per Unit", form.priceType != "lot") { form.priceType = "unit" }
+                    ChoiceChip("Total Lot Price", form.priceType == "lot") { form.priceType = "lot" }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Original price (₹)", color = SellMuted, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
@@ -608,8 +634,13 @@ fun SellScreen(store: PreviewStore) {
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Estimated lot value", modifier = Modifier.weight(1f), color = SellMuted, fontSize = 12.sp)
-                    Text("${rupee(quantity * selling)} total", color = SellBlue, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text(if (form.priceType == "lot") "Listed as total lot price" else "Estimated lot value", modifier = Modifier.weight(1f), color = SellMuted, fontSize = 12.sp)
+                    Text(
+                        if (form.priceType == "lot") "${rupee(selling)} / lot" else "${rupee(quantity * selling)} total",
+                        color = SellBlue,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                    )
                 }
             }
             SellSection("Photos & Video") {
@@ -767,6 +798,13 @@ fun SellScreen(store: PreviewStore) {
                                 frontImage = form.frontBytes,
                                 stockSheetName = form.sheetName,
                                 stockSheetBytes = form.sheetBytes,
+                                ssd = if (form.ssd == "Other / Custom") form.customSsd.trim() else form.ssd,
+                                condition = form.condition,
+                                priceType = form.priceType,
+                                processor = form.processor.trim(),
+                                generation = form.generation.trim(),
+                                ram = form.ram.trim(),
+                                minOrder = form.minOrder.toIntOrNull(),
                             )
                             saving = false
                             listed.onSuccess {
@@ -1063,14 +1101,14 @@ fun LiveLogin(store: PreviewStore) {
             onNeedsProfile = { vendorId, email, signupToken ->
                 store.finishProfile = FinishProfile(vendorId, email, signupToken)
             },
-            onBackClick = { store.back() },
+            onBackClick = { if (store.stack.size > 1) store.back() else store.tab(PreviewRoute.Market) },
         )
     }
 }
 
 @Composable
 fun VideosScreen(store: PreviewStore) {
-    val lots = store.catalog.filter { isUploadedShort(it.videoUrl) }
+    val lots = store.shorts.ifEmpty { catalogShorts(store.catalog) }
     var adding by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         if (lots.isEmpty()) {
@@ -1093,7 +1131,7 @@ fun VideosScreen(store: PreviewStore) {
             VideoFeed(store, lots, onAdd = { adding = true }, hold = adding)
         }
         if (adding) {
-            AddShortSheet(store, onClose = { adding = false })
+            ShortsCreateFlow(store, onClose = { adding = false })
         }
     }
 }
@@ -1329,22 +1367,36 @@ private fun ShortPage(
                     GstBlueTick()
                 }
             }
-            if (item.description.isNotBlank()) {
-                Text(item.description, color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val caption = item.caption.ifBlank { item.description }
+            if (caption.isNotBlank()) {
+                Text(caption, color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Text(item.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 24.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text("${rupee(item.price)} / unit · ${com.mylaptopmarket.util.unitCountLabel(item.units)}", color = Color.White.copy(alpha = 0.86f), fontSize = 14.sp)
+            if (item.hashtags.isNotBlank()) {
+                Text(item.hashtags, color = Color.White.copy(alpha = 0.86f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (!item.independentShort && item.name.isNotBlank() && item.name != "Short") {
+                Text(item.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 24.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (!item.independentShort && item.price > 0) {
+                Text("${priceLabel(item.price, item.priceType)} · ${com.mylaptopmarket.util.unitCountLabel(item.units)}", color = Color.White.copy(alpha = 0.86f), fontSize = 14.sp)
+            } else if (item.independentShort && item.price > 0) {
+                Text(priceLabel(item.price, item.priceType), color = Color.White.copy(alpha = 0.86f), fontSize = 14.sp)
+            }
+            if (item.condition.isNotBlank()) {
+                Text(item.condition, color = Color.White.copy(alpha = 0.86f), fontSize = 13.sp)
+            }
             if (page == 0) {
                 Spacer(Modifier.height(8.dp))
                 Text("Swipe up for the next short", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
             }
-            if (item.id.isNotBlank() && item.name != "Stock unavailable") {
+            val lotId = item.linkedLotId.ifBlank { item.id.takeUnless { item.independentShort }.orEmpty() }
+            if (lotId.isNotBlank() && store.catalog.any { it.id == lotId }) {
                 Spacer(Modifier.height(12.dp))
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color.White)
-                        .clickable { store.open(PreviewRoute.LotDetail(item.id)) }
+                        .clickable { store.open(PreviewRoute.LotDetail(lotId)) }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
                     Text("View Lot", color = PreviewColor.Ink, fontWeight = FontWeight.SemiBold)
@@ -1372,16 +1424,26 @@ private fun ShortPage(
                 store.show(if (saved) "Removed from saved" else "Saved for later")
             }
             ShortAction(Icons.Outlined.Share, "WhatsApp") {
-                val link = "https://mylaptopmarket.com/product.html?id=${item.id}"
-                val text = "Check out this video on My Laptop Market!\n\n${item.name}\nAvailable from ${seller.name}\n\nWatch here:\n$link"
+                val lotId = item.linkedLotId.ifBlank { item.id }
+                val link = if (item.independentShort) {
+                    "mylaptopmarket://shorts?id=${item.id}"
+                } else {
+                    "https://mylaptopmarket.com/product.html?id=$lotId"
+                }
+                val text = "Check out this Short on My Laptop Market!\n\n${item.caption.ifBlank { item.name }}\nFrom ${seller.name}\n\nWatch here:\n$link"
                 val opened = runCatching {
                     com.mylaptopmarket.util.openUrl("https://wa.me/?text=${text.encodeURLParameter()}")
                 }.isSuccess
                 if (!opened) com.mylaptopmarket.util.sharePlainText(text)
             }
             ShortAction(Icons.Outlined.Share, "Share") {
-                val link = "https://mylaptopmarket.com/product.html?id=${item.id}"
-                com.mylaptopmarket.util.sharePlainText("Check out this video on My Laptop Market!\n\n${item.name}\nAvailable from ${seller.name}\n\nWatch here:\n$link")
+                val lotId = item.linkedLotId.ifBlank { item.id }
+                val link = if (item.independentShort) {
+                    "mylaptopmarket://shorts?id=${item.id}"
+                } else {
+                    "https://mylaptopmarket.com/product.html?id=$lotId"
+                }
+                com.mylaptopmarket.util.sharePlainText("Check out this Short on My Laptop Market!\n\n${item.caption.ifBlank { item.name }}\nFrom ${seller.name}\n\nWatch here:\n$link")
             }
         }
         if (confirmDelete) {
@@ -1393,10 +1455,17 @@ private fun ShortPage(
                     if (removing) return@RemoveShortConfirm
                     removing = true
                     scope.launch {
-                        val removed = products.deleteShort(vendorId, item.id)
+                        val removed = if (item.independentShort) {
+                            products.deleteIndependentShort(vendorId, item.id.removePrefix("short-"))
+                        } else {
+                            products.deleteShort(vendorId, item.linkedLotId.ifBlank { item.id })
+                        }
                         removing = false
                         removed.onSuccess {
-                            store.mergeLots(listOf(item.copy(videoUrl = "")))
+                            store.shorts = store.shorts.filterNot { it.videoUrl == item.videoUrl }
+                            if (!item.independentShort) {
+                                store.mergeLots(listOf(item.copy(videoUrl = "")))
+                            }
                             store.show("Short removed")
                             confirmDelete = false
                         }.onFailure { error ->
@@ -1642,12 +1711,39 @@ private fun AddShortSheet(store: PreviewStore, onClose: () -> Unit) {
 fun LotDetailScreen(store: PreviewStore, item: Lot) {
     val seller = store.dealer(item.dealerId)
     var zoomed by remember { mutableStateOf(false) }
-    var zoom by remember { mutableStateOf(1f) }
+    LaunchedEffect(store.photoViewerId, item.id) {
+        if (store.photoViewerId == item.id) {
+            zoomed = true
+            store.photoViewerId = null
+        }
+    }
+    val photos = item.photos()
     Column(Modifier.fillMaxSize()) {
         SheetHeader("Stock details") { store.back() }
         Page {
-            Box(Modifier.fillMaxWidth().height(220.dp).clickable { zoomed = true; zoom = 1f }) {
+            Box(Modifier.fillMaxWidth().height(220.dp).clickable { zoomed = true }) {
                 LotGallery(item, Modifier.fillMaxSize()) { store.open(PreviewRoute.Videos(item.id)) }
+            }
+            Text(item.category.ifBlank { "Live stock" }, color = PreviewColor.Muted, fontSize = 12.sp)
+            Text(item.name, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+            if (item.originalPrice > item.price && item.price > 0) {
+                Text("Original ${rupee(item.originalPrice)}", color = PreviewColor.Muted)
+            }
+            Text(priceLabel(item.price, item.priceType), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(com.mylaptopmarket.util.unitCountLabel(item.units) + " in stock", color = PreviewColor.Blue, fontWeight = FontWeight.Bold)
+            PrimaryButton("Message dealer") {
+                store.messageNames = store.messageNames + (seller.id to seller.name)
+                store.open(PreviewRoute.Messages(seller.id))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val saved = item.id in store.saved
+                OutlineButton(if (saved) "Saved" else "Save", compact = true) {
+                    store.saved = if (saved) store.saved - item.id else store.saved + item.id
+                    store.show(if (saved) "Removed from saved" else "Saved for later")
+                }
+                OutlineButton("Share", compact = true) {
+                    com.mylaptopmarket.util.sharePlainText("${item.name} · ${priceLabel(item.price, item.priceType)} · ${seller.name}")
+                }
             }
             WhatsAppButton("Share on WhatsApp", compact = true) {
                 shareProductOnWhatsApp(
@@ -1664,47 +1760,24 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
                     )
                 )
             }
-            Text(item.category.ifBlank { "Live stock" }, color = PreviewColor.Muted, fontSize = 12.sp)
-            Text(com.mylaptopmarket.util.unitCountLabel(item.units) + " in stock", color = PreviewColor.Blue, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val saved = item.id in store.saved
-                OutlineButton(if (saved) "Saved" else "Save", compact = true) {
-                    store.saved = if (saved) store.saved - item.id else store.saved + item.id
-                    store.show(if (saved) "Removed from saved" else "Saved for later")
-                }
-            }
-            Text(item.name, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-            val specLine = listOf(item.cpu, item.generation, item.ram, item.storage).filter { it.isNotBlank() }
-            if (specLine.isNotEmpty()) {
-                Text(specLine.joinToString(" · "), color = PreviewColor.Muted)
-            }
-            if (item.originalPrice > item.price && item.price > 0) {
-                Text("Original ${rupee(item.originalPrice)}", color = PreviewColor.Muted)
-            }
-            Text(
-                if (item.price > 0) "${rupee(item.price)} / unit" else "Ask for price",
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
-            )
-            PrimaryButton("Message dealer") {
-                store.messageNames = store.messageNames + (seller.id to seller.name)
-                store.open(PreviewRoute.Messages(seller.id))
-            }
-            OutlineButton("Share") {
-                com.mylaptopmarket.util.sharePlainText("${item.name} · ${rupee(item.price)} · ${seller.name}")
-            }
             Text("Specifications", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             if (item.cpu.isNotBlank()) Spec("Processor", item.cpu)
             if (item.generation.isNotBlank()) Spec("Generation", item.generation)
             if (item.ram.isNotBlank()) Spec("RAM", item.ram)
-            if (item.storage.isNotBlank()) Spec("Storage", item.storage)
+            val ssd = item.ssd.ifBlank { item.storage }
+            if (ssd.isNotBlank()) Spec("SSD", ssd)
+            if (item.condition.isNotBlank()) Spec("Condition", item.condition)
+            if (item.units > 0) Spec("Available Quantity", "${item.units} units")
+            if (item.minOrder > 0) Spec("Minimum Order Quantity", "${item.minOrder} units")
+            if (item.category.isNotBlank()) Spec("Product Category", item.category)
+            if (item.city.isNotBlank()) Spec("Location", item.city)
             Text("About this stock", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Note(item.description.ifBlank { "The dealer has not added a written description for this lot." })
             if (item.hasStockSheet) {
-                PrimaryButton("View stock sheet", compact = true) { store.open(PreviewRoute.StockSheet(item.id)) }
+                OutlineButton("View stock sheet", compact = true) { store.open(PreviewRoute.StockSheet(item.id)) }
             }
             if (seller.phone.isNotBlank()) {
-                PrimaryButton("Call dealer", compact = true) { makeCall(seller.phone) }
+                OutlineButton("Call dealer", compact = true) { makeCall(seller.phone) }
             }
             Text("Meet the dealer", fontWeight = FontWeight.Bold)
             Row(
@@ -1719,11 +1792,14 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
                 DealerLogo(seller, 48.dp)
                 Spacer(Modifier.width(10.dp))
                 Column {
-                    Text(seller.name, fontWeight = FontWeight.Bold)
-                    Text(seller.city, color = PreviewColor.Muted, fontSize = 13.sp)
-                    if (seller.verified) {
-                        GstBlueTick()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(seller.name, fontWeight = FontWeight.Bold)
+                        if (seller.verified) {
+                            Spacer(Modifier.width(6.dp))
+                            GstBlueTick()
+                        }
                     }
+                    Text(seller.city, color = PreviewColor.Muted, fontSize = 13.sp)
                 }
             }
             PrimaryButton("Make Offer", compact = true) { store.open(PreviewRoute.MakeOffer(item.id)) }
@@ -1731,30 +1807,14 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
         }
     }
     if (zoomed) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Color.Black)
-                .clickable { zoomed = false },
-            contentAlignment = Alignment.Center,
-        ) {
-            LotGallery(
-                item,
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = zoom
-                        scaleY = zoom
-                    },
-            )
-            Row(
-                Modifier.align(Alignment.BottomCenter).padding(24.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                OutlineButton("Zoom in", compact = true) { zoom = (zoom + 0.5f).coerceAtMost(3f) }
-                OutlineButton("Close", compact = true) { zoomed = false }
-            }
-        }
+        ProductImageViewer(
+            photos = photos,
+            title = item.name,
+            onClose = { zoomed = false },
+            onShare = {
+                com.mylaptopmarket.util.sharePlainText("${item.name} · ${priceLabel(item.price, item.priceType)}")
+            },
+        )
     }
 }
 
@@ -1854,6 +1914,12 @@ fun FilterScreen(store: PreviewStore) {
             store.locationOptions().forEach { city -> ChoiceChip(city, store.city == city) { store.city = city } }
             Text("Sort by", fontWeight = FontWeight.SemiBold)
             sorts.forEach { sort -> ChoiceChip(sort, store.sort == sort) { store.sort = sort } }
+            Text("Condition", fontWeight = FontWeight.SemiBold)
+            conditionGrades.forEach { grade -> ChoiceChip(grade, store.condition == grade) { store.condition = if (store.condition == grade) "" else grade } }
+            Text("SSD", fontWeight = FontWeight.SemiBold)
+            ssdOptions.filter { it != "Other / Custom" }.forEach { option ->
+                ChoiceChip(option, store.ssd == option) { store.ssd = if (store.ssd == option) "" else option }
+            }
             PrimaryButton("Show matching stock") { store.back() }
             OutlineButton("Clear filters") {
                 store.clearFilters()
@@ -2368,6 +2434,11 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
                         store.show("Dealer blocked")
                     }
                 }
+                ChoiceChip("Report", false) {
+                    val subject = "Report dealer $contactId".encodeURLParameter()
+                    val body = "Please review dealer $contactId (${header}) for objectionable content or behaviour.".encodeURLParameter()
+                    com.mylaptopmarket.util.openUrl("mailto:support@mylaptopmarket.com?subject=$subject&body=$body")
+                }
             }
         }
         LaunchedEffect(contactId) {
@@ -2866,6 +2937,87 @@ fun MissingScreen(store: PreviewStore) {
         Page {
             EmptyState("That screen is no longer available", "Go back to the market to continue.", "Back to market") {
                 store.tab(PreviewRoute.Market)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun EditLotScreen(store: PreviewStore, item: Lot) {
+    val session by SessionManager.currentSession.collectAsState()
+    var name by remember(item.id) { mutableStateOf(item.name) }
+    var quantity by remember(item.id) { mutableStateOf(item.units.toString()) }
+    var price by remember(item.id) { mutableStateOf(item.price.takeIf { it > 0 }?.toString().orEmpty()) }
+    var description by remember(item.id) { mutableStateOf(item.description) }
+    var category by remember(item.id) { mutableStateOf(item.category) }
+    var processor by remember(item.id) { mutableStateOf(item.cpu) }
+    var generation by remember(item.id) { mutableStateOf(item.generation) }
+    var ram by remember(item.id) { mutableStateOf(item.ram) }
+    var ssd by remember(item.id) { mutableStateOf(item.ssd.ifBlank { item.storage }) }
+    var condition by remember(item.id) { mutableStateOf(item.condition) }
+    var priceType by remember(item.id) { mutableStateOf(item.priceType) }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val products = remember { ApiProductRepository() }
+    Column(Modifier.fillMaxSize()) {
+        SheetHeader("Edit stock") { store.back() }
+        Page {
+            SellField(name, { name = it }, "Product name")
+            SellField(quantity, { quantity = it.filter(Char::isDigit) }, "Quantity", number = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChip("Price per Unit", priceType.equals("unit", ignoreCase = true)) { priceType = "unit" }
+                ChoiceChip("Total Lot Price", priceType.equals("lot", ignoreCase = true)) { priceType = "lot" }
+            }
+            if (priceType.isBlank()) {
+                Text("This listing has no saved price type. Choose per unit or total lot so the stored amount is labelled correctly.", color = PreviewColor.Muted, fontSize = 13.sp)
+            }
+            SellField(price, { price = it.filter(Char::isDigit) }, "Price", number = true)
+            SellField(processor, { processor = it }, "Processor")
+            SellField(generation, { generation = it }, "Generation")
+            SellField(ram, { ram = it }, "RAM")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ssdOptions.forEach { option -> ChoiceChip(option, ssd == option) { ssd = option } }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                conditionGrades.forEach { option -> ChoiceChip(option, condition == option) { condition = option } }
+            }
+            if (item.condition.isNotBlank() && item.condition !in conditionGrades) {
+                Text("Current condition: ${item.condition}", color = PreviewColor.Muted, fontSize = 13.sp)
+            }
+            SellField(description, { description = it }, "Description", singleLine = false)
+            Text("Existing photos stay unless you remove them from a later photo editor. You can save this lot without adding images.", color = PreviewColor.Muted, fontSize = 13.sp)
+            PrimaryButton(if (saving) "Saving..." else "Save changes") {
+                val vendor = session ?: return@PrimaryButton
+                if (saving) return@PrimaryButton
+                saving = true
+                scope.launch {
+                    products.updateProduct(
+                        vendorId = vendor.id,
+                        productId = item.id,
+                        productName = name.trim().ifBlank { item.name },
+                        category = category.ifBlank { item.category.ifBlank { "Laptops" } },
+                        description = description.trim().ifBlank { item.description.ifBlank { item.name } },
+                        price = price.toDoubleOrNull() ?: item.price.toDouble(),
+                        originalPrice = item.originalPrice.takeIf { it > 0 }?.toDouble(),
+                        stock = quantity.toIntOrNull() ?: item.units,
+                        youtubeVideo = item.videoUrl.ifBlank { null },
+                        status = 1,
+                        images = emptyList(),
+                        keepImageNames = item.photos().map { it.substringAfterLast('/') },
+                        ssd = ssd,
+                        condition = condition,
+                        priceType = priceType,
+                        processor = processor,
+                        generation = generation,
+                        ram = ram,
+                    ).onSuccess {
+                        store.retry()
+                        store.show("Stock updated")
+                        store.back()
+                    }.onFailure { store.show(dealerSafeError(it.message)) }
+                    saving = false
+                }
             }
         }
     }

@@ -80,7 +80,7 @@ fun OwnerProfileScreen(store: PreviewStore, session: VendorSession) {
         runCatching { requirements.getMine(session.id) }.onSuccess { asks = it }
         loading = false
     }
-    val shorts = lots.filter { isUploadedShort(it.videoUrl) }
+    val shorts = (store.shorts.filter { it.dealerId == session.id.toString() } + lots.filter { isUploadedShort(it.videoUrl) }).distinctBy { it.videoUrl }
     val activeLots = lots.count { it.units > 0 }
     Column(Modifier.fillMaxSize().background(PreviewColor.Page)) {
         AppHeader(store)
@@ -151,7 +151,7 @@ fun OwnerProfileScreen(store: PreviewStore, session: VendorSession) {
                             OwnerLotCard(
                                 lot = lot,
                                 onView = { store.open(PreviewRoute.LotDetail(lot.id)) },
-                                onEdit = { store.open(PreviewRoute.LotDetail(lot.id)) },
+                                onEdit = { store.open(PreviewRoute.EditLot(lot.id)) },
                                 onSold = {
                                     scope.launch {
                                         products.updateProduct(
@@ -334,7 +334,7 @@ private fun OwnerLotCard(lot: Lot, onView: () -> Unit, onEdit: () -> Unit, onSol
 @Composable
 fun SavedItemsScreen(store: PreviewStore) {
     val lots = store.catalog.filter { it.id in store.saved }
-    val stock = lots.filter { !isUploadedShort(it.videoUrl) }
+    val stock = lots
     val shorts = lots.filter { isUploadedShort(it.videoUrl) }
     val dealers = store.dealers.filter { it.id in store.followed }
     Column(Modifier.fillMaxSize().background(PreviewColor.Page)) {
@@ -405,6 +405,9 @@ fun SettingsScreen(store: PreviewStore) {
                 store.hindi = !store.hindi
             }
             Text("Appearance follows the phone light or dark setting.", color = PreviewColor.Muted, fontSize = 13.sp)
+            OutlineButton("Privacy policy") {
+                com.mylaptopmarket.util.openUrl("https://mylaptopmarket.com/privacy-policy.html")
+            }
             if (session != null) {
                 OutlineButton("Log out") {
                     scope.launch {

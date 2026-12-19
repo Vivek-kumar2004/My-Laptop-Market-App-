@@ -29,8 +29,26 @@ actual fun sharePlainText(text: String) {
         activityItems = listOf(text),
         applicationActivities = null,
     )
-    val root = UIApplication.sharedApplication.keyWindow?.rootViewController ?: return
+    val root = topViewController() ?: return
     root.presentViewController(controller, animated = true, completion = null)
+}
+
+private fun topViewController(): platform.UIKit.UIViewController? {
+    val app = UIApplication.sharedApplication
+    val windows = mutableListOf<platform.UIKit.UIWindow>()
+    app.connectedScenes.forEach { scene ->
+        val windowScene = scene as? platform.UIKit.UIWindowScene ?: return@forEach
+        windowScene.windows.forEach { window ->
+            (window as? platform.UIKit.UIWindow)?.let { windows.add(it) }
+        }
+    }
+    if (windows.isEmpty()) app.keyWindow?.let { windows.add(it) }
+    val window = windows.firstOrNull { it.isKeyWindow() } ?: windows.firstOrNull()
+    var controller = window?.rootViewController
+    while (controller?.presentedViewController != null) {
+        controller = controller?.presentedViewController
+    }
+    return controller
 }
 
 actual fun currentTimeMillis(): Long =

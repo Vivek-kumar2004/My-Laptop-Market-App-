@@ -30,7 +30,14 @@ interface ProductRepository {
         images: List<ByteArray>,
         frontImage: ByteArray? = null,
         stockSheetName: String? = null,
-        stockSheetBytes: ByteArray? = null
+        stockSheetBytes: ByteArray? = null,
+        ssd: String? = null,
+        condition: String? = null,
+        priceType: String? = null,
+        processor: String? = null,
+        generation: String? = null,
+        ram: String? = null,
+        minOrder: Int? = null,
     ): Result<Boolean>
 
     suspend fun updateProduct(
@@ -50,7 +57,14 @@ interface ProductRepository {
         removeFrontImage: Boolean = false,
         stockSheetName: String? = null,
         stockSheetBytes: ByteArray? = null,
-        removeStockSheet: Boolean = false
+        removeStockSheet: Boolean = false,
+        ssd: String? = null,
+        condition: String? = null,
+        priceType: String? = null,
+        processor: String? = null,
+        generation: String? = null,
+        ram: String? = null,
+        minOrder: Int? = null,
     ): Result<Boolean>
 
     suspend fun deleteProduct(vendorId: Int, productId: String): Result<Boolean>

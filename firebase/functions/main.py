@@ -62,6 +62,7 @@ from admin_api import (
 )
 from auth import acknowledge_warning, consume_app_handoff, issue_app_handoff, login, login_with_firebase, vendor_status
 from catalog import announcement_text, home_showcase, list_products, product_categories, public_product_list
+from shorts import create_short, delete_independent_short, list_shorts
 from market import list_market, market_listing
 from messages import admin_thread, admin_threads, chat, contacts, conversations, send_message
 from retail import categories as retail_categories
@@ -829,6 +830,19 @@ def api(req: Request) -> Response:
         body, status = upload_short(req, int(short_match.group(1)))
         return _json(body, status)
 
+    if req.method == "GET" and path == "/api/shorts":
+        body, status = list_shorts(req)
+        return _json(body, status)
+
+    if req.method == "POST" and path == "/api/shorts":
+        body, status = create_short(req)
+        return _json(body, status)
+
+    independent_short_delete = re.fullmatch(r"/api/shorts/(\d+)/delete", path)
+    if req.method == "POST" and independent_short_delete:
+        body, status = delete_independent_short(req, int(independent_short_delete.group(1)))
+        return _json(body, status)
+
     delete_match = re.fullmatch(r"/api/products/delete/(\d+)", path)
     if req.method == "POST" and delete_match:
         body, status = delete_product(req, int(delete_match.group(1)))
@@ -851,11 +865,11 @@ def api(req: Request) -> Response:
             return _json(body, status)
 
     media_match = re.fullmatch(r"/api/media/products/([A-Za-z0-9._-]+)", path)
-    if req.method == "GET" and media_match:
+    if req.method in {"GET", "HEAD"} and media_match:
         return read_product_image(media_match.group(1))
 
     vendor_media = re.fullmatch(r"/api/media/vendors/([A-Za-z0-9._-]+)", path)
-    if req.method == "GET" and vendor_media:
+    if req.method in {"GET", "HEAD"} and vendor_media:
         return read_stored_image("vendors", vendor_media.group(1))
 
     return _json({"status": False, "message": "Not found"}, 404)

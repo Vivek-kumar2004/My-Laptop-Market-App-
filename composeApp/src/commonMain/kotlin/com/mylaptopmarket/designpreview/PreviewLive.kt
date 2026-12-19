@@ -39,10 +39,10 @@ fun productsToCatalog(products: List<Product>): Pair<List<Lot>, List<Dealer>> {
             id = product.id,
             brand = brandOf(product.name),
             name = product.name,
-            cpu = parsed.cpu,
-            generation = parsed.generation,
-            ram = parsed.ram,
-            storage = parsed.storage,
+            cpu = product.processor.ifBlank { parsed.cpu },
+            generation = product.generation.ifBlank { parsed.generation },
+            ram = product.ram.ifBlank { parsed.ram },
+            storage = product.ssd.ifBlank { parsed.storage },
             gradeA = 0,
             gradeB = 0,
             units = product.stockCount.coerceAtLeast(0),
@@ -58,10 +58,55 @@ fun productsToCatalog(products: List<Product>): Pair<List<Lot>, List<Dealer>> {
             stockDate = product.stockDate,
             isNewLot = product.isNewLot,
             hasStockSheet = product.hasStockSheet,
+            ssd = product.ssd,
+            condition = product.condition,
+            priceType = product.priceType,
+            minOrder = product.minOrder,
+            processor = product.processor,
         )
     }
     return lots to dealers
 }
+
+fun shortsToLots(items: List<com.mylaptopmarket.model.ShortItem>, catalog: List<Lot>): List<Lot> {
+    return items.mapNotNull { item ->
+        if (!isUploadedShort(item.url)) return@mapNotNull null
+        val linkedId = item.productId?.takeIf { item.lotAvailable }?.toString().orEmpty()
+        val linked = catalog.firstOrNull { it.id == linkedId }
+        val independent = item.independent || linkedId.isBlank()
+        Lot(
+            id = if (independent) "short-${item.id}" else linkedId.ifBlank { "short-${item.id}" },
+            brand = linked?.brand.orEmpty(),
+            name = item.productName.ifBlank { linked?.name ?: item.caption.ifBlank { "Short" } },
+            cpu = linked?.cpu.orEmpty(),
+            generation = linked?.generation.orEmpty(),
+            ram = linked?.ram.orEmpty(),
+            storage = linked?.storage.orEmpty(),
+            gradeA = 0,
+            gradeB = 0,
+            units = item.quantity.toIntOrNull() ?: linked?.units ?: 0,
+            price = item.price.substringBefore('.').filter { it.isDigit() }.toIntOrNull() ?: linked?.price ?: 0,
+            city = linked?.city.orEmpty(),
+            dealerId = item.vendorId?.toString() ?: linked?.dealerId.orEmpty(),
+            imageUrl = linked?.imageUrl.orEmpty(),
+            imageUrls = linked?.imageUrls.orEmpty(),
+            videoUrl = item.url,
+            description = item.caption.ifBlank { linked?.description.orEmpty() },
+            category = item.category.ifBlank { linked?.category.orEmpty() },
+            originalPrice = linked?.originalPrice ?: 0,
+            ssd = linked?.ssd.orEmpty(),
+            condition = item.condition.ifBlank { linked?.condition.orEmpty() },
+            priceType = item.priceType.ifBlank { linked?.priceType.orEmpty() },
+            caption = item.caption,
+            hashtags = item.hashtags,
+            independentShort = independent,
+            linkedLotId = linkedId,
+        )
+    }.distinctBy { it.videoUrl }
+}
+
+fun catalogShorts(catalog: List<Lot>): List<Lot> =
+    catalog.filter { isUploadedShort(it.videoUrl) }.map { it.copy(linkedLotId = it.id, independentShort = false) }
 
 fun requirementGroupsToPreview(groups: List<RequirementGroup>): List<Requirement> = groups.map { group ->
     val vendors = group.vendors.joinToString("\n") { vendor ->

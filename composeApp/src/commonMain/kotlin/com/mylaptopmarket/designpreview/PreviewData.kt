@@ -40,6 +40,15 @@ data class Lot(
     val stockDate: String = "",
     val isNewLot: Boolean = false,
     val hasStockSheet: Boolean = false,
+    val ssd: String = "",
+    val condition: String = "",
+    val priceType: String = "",
+    val minOrder: Int = 0,
+    val caption: String = "",
+    val hashtags: String = "",
+    val independentShort: Boolean = false,
+    val linkedLotId: String = "",
+    val processor: String = "",
 )
 
 data class Requirement(
@@ -88,6 +97,13 @@ class SellWizard {
     var condition by mutableStateOf("")
     var originalPrice by mutableStateOf("")
     var sellingPrice by mutableStateOf("")
+    var priceType by mutableStateOf("unit")
+    var processor by mutableStateOf("")
+    var generation by mutableStateOf("")
+    var ram by mutableStateOf("")
+    var ssd by mutableStateOf("")
+    var customSsd by mutableStateOf("")
+    var minOrder by mutableStateOf("")
     var frontPhoto by mutableStateOf(false)
     var images by mutableStateOf(0)
     var video by mutableStateOf(false)
@@ -105,6 +121,13 @@ class SellWizard {
         condition = ""
         originalPrice = ""
         sellingPrice = ""
+        priceType = "unit"
+        processor = ""
+        generation = ""
+        ram = ""
+        ssd = ""
+        customSsd = ""
+        minOrder = ""
         frontPhoto = false
         images = 0
         video = false
@@ -134,6 +157,7 @@ sealed interface PreviewRoute {
     data object Settings : PreviewRoute
     data class Videos(val startId: String? = null) : PreviewRoute
     data class LotDetail(val id: String) : PreviewRoute
+    data class EditLot(val id: String) : PreviewRoute
     data class MakeOffer(val id: String) : PreviewRoute
     data object MyOffers : PreviewRoute
     data object Filters : PreviewRoute
@@ -165,6 +189,8 @@ class PreviewStore {
     var hindi by mutableStateOf(false)
     var saved by mutableStateOf(setOf<String>())
     var category by mutableStateOf("All categories")
+    var condition by mutableStateOf("")
+    var ssd by mutableStateOf("")
     var marketPane by mutableStateOf("stock")
     var unreadNotifications by mutableStateOf(0)
     var followed by mutableStateOf(setOf<String>())
@@ -173,6 +199,7 @@ class PreviewStore {
     var sort by mutableStateOf("Recommended")
     var query by mutableStateOf("")
     var searchOpen by mutableStateOf(false)
+    var photoViewerId by mutableStateOf<String?>(null)
     var recentSearches by mutableStateOf(listOf<String>())
     var messageDrafts by mutableStateOf(mapOf<String, String>())
     var marketIndex by mutableStateOf(0)
@@ -197,6 +224,7 @@ class PreviewStore {
     var loadError by mutableStateOf("")
     var reload by mutableStateOf(0)
     var catalog by mutableStateOf(emptyList<Lot>())
+    var shorts by mutableStateOf(emptyList<Lot>())
     var dealers by mutableStateOf(emptyList<Dealer>())
     var liveRequirements by mutableStateOf(emptyList<Requirement>())
     var orderSide by mutableStateOf("Buying")
@@ -250,7 +278,7 @@ class PreviewStore {
     }
 
     fun applyCatalog(lots: List<Lot>, shops: List<Dealer>) {
-        catalog = lots
+        catalog = lots.distinctBy { it.id }
         dealers = shops
         if (brand != "All stock" && brandOptions().none { it == brand }) brand = "All stock"
         if (city != "All locations" && locationOptions().none { it == city }) city = "All locations"
@@ -272,7 +300,7 @@ class PreviewStore {
 
     fun lots(): List<Lot> {
         val needle = query.trim()
-        var list = catalog.filter { lot ->
+        var list = catalog.distinctBy { it.id }.filter { lot ->
             val dealer = this.dealer(lot.dealerId)
             val brandOk = brand == "All stock" || lot.brand.equals(brand, ignoreCase = true) ||
                 (brand == "HP" && lot.brand == "HP") ||
@@ -280,9 +308,11 @@ class PreviewStore {
                 (brand == "Lenovo" && lot.brand == "Lenovo")
             val cityOk = city == "All locations" || lot.city == city
             val categoryOk = category == "All categories" || lot.category.equals(category, ignoreCase = true)
-            val text = "${lot.name} ${lot.brand} ${lot.cpu} ${lot.city} ${dealer.name}"
+            val conditionOk = condition.isBlank() || lot.condition.equals(condition, ignoreCase = true)
+            val ssdOk = ssd.isBlank() || lot.ssd.equals(ssd, ignoreCase = true) || lot.storage.contains(ssd, ignoreCase = true)
+            val text = "${lot.name} ${lot.brand} ${lot.cpu} ${lot.ram} ${lot.ssd} ${lot.city} ${dealer.name}"
             val queryOk = needle.isEmpty() || text.contains(needle, ignoreCase = true)
-            brandOk && cityOk && categoryOk && queryOk
+            brandOk && cityOk && categoryOk && conditionOk && ssdOk && queryOk
         }
         if (route is PreviewRoute.Saved) list = list.filter { it.id in saved }
         list = when (sort) {
@@ -306,6 +336,8 @@ class PreviewStore {
         if (city != "All locations") count += 1
         if (sort != "Recommended") count += 1
         if (category != "All categories") count += 1
+        if (condition.isNotBlank()) count += 1
+        if (ssd.isNotBlank()) count += 1
         return count
     }
 
@@ -314,6 +346,8 @@ class PreviewStore {
         city = "All locations"
         sort = "Recommended"
         category = "All categories"
+        condition = ""
+        ssd = ""
         query = ""
         marketIndex = 0
         marketOffset = 0
@@ -406,7 +440,7 @@ val previewRequirements = listOf(
 val cities = listOf("All locations", "New Delhi", "Mumbai", "Bengaluru", "Pune")
 val sorts = listOf("Recommended", "Price: low to high", "Price: high to low")
 val brands = listOf("All stock", "HP", "Dell", "Lenovo")
-val conditions = listOf("Excellent — Grade A+", "Very good — Grade A", "Good — Grade B")
+val conditions = conditionGrades
 val sellCategories = listOf(
     "Business Laptops",
     "Workstations",
@@ -414,13 +448,6 @@ val sellCategories = listOf(
     "Desktops & Mini PCs",
     "Accessories & Parts",
 )
-val sellConditions = listOf(
-    "Excellent — Grade A+",
-    "Very good — Grade A",
-    "Good — Grade B",
-    "Fair — Grade C",
-    "Poor",
-    "Scrap",
-)
+val sellConditions = conditionGrades
 val sellImageSlots = listOf("Keyboard", "Ports", "Screen", "Lot stack")
 val shipmentSteps = listOf("Offer accepted", "Packed", "Shipped", "Out for delivery", "Delivered")
