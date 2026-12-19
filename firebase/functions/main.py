@@ -235,8 +235,8 @@ def _path(req: Request) -> str:
 def api(req: Request) -> Response:
     if req.method == "OPTIONS":
         response = Response("", status=204)
-        response.headers["Access-Control-Allow-Methods"] = "GET,POST,OPTIONS"
-        response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Admin-Token"
+        response.headers["Access-Control-Allow-Methods"] = "GET,HEAD,POST,OPTIONS"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Admin-Token, Range"
         return _cors(response, req)
 
     path = _path(req)
@@ -892,10 +892,10 @@ def api(req: Request) -> Response:
 
     media_match = re.fullmatch(r"/api/media/products/([A-Za-z0-9._-]+)", path)
     if req.method in {"GET", "HEAD"} and media_match:
-        return read_product_image(media_match.group(1))
+        return read_product_image(media_match.group(1), req)
 
     vendor_media = re.fullmatch(r"/api/media/vendors/([A-Za-z0-9._-]+)", path)
     if req.method in {"GET", "HEAD"} and vendor_media:
-        return read_stored_image("vendors", vendor_media.group(1))
+        return read_stored_image("vendors", vendor_media.group(1), req)
 
     return _json({"status": False, "message": "Not found"}, 404)

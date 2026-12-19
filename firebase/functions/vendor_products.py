@@ -221,6 +221,9 @@ def _product_form(req, product: dict | None, notice: str = "", error: str = "") 
     description = _picked(req, product, "description")
     price = _picked(req, product, "price")
     original_price = _picked(req, product, "original_price")
+    ssd = _picked(req, product, "ssd")
+    condition = _picked(req, product, "condition")
+    price_type = _picked(req, product, "price_type") or "unit"
     status = _picked(req, product, "status") or "1"
     action = f"/api/vendor/product_update/{product_id}" if editing else "/api/vendor/product_store"
     heading = "Edit Product" if editing else "Add Product"
@@ -271,13 +274,73 @@ def _product_form(req, product: dict | None, notice: str = "", error: str = "") 
                 '<label class="custom-control-label" for="removeStockSheet">Remove current sheet</label>'
                 "</div>"
             )
-    required = "" if editing else " required"
+    required = ""
     image_hint = (
         "Leave blank to keep existing images. Upload new images to append."
         if editing
-        else "You can select multiple images. JPG, PNG, WEBP, or HEIC, up to 5 MB each."
+        else "Photos are optional. You can select multiple images. JPG, PNG, WEBP, or HEIC, up to 5 MB each."
     )
-    hint_class = "text-muted" if editing else "text-danger"
+    hint_class = "text-muted"
+    ssd_options = "".join(
+        f'<option value="{html.escape(option)}"{" selected" if option == ssd else ""}>{html.escape(option)}</option>'
+        for option in [
+            "No SSD",
+            "64 GB",
+            "120 GB",
+            "128 GB",
+            "240 GB",
+            "256 GB",
+            "480 GB",
+            "500 GB",
+            "512 GB",
+            "1 TB",
+            "2 TB",
+            "4 TB",
+            "Mixed Configuration",
+            "Other / Custom",
+        ]
+    )
+    if ssd and ssd not in {
+        "No SSD",
+        "64 GB",
+        "120 GB",
+        "128 GB",
+        "240 GB",
+        "256 GB",
+        "480 GB",
+        "500 GB",
+        "512 GB",
+        "1 TB",
+        "2 TB",
+        "4 TB",
+        "Mixed Configuration",
+        "Other / Custom",
+    }:
+        ssd_options += f'<option value="{html.escape(ssd)}" selected>{html.escape(ssd)}</option>'
+    condition_options = "".join(
+        f'<option value="{html.escape(option)}"{" selected" if option == condition else ""}>{html.escape(option)}</option>'
+        for option in [
+            "Grade A+ — Like New",
+            "Grade A — Excellent",
+            "Grade B — Good",
+            "Grade C — Fair",
+            "Grade D — Poor / Requires Repair",
+            "Mixed Grades",
+            "Not Specified",
+        ]
+    )
+    if condition and condition not in {
+        "Grade A+ — Like New",
+        "Grade A — Excellent",
+        "Grade B — Good",
+        "Grade C — Fair",
+        "Grade D — Poor / Requires Repair",
+        "Mixed Grades",
+        "Not Specified",
+    }:
+        condition_options += f'<option value="{html.escape(condition)}" selected>{html.escape(condition)}</option>'
+    unit_selected = " selected" if price_type != "lot" else ""
+    lot_selected = " selected" if price_type == "lot" else ""
     active = " selected" if status == "1" else ""
     inactive = " selected" if status == "0" else ""
     submit = "Update Product" if editing else "Save Product"
@@ -320,7 +383,7 @@ def _product_form(req, product: dict | None, notice: str = "", error: str = "") 
 <small class="text-muted">Shown as the main photo on stock listings. One photo, JPG, PNG, WEBP, or HEIC, up to 5 MB.</small>
 </div></div>
 <div class="col-md-12"><div class="form-group">
-<label>Product Images</label>
+<label>Product Images (optional)</label>
 <input type="file" name="images" id="productImages" class="form-control" multiple accept="image/*"{required}>
 <small class="{hint_class}">{image_hint}</small>
 </div>
@@ -341,6 +404,27 @@ def _product_form(req, product: dict | None, notice: str = "", error: str = "") 
 <div class="col-md-6"><div class="form-group">
 <label>Selling price</label>
 <input type="number" name="price" class="form-control" placeholder="1000" required min="0" step="1" value="{html.escape(price)}">
+</div></div>
+<div class="col-md-6"><div class="form-group">
+<label>Price type</label>
+<select name="price_type" class="form-control">
+<option value="unit"{unit_selected}>Price per Unit</option>
+<option value="lot"{lot_selected}>Total Lot Price</option>
+</select>
+</div></div>
+<div class="col-md-6"><div class="form-group">
+<label>SSD (optional)</label>
+<select name="ssd" class="form-control">
+<option value="">Not specified</option>
+{ssd_options}
+</select>
+</div></div>
+<div class="col-md-6"><div class="form-group">
+<label>Condition (optional)</label>
+<select name="condition" class="form-control">
+<option value="">Not specified</option>
+{condition_options}
+</select>
 </div></div>
 <div class="col-md-6"><div class="form-group">
 <label>Status</label>
@@ -431,8 +515,6 @@ def store(req) -> Response:
     category = _text(req.form.get("category") if req.form else "")
     if category not in CATEGORIES:
         return _page("Add Product", _product_form(req, None, error="Invalid category"), wide=True)
-    if not _uploads(req):
-        return _page("Add Product", _product_form(req, None, error="Product images are required."), wide=True)
     payload, status = add_product(req, vendor_id)
     if status != 200:
         return _page("Add Product", _product_form(req, None, error=_text(payload.get("message"))), wide=True)

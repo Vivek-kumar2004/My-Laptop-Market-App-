@@ -9,6 +9,7 @@ from products_write import (
     _save_video,
     _text,
     _vendor,
+    normalize_price_type,
 )
 
 
@@ -94,7 +95,7 @@ def _legacy_product_shorts() -> list[dict]:
                 "hashtags": "",
                 "product_name": _text(product.get("product_name")),
                 "price": _text(product.get("price")),
-                "price_type": _text(product.get("price_type")) or "unit",
+                "price_type": normalize_price_type(product.get("price_type")) or "",
                 "quantity": str(product.get("stock") or ""),
                 "category": _text(product.get("category")),
                 "condition": _text(product.get("condition")),
@@ -156,7 +157,9 @@ def create_short(req) -> tuple[dict, int]:
         "hashtags": _field(req, "hashtags"),
         "product_name": _field(req, "product_name") or _text((product or {}).get("product_name")),
         "price": _field(req, "price") or _text((product or {}).get("price")),
-        "price_type": _field(req, "price_type") or _text((product or {}).get("price_type")) or "unit",
+        "price_type": normalize_price_type(_field(req, "price_type"))
+        or normalize_price_type((product or {}).get("price_type"))
+        or "",
         "quantity": _field(req, "quantity") or str((product or {}).get("stock") or ""),
         "category": _field(req, "category") or _text((product or {}).get("category")),
         "condition": _field(req, "condition") or _text((product or {}).get("condition")),

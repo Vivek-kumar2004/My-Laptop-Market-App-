@@ -53,6 +53,18 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="mylaptopmarket" android:host="auth" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mylaptopmarket" android:host="shorts" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mylaptopmarket" android:host="product" />
+            </intent-filter>
         </activity>
         <provider
             android:name="androidx.core.content.FileProvider"

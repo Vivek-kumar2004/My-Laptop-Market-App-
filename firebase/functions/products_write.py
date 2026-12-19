@@ -238,51 +238,89 @@ def _delete_stored_image(value: str) -> None:
         blob.delete()
 
 
-def read_stored_image(folder: str, name: str):
+def parse_byte_range(header: str, size: int) -> tuple[int, int] | None | str:
+    text = (header or "").strip()
+    if not text:
+        return None
+    if not text.startswith("bytes=") or size <= 0:
+        return "invalid"
+    spec = text[6:].strip()
+    if "," in spec:
+        spec = spec.split(",", 1)[0].strip()
+    start_text, _, end_text = spec.partition("-")
+    try:
+        if start_text == "" and end_text == "":
+            return "invalid"
+        if start_text == "":
+            suffix = int(end_text)
+            if suffix <= 0:
+                return "invalid"
+            start = max(0, size - suffix)
+            end = size - 1
+        else:
+            start = int(start_text)
+            end = int(end_text) if end_text else size - 1
+    except ValueError:
+        return "invalid"
+    if start < 0 or start >= size or end < start:
+        return "invalid"
+    return start, min(end, size - 1)
+
+
+def normalize_price_type(value) -> str | None:
+    text = _text(value).lower().replace(" ", "_")
+    if text in {"lot", "total", "total_lot", "lot_price"}:
+        return "lot"
+    if text in {"unit", "per_unit", "unit_price"}:
+        return "unit"
+    return None
+
+
+def read_stored_image(folder: str, name: str, req=None):
     from flask import Response, request
 
+    incoming = req or request
     if folder not in {"products", "vendors"} or not re.fullmatch(r"[A-Za-z0-9._-]+", name):
         return Response("Not found", status=404)
     blob = _bucket().blob(f"{folder}/{name}")
     if not blob.exists():
         return Response("Not found", status=404)
     blob.reload()
-    data = blob.download_as_bytes()
     mime = blob.content_type or "application/octet-stream"
-    size = len(data)
+    size = int(blob.size or 0)
     headers = {
         "Cache-Control": "public, max-age=86400",
         "Access-Control-Allow-Origin": "*",
         "Accept-Ranges": "bytes",
         "Content-Length": str(size),
     }
-    if request.method == "HEAD":
+    if incoming.method == "HEAD":
         response = Response(status=200, mimetype=mime)
         response.headers.extend(headers)
         return response
-    range_header = (request.headers.get("Range") or "").strip()
-    if range_header.startswith("bytes=") and size > 0:
-        start_text, _, end_text = range_header[6:].partition("-")
-        try:
-            start = int(start_text) if start_text else 0
-            end = int(end_text) if end_text else size - 1
-        except ValueError:
-            start, end = 0, size - 1
-        start = max(0, min(start, size - 1))
-        end = max(start, min(end, size - 1))
-        chunk = data[start:end + 1]
+    parsed = parse_byte_range(incoming.headers.get("Range") or "", size)
+    if parsed == "invalid":
+        response = Response(status=416, mimetype=mime)
+        response.headers.extend(headers)
+        response.headers["Content-Range"] = f"bytes */{size}"
+        return response
+    if isinstance(parsed, tuple):
+        start, end = parsed
+        chunk = blob.download_as_bytes(start=start, end=end)
         response = Response(chunk, status=206, mimetype=mime)
         response.headers.extend(headers)
         response.headers["Content-Length"] = str(len(chunk))
         response.headers["Content-Range"] = f"bytes {start}-{end}/{size}"
         return response
+    data = blob.download_as_bytes()
     response = Response(data, status=200, mimetype=mime)
     response.headers.extend(headers)
+    response.headers["Content-Length"] = str(len(data))
     return response
 
 
-def read_product_image(name: str):
-    return read_stored_image("products", name)
+def read_product_image(name: str, req=None):
+    return read_stored_image("products", name, req)
 
 
 def _prices(req) -> tuple[str, str, str]:
@@ -352,7 +390,7 @@ def add_product(req, vendor_id: int | None = None) -> tuple[dict, int]:
         "has_stock_sheet": False,
         "ssd": _field(req, "ssd") or None,
         "condition": _field(req, "condition") or None,
-        "price_type": _field(req, "price_type") or None,
+        "price_type": normalize_price_type(_field(req, "price_type")),
         "processor": _field(req, "processor") or None,
         "generation": _field(req, "generation") or None,
         "ram": _field(req, "ram") or None,
@@ -442,7 +480,7 @@ def update_product(req, product_id: int, vendor_id: int | None = None) -> tuple[
             "status": int(status) if status.lstrip("-").isdigit() else int(product.get("status") or 1),
             "ssd": _field(req, "ssd") or product.get("ssd"),
             "condition": _field(req, "condition") or product.get("condition"),
-            "price_type": _field(req, "price_type") or product.get("price_type") or None,
+            "price_type": normalize_price_type(_field(req, "price_type")) or product.get("price_type") or None,
             "processor": _field(req, "processor") or product.get("processor"),
             "generation": _field(req, "generation") or product.get("generation"),
             "ram": _field(req, "ram") or product.get("ram"),
