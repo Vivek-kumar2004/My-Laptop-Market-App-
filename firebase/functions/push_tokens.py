@@ -29,15 +29,25 @@ def _doc_id(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def _save(collection: str, token: str, owner_field: str, owner_id: int, platform: str, environment: str) -> None:
-    firestore.client().collection(collection).document(_doc_id(token)).set(
-        {
-            "token": token,
-            owner_field: owner_id,
-            "platform": platform or "ios",
-            "environment": environment,
-        }
-    )
+def _save(
+    collection: str,
+    token: str,
+    owner_field: str,
+    owner_id: int,
+    platform: str,
+    environment: str,
+    app_version: str = "",
+) -> None:
+    payload = {
+        "token": token,
+        owner_field: owner_id,
+        "platform": platform or "ios",
+        "environment": environment,
+    }
+    version = _text(app_version)
+    if version:
+        payload["app_version"] = version[:32]
+    firestore.client().collection(collection).document(_doc_id(token)).set(payload, merge=True)
 
 
 def _delete(collection: str, token: str) -> None:
@@ -61,7 +71,15 @@ def save_vendor(req) -> tuple[dict, int]:
         return {"success": False, "message": "The token field is required."}, 422
     if not firestore.client().collection("vendors").document(str(vendor_id)).get().exists:
         return {"success": False, "message": "Vendor not found."}, 422
-    _save("vendor_push_tokens", token, "vendor_id", vendor_id, platform, _environment(body.get("environment")))
+    _save(
+        "vendor_push_tokens",
+        token,
+        "vendor_id",
+        vendor_id,
+        platform,
+        _environment(body.get("environment")),
+        _text(body.get("app_version")),
+    )
     return {"success": True, "message": "Push token saved."}, 200
 
 

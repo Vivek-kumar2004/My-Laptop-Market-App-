@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.PersonOff
 import androidx.compose.material.icons.filled.Store
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -79,6 +80,7 @@ fun AdminDashboardScreen(
     onProductsClick: () -> Unit,
     onRequirementsClick: () -> Unit,
     onChatsClick: () -> Unit,
+    onAppUpdateClick: () -> Unit,
     onLogout: () -> Unit,
     bottomBar: @Composable () -> Unit
 ) {
@@ -206,6 +208,26 @@ fun AdminDashboardScreen(
                     }
                     item(span = { GridItemSpan(2) }) {
                         AdminStatCard("All inquiries", stats?.totalInquiries ?: 0, Icons.Default.Mail, Color(0xFF0D9488), onInquiriesClick)
+                    }
+                    item(span = { GridItemSpan(2) }) {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onAppUpdateClick),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                        ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = Color(0xFF0767D8))
+                                Text("App Update Management", fontWeight = FontWeight.Bold, color = TextSecondary)
+                                Text(
+                                    "Set latest versions, optional popups, and update notifications.",
+                                    color = TextMuted,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
                     }
                     item(span = { GridItemSpan(2) }) {
                         Card(

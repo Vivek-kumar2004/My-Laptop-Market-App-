@@ -20,6 +20,7 @@ DEFAULT_PREFS = {
     "unread_reminders": True,
     "daily_summary": True,
     "message_previews": True,
+    "app_updates": True,
 }
 KIND_PREF = {
     "chat": "chat",
@@ -31,6 +32,7 @@ KIND_PREF = {
     "first_requirement": "requirement_reminders",
     "unread_reminder": "unread_reminders",
     "daily_summary": "daily_summary",
+    "app_update": "app_updates",
 }
 
 

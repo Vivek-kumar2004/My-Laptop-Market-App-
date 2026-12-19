@@ -14,6 +14,8 @@ from accounts import (
     shop_trust,
     username_available,
 )
+from admin_web import app_update_page as admin_app_update_page
+from admin_web import app_update_save as admin_app_update_save
 from admin_web import dashboard_page as admin_dashboard_page
 from admin_web import login_auth as admin_login_auth
 from admin_web import login_page as admin_login_page
@@ -74,6 +76,10 @@ from requirements_api import create as create_requirement
 from requirements_api import delete as delete_requirement
 from requirements_api import feed as requirement_feed
 from requirements_api import mine as my_requirements
+from app_update import admin_get as app_update_admin_get
+from app_update import admin_notify as app_update_admin_notify
+from app_update import admin_save as app_update_admin_save
+from app_update import public_config as app_update_public
 from push_apns import gst_alert, push_test
 from push_tokens import delete_admin as delete_admin_push
 from push_tokens import delete_vendor as delete_vendor_push
@@ -250,6 +256,10 @@ def api(req: Request) -> Response:
         return admin_login_auth(req)
     if req.method == "GET" and path == "/admin/dashboard":
         return admin_dashboard_page(req)
+    if req.method == "GET" and path == "/admin/app_update":
+        return admin_app_update_page(req)
+    if req.method == "POST" and path == "/admin/app_update":
+        return admin_app_update_save(req)
     if req.method == "GET" and path == "/admin/logout":
         return admin_logout(req)
     if req.method == "GET" and path == "/admin/vendor_list":
@@ -713,6 +723,18 @@ def api(req: Request) -> Response:
         payload, status = save_announcement(req)
         return _json(payload, status)
 
+    if req.method == "GET" and path == "/api/admin/app-update":
+        payload, status = app_update_admin_get()
+        return _json(payload, status)
+
+    if req.method == "POST" and path == "/api/admin/app-update":
+        payload, status = app_update_admin_save(req)
+        return _json(payload, status)
+
+    if req.method == "POST" and path == "/api/admin/app-update/notify":
+        payload, status = app_update_admin_notify(req)
+        return _json(payload, status)
+
     if req.method == "POST" and path == "/api/admin/gst-alert":
         payload, status = gst_alert()
         return _json(payload, status)
@@ -828,6 +850,10 @@ def api(req: Request) -> Response:
     short_match = re.fullmatch(r"/api/products/(\d+)/short", path)
     if req.method == "POST" and short_match:
         body, status = upload_short(req, int(short_match.group(1)))
+        return _json(body, status)
+
+    if req.method == "GET" and path == "/api/app-update":
+        body, status = app_update_public()
         return _json(body, status)
 
     if req.method == "GET" and path == "/api/shorts":

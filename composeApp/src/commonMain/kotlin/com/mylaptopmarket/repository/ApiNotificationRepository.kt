@@ -43,6 +43,7 @@ data class NotificationPrefs(
     val unread_reminders: Boolean = true,
     val daily_summary: Boolean = true,
     val message_previews: Boolean = true,
+    val app_updates: Boolean = true,
 )
 
 @Serializable

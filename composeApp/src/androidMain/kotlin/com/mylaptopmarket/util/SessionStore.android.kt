@@ -10,6 +10,7 @@ private const val KEY_SEEN_ANNOUNCEMENT = "seen_announcement"
 private const val KEY_VENDOR_TUTORIAL = "vendor_flow_tour_seen"
 private const val KEY_APP_LANGUAGE = "app_language"
 private const val KEY_SAVED_LOTS = "saved_lots"
+private const val KEY_APP_UPDATE_REMINDER = "app_update_reminder"
 
 internal actual fun readSessionJson(): String? {
     val context = applicationContextOrNull() ?: return null
@@ -105,6 +106,22 @@ internal actual fun writeSavedLotsJson(json: String?) {
         .edit()
         .apply {
             if (json.isNullOrBlank()) remove(KEY_SAVED_LOTS) else putString(KEY_SAVED_LOTS, json)
+        }
+        .apply()
+}
+
+internal actual fun readAppUpdateReminder(): String? {
+    val context = applicationContextOrNull() ?: return null
+    return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .getString(KEY_APP_UPDATE_REMINDER, null)
+}
+
+internal actual fun writeAppUpdateReminder(value: String?) {
+    val context = applicationContextOrNull() ?: return
+    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .edit()
+        .apply {
+            if (value.isNullOrBlank()) remove(KEY_APP_UPDATE_REMINDER) else putString(KEY_APP_UPDATE_REMINDER, value)
         }
         .apply()
 }

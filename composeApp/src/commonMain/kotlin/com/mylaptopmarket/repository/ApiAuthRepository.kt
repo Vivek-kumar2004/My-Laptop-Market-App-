@@ -121,7 +121,8 @@ data class VendorPushTokenRequest(
     val vendor_id: Int,
     val token: String,
     val platform: String = "ios",
-    val environment: String = "sandbox"
+    val environment: String = "sandbox",
+    val app_version: String = "",
 )
 
 @Serializable
@@ -559,7 +560,8 @@ class ApiAuthRepository {
                         vendor_id = vendorId,
                         token = token,
                         platform = platform,
-                        environment = environment
+                        environment = environment,
+                        app_version = com.mylaptopmarket.update.installedAppVersion(),
                     )
                 )
             }

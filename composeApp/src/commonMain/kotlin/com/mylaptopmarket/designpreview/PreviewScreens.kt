@@ -2730,6 +2730,7 @@ fun NotificationSettingsScreen(store: PreviewStore) {
                 PrefToggle("Unread message reminders", prefs.unread_reminders) { save(prefs.copy(unread_reminders = it)) }
                 PrefToggle("Daily market summary", prefs.daily_summary) { save(prefs.copy(daily_summary = it)) }
                 PrefToggle("Message previews", prefs.message_previews) { save(prefs.copy(message_previews = it)) }
+                PrefToggle("App update notifications", prefs.app_updates) { save(prefs.copy(app_updates = it)) }
             }
         }
     }

@@ -28,6 +28,10 @@ internal expect fun readSavedLotsJson(): String?
 
 internal expect fun writeSavedLotsJson(json: String?)
 
+internal expect fun readAppUpdateReminder(): String?
+
+internal expect fun writeAppUpdateReminder(value: String?)
+
 fun savedAppLanguage(): String = readAppLanguage().orEmpty().ifBlank { "en" }
 
 fun persistAppLanguage(language: String) = writeAppLanguage(if (language.startsWith("hi")) "hi" else "en")

@@ -111,7 +111,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        playStoreUpdate.check()
+        playStoreUpdate.onResume()
+        com.mylaptopmarket.update.AndroidPlayUpdateHost.resume()
     }
 
     override fun onDestroy() {

@@ -148,6 +148,18 @@ fun DesignPreviewApp(
     }
     LaunchedEffect(pushOpen, session?.id) {
         val event = pushOpen ?: return@LaunchedEffect
+        if (event.type == "app_update") {
+            val storeUrl = event.targetName.ifBlank {
+                if (com.mylaptopmarket.ui.adaptive.isIosPlatform()) {
+                    "https://apps.apple.com/in/app/my-laptop-market/id6811815946"
+                } else {
+                    "https://play.google.com/store/apps/details?id=com.mylaptopmarket"
+                }
+            }
+            com.mylaptopmarket.util.openUrl(storeUrl)
+            VendorPushEvents.consumeOpen()
+            return@LaunchedEffect
+        }
         if (session == null) return@LaunchedEffect
         when (event.type) {
             "requirement", "new_requirement", "match_buyer", "post_requirement" -> {
@@ -408,6 +420,7 @@ fun DesignPreviewApp(
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
+            com.mylaptopmarket.update.AppUpdateHost(store.hindi)
             store.toast?.let { message ->
                 Text(
                     message,

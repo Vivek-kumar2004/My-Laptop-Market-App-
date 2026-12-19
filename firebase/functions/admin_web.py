@@ -130,6 +130,7 @@ def dashboard_page(req) -> Response:
 <a class="btn" href="invoices">Invoices</a>
 <a class="btn" href="inquiries">Business inquiries</a>
 <a class="btn" href="chats">Vendor chats</a>
+<a class="btn" href="app_update">App Update Management</a>
 <a class="btn" href="logout">Logout</a>
 """
     return _page("Admin Dashboard", body, wide=True)
@@ -578,3 +579,106 @@ def logout(req) -> Response:
     response = _redirect("login")
     response.set_cookie(COOKIE, "", max_age=0, httponly=True, secure=True, samesite="Lax", path="/")
     return response
+
+
+def _checked(value) -> str:
+    return " checked" if value else ""
+
+
+def app_update_page(req) -> Response:
+    guest = _need(req)
+    if guest is not None:
+        return guest
+    from app_update import load_config
+
+    config = load_config()
+    body = f"""
+<h2>App Update Management</h2>
+{_notice(req)}
+<p>Mandatory updates stay off until you turn on a Force Update switch. Emergency disable hides every update popup.</p>
+<form method="post" action="app_update">
+<label>Latest Android version <input name="android_latest_version" value="{html.escape(config['android_latest_version'])}"></label>
+<label>Minimum Android version <input name="android_minimum_version" value="{html.escape(config['android_minimum_version'])}"></label>
+<label>Latest iOS version <input name="ios_latest_version" value="{html.escape(config['ios_latest_version'])}"></label>
+<label>Minimum iOS version <input name="ios_minimum_version" value="{html.escape(config['ios_minimum_version'])}"></label>
+<label><input type="checkbox" name="android_force_update" value="true"{_checked(config['android_force_update'])}> Android force update</label>
+<label><input type="checkbox" name="ios_force_update" value="true"{_checked(config['ios_force_update'])}> iOS force update</label>
+<label><input type="checkbox" name="update_popup_enabled" value="true"{_checked(config['update_popup_enabled'])}> Update popup enabled</label>
+<label><input type="checkbox" name="update_notification_enabled" value="true"{_checked(config['update_notification_enabled'])}> Update notifications enabled</label>
+<label><input type="checkbox" name="updates_emergency_disabled" value="true"{_checked(config['updates_emergency_disabled'])}> Emergency disable</label>
+<label>Update title <input name="update_title" value="{html.escape(config['update_title'])}"></label>
+<label>Update message <textarea name="update_message">{html.escape(config['update_message'])}</textarea></label>
+<label>What's new <textarea name="update_changelog">{html.escape(config['update_changelog'])}</textarea></label>
+<label>Reminder hours <input name="update_reminder_hours" value="{html.escape(str(config['update_reminder_hours']))}"></label>
+<label>Android store URL <input name="android_store_url" value="{html.escape(config['android_store_url'])}"></label>
+<label>iOS store URL <input name="ios_store_url" value="{html.escape(config['ios_store_url'])}"></label>
+<button class="btn" type="submit">Save settings</button>
+</form>
+<form method="post" action="app_update">
+<input type="hidden" name="notify" value="preview">
+<button class="btn" type="submit">Preview update notification</button>
+</form>
+<form method="post" action="app_update">
+<input type="hidden" name="notify" value="send">
+<label><input type="checkbox" name="allow_production" value="true"> Include production devices</label>
+<label><input type="checkbox" name="confirm_send" value="true"> I confirm this send</label>
+<button class="btn" type="submit">Send update notification</button>
+</form>
+<p>Preview never sends. Production devices are skipped unless Include production devices is checked.</p>
+<p><a href="dashboard">Back to dashboard</a></p>
+"""
+    return _page("App Update Management", body, wide=True)
+
+
+def app_update_save(req) -> Response:
+    guest = _need(req)
+    if guest is not None:
+        return guest
+    from app_update import admin_notify, admin_save
+
+    form = req.form.to_dict() if req.form else {}
+    action = _text(form.get("notify"))
+    if action in {"preview", "send"}:
+        payload, status = admin_notify(
+            type(
+                "NotifyReq",
+                (),
+                {
+                    "get_json": staticmethod(lambda silent=True: {
+                        "dry_run": action != "send",
+                        "confirm_send": action == "send" and _text(form.get("confirm_send")).lower() in {"true", "1", "on"},
+                        "allow_production": _text(form.get("allow_production")).lower() in {"true", "1", "on"},
+                    }),
+                    "form": None,
+                },
+            )()
+        )
+        key = "notice" if payload.get("success") and status < 400 else "error"
+        message = payload.get("message") or "Could not process update notification."
+        data = payload.get("data") or {}
+        if data:
+            message = f"{message} Eligible: {data.get('eligible', 0)}."
+        return _redirect("/admin/app_update?" + urllib.parse.urlencode({key: message}))
+
+    body = {
+        "android_latest_version": form.get("android_latest_version"),
+        "android_minimum_version": form.get("android_minimum_version"),
+        "ios_latest_version": form.get("ios_latest_version"),
+        "ios_minimum_version": form.get("ios_minimum_version"),
+        "android_force_update": "android_force_update" in form,
+        "ios_force_update": "ios_force_update" in form,
+        "update_popup_enabled": "update_popup_enabled" in form,
+        "update_notification_enabled": "update_notification_enabled" in form,
+        "updates_emergency_disabled": "updates_emergency_disabled" in form,
+        "update_title": form.get("update_title"),
+        "update_message": form.get("update_message"),
+        "update_changelog": form.get("update_changelog"),
+        "update_reminder_hours": form.get("update_reminder_hours"),
+        "android_store_url": form.get("android_store_url"),
+        "ios_store_url": form.get("ios_store_url"),
+    }
+    payload, status = admin_save(type("SaveReq", (), {"get_json": staticmethod(lambda silent=True: body), "form": None})())
+    key = "notice" if payload.get("success") and status < 400 else "error"
+    message = payload.get("message") or "Could not save app update settings."
+    return _redirect("/admin/app_update?" + urllib.parse.urlencode({key: message}))
+

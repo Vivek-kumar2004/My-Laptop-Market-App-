@@ -400,6 +400,18 @@ fun SettingsScreen(store: PreviewStore) {
     Column(Modifier.fillMaxSize().background(PreviewColor.Page)) {
         SheetHeader("Settings") { store.back() }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val updateState by com.mylaptopmarket.update.AppUpdateController.state.collectAsState()
+            Text(
+                "Version ${updateState.installedVersion.ifBlank { com.mylaptopmarket.update.installedAppVersion() }} (${updateState.installedBuild.ifBlank { com.mylaptopmarket.update.installedAppBuild() }})",
+                color = PreviewColor.Muted,
+                fontSize = 13.sp,
+            )
+            OutlineButton(if (updateState.checking) "Checking for updates…" else "Check for Updates") {
+                scope.launch { com.mylaptopmarket.update.AppUpdateController.check(manual = true) }
+            }
+            if (updateState.manualMessage.isNotBlank()) {
+                Text(updateState.manualMessage, color = PreviewColor.Muted, fontSize = 13.sp)
+            }
             OutlineButton("Notification preferences") { store.open(PreviewRoute.NotificationSettings) }
             OutlineButton(if (store.hindi) "Language: हिंदी" else "Language: English") {
                 store.hindi = !store.hindi

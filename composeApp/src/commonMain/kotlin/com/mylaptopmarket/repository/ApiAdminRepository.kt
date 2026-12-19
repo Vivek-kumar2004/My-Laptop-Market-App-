@@ -619,6 +619,44 @@ class ApiAdminRepository {
         }
     }
 
+    suspend fun appUpdateConfig(): Result<com.mylaptopmarket.repository.AppUpdateConfigDto> {
+        return try {
+            val response: AppUpdateConfigResponse = authedGet("app-update").body()
+            val data = response.data
+            if (response.success && data != null) Result.success(data)
+            else Result.failure(Exception(response.message ?: "Could not load app update settings"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not load app update settings"))
+        }
+    }
+
+    suspend fun saveAppUpdateConfig(config: AppUpdateConfigDto): Result<AppUpdateConfigDto> {
+        return try {
+            val response: AppUpdateConfigResponse = authedPostBody(
+                "app-update",
+                com.mylaptopmarket.network.AppJson.encodeToString(AppUpdateConfigDto.serializer(), config),
+            ).body()
+            val data = response.data
+            if (response.success && data != null) Result.success(data)
+            else Result.failure(Exception(response.message ?: "Could not save app update settings"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not save app update settings"))
+        }
+    }
+
+    suspend fun notifyAppUpdate(dryRun: Boolean, confirmSend: Boolean, allowProduction: Boolean): Result<String> {
+        return try {
+            val payload = """{"dry_run":$dryRun,"confirm_send":$confirmSend,"allow_production":$allowProduction}"""
+            val http = authedPostBody("app-update/notify", payload)
+            val text = http.bodyAsText()
+            val response = com.mylaptopmarket.network.AppJson.decodeFromString(AdminMessageResponse.serializer(), text)
+            if (response.success) Result.success(response.message ?: "Done")
+            else Result.failure(Exception(response.message ?: "Could not send update notification"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not send update notification"))
+        }
+    }
+
     fun invoiceHtmlUrl(id: Int): String {
         val token = AdminSessionManager.currentSession.value?.token.orEmpty()
         return "$baseUrl/invoices/$id/html?token=$token"
@@ -649,6 +687,15 @@ class ApiAdminRepository {
         val token = requireToken()
         return client.post("$baseUrl/$path") {
             applyAdminAuth(token)
+        }
+    }
+
+    private suspend fun authedPostBody(path: String, payload: String): HttpResponse {
+        val token = requireToken()
+        return client.post("$baseUrl/$path") {
+            applyAdminAuth(token)
+            contentType(ContentType.Application.Json)
+            setBody(payload)
         }
     }
 

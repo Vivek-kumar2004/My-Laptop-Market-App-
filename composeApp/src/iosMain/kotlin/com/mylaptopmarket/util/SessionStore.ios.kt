@@ -9,6 +9,7 @@ private const val KEY_SEEN_ANNOUNCEMENT = "seen_announcement"
 private const val KEY_VENDOR_TUTORIAL = "vendor_flow_tour_seen"
 private const val KEY_APP_LANGUAGE = "app_language"
 private const val KEY_SAVED_LOTS = "saved_lots"
+private const val KEY_APP_UPDATE_REMINDER = "app_update_reminder"
 
 internal actual fun readSessionJson(): String? =
     NSUserDefaults.standardUserDefaults.stringForKey(KEY_SESSION)
@@ -72,6 +73,18 @@ internal actual fun writeSavedLotsJson(json: String?) {
         defaults.removeObjectForKey(KEY_SAVED_LOTS)
     } else {
         defaults.setObject(json, forKey = KEY_SAVED_LOTS)
+    }
+}
+
+internal actual fun readAppUpdateReminder(): String? =
+    NSUserDefaults.standardUserDefaults.stringForKey(KEY_APP_UPDATE_REMINDER)
+
+internal actual fun writeAppUpdateReminder(value: String?) {
+    val defaults = NSUserDefaults.standardUserDefaults
+    if (value.isNullOrBlank()) {
+        defaults.removeObjectForKey(KEY_APP_UPDATE_REMINDER)
+    } else {
+        defaults.setObject(value, forKey = KEY_APP_UPDATE_REMINDER)
     }
 }
 
