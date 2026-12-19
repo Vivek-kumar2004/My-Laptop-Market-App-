@@ -36,6 +36,7 @@ VIDEO_TYPES = {
 }
 MAX_ROWS = 400
 MAX_COLS = 12
+IMAGE_REQUIRED_MESSAGE = "Please upload at least one product image to continue."
 
 
 def _text(value) -> str:
@@ -199,6 +200,28 @@ def delete_short(req, product_id: int) -> tuple[dict, int]:
     return {"status": True, "message": "Short removed"}, 200
 
 
+def product_image_count(images, front, sheet=False, video="") -> int:
+    count = len([item for item in (images or []) if item])
+    if _text(front):
+        count += 1
+    return count
+
+
+def listing_requires_images(status, images, front, sheet=False, video="") -> bool:
+    try:
+        status_value = int(status)
+    except (TypeError, ValueError):
+        status_value = 1
+    if status_value != 1:
+        return False
+    return product_image_count(images, front, sheet=sheet, video=video) < 1
+
+
+def _front_upload_present(req) -> bool:
+    upload = req.files.get("front_image") if getattr(req, "files", None) else None
+    return upload is not None and bool(getattr(upload, "filename", ""))
+
+
 def _uploads(req) -> list:
     files = req.files.getlist("images[]")
     if not files:
@@ -353,6 +376,8 @@ def add_product(req, vendor_id: int | None = None) -> tuple[dict, int]:
         stock_value = int(stock)
     except ValueError:
         return {"status": False, "message": "Price and stock must be numbers."}, 422
+    if not _uploads(req) and not _front_upload_present(req):
+        return {"status": False, "message": IMAGE_REQUIRED_MESSAGE}, 422
     vendor_id = int(vendor_raw)
     if _vendor(vendor_id) is None:
         return {"status": False, "message": "Vendor not found"}, 404
@@ -396,6 +421,8 @@ def add_product(req, vendor_id: int | None = None) -> tuple[dict, int]:
         "ram": _field(req, "ram") or None,
         "min_order": int(_field(req, "min_order")) if _field(req, "min_order").isdigit() else 0,
     }
+    if listing_requires_images(doc["status"], images, front):
+        return {"status": False, "message": IMAGE_REQUIRED_MESSAGE}, 422
     firestore.client().collection("products").document(str(product_id)).set(doc)
     from alerts import product_posted
 
@@ -433,6 +460,7 @@ def update_product(req, product_id: int, vendor_id: int | None = None) -> tuple[
         return {"status": False, "message": "Price and stock must be numbers."}, 422
 
     images = _images_of(product)
+    removed = []
     if req.form and "existing_images" in req.form:
         by_name = {_file_name(item): item for item in images}
         ordered = []
@@ -440,8 +468,7 @@ def update_product(req, product_id: int, vendor_id: int | None = None) -> tuple[
             key = _file_name(item)
             if key in by_name:
                 ordered.append(by_name.pop(key))
-        for item in by_name.values():
-            _delete_stored_image(item)
+        removed = list(by_name.values())
         images = ordered
     elif "keep_images" in (req.form or {}) or (req.get_json(silent=True) or {}).get("keep_images") is not None and req.is_json:
         raw = req.form.get("keep_images") if req.form and "keep_images" in req.form else (req.get_json(silent=True) or {}).get("keep_images")
@@ -453,10 +480,21 @@ def update_product(req, product_id: int, vendor_id: int | None = None) -> tuple[
         keep = {_file_name(item) for item in raw or [] if isinstance(item, str)}
         removed = [item for item in images if _file_name(item) not in keep]
         images = [item for item in images if _file_name(item) in keep]
-        for item in removed:
-            _delete_stored_image(item)
 
-    for upload in _uploads(req):
+    pending_uploads = _uploads(req)
+    proposed_front = _text(product.get("front_image"))
+    if _front_upload_present(req):
+        proposed_front = "pending-front"
+    elif _field(req, "remove_front_image") in {"1", "true", "on"}:
+        proposed_front = ""
+    status = _field(req, "status")
+    next_status = int(status) if status.lstrip("-").isdigit() else int(product.get("status") or 1)
+    if listing_requires_images(next_status, images + ["pending"] * len(pending_uploads), proposed_front):
+        return {"status": False, "message": IMAGE_REQUIRED_MESSAGE}, 422
+
+    for item in removed:
+        _delete_stored_image(item)
+    for upload in pending_uploads:
         url, error = _save_image(upload)
         if error:
             return {"status": False, "message": error}, 422
@@ -464,8 +502,9 @@ def update_product(req, product_id: int, vendor_id: int | None = None) -> tuple[
     front, error = _store_front(req, _text(product.get("front_image")))
     if error:
         return {"status": False, "message": error}, 422
+    if listing_requires_images(next_status, images, front):
+        return {"status": False, "message": IMAGE_REQUIRED_MESSAGE}, 422
 
-    status = _field(req, "status")
     product["_ref"].update(
         {
             "product_name": name,

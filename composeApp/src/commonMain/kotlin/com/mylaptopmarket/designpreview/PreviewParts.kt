@@ -82,6 +82,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import mylaptopmarket.composeapp.generated.resources.Res
 import mylaptopmarket.composeapp.generated.resources.app_icon
 import org.jetbrains.compose.resources.painterResource
@@ -472,10 +474,30 @@ fun LaptopArt(brand: String, modifier: Modifier = Modifier, onPlay: (() -> Unit)
 }
 
 @Composable
+fun ConditionBadge(condition: String, modifier: Modifier = Modifier) {
+    val label = conditionBadgeLabel(condition)
+    if (label.isBlank()) return
+    Text(
+        label,
+        color = Color.White,
+        fontWeight = FontWeight.Bold,
+        fontSize = 10.sp,
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(conditionColor(condition))
+            .padding(horizontal = 6.dp, vertical = 3.dp)
+            .semantics { contentDescription = "Condition $condition" },
+    )
+}
+
+@Composable
 fun LotGallery(lot: Lot, modifier: Modifier = Modifier, onPlay: (() -> Unit)? = null) {
     val photos = lot.imageUrls.ifEmpty { listOfNotNull(lot.imageUrl.takeIf { it.isNotBlank() }) }
     if (photos.isEmpty()) {
-        LotPhoto(lot, modifier, onPlay)
+        Box(modifier) {
+            LotPhoto(lot, Modifier.fillMaxSize(), onPlay)
+            ConditionBadge(lot.condition, Modifier.align(Alignment.TopStart).padding(8.dp))
+        }
         return
     }
     val pagerState = rememberPagerState(pageCount = { photos.size })
@@ -488,6 +510,7 @@ fun LotGallery(lot: Lot, modifier: Modifier = Modifier, onPlay: (() -> Unit)? = 
                 modifier = Modifier.fillMaxSize(),
             )
         }
+        ConditionBadge(lot.condition, Modifier.align(Alignment.TopStart).padding(8.dp))
         if (photos.size > 1) {
             Text(
                 "${pagerState.currentPage + 1} / ${photos.size}",
@@ -616,6 +639,7 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
     ) {
         Box {
             LotPhoto(lot, Modifier.fillMaxWidth().height(112.dp))
+            ConditionBadge(lot.condition, Modifier.align(Alignment.TopStart).padding(6.dp))
             Icon(
                 if (saved) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
                 contentDescription = "Save",

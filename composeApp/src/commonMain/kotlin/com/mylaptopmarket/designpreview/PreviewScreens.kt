@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -459,7 +461,7 @@ private val SellLine = Color(0xFFE2E8F0)
 private val SellPill = Color(0xFFEEF0FF)
 private val SellSoft = Color(0xFFF3F3FD)
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun SellScreen(store: PreviewStore) {
     val form = store.sell
@@ -471,7 +473,9 @@ fun SellScreen(store: PreviewStore) {
     val products = remember { ApiProductRepository() }
     var saving by remember { mutableStateOf(false) }
     var attempted by remember { mutableStateOf(false) }
-    val problem = sellProblem(form)
+    val problem = sellProblem(form, store.hindi)
+    val sellScroll = rememberScrollState()
+    val imageSection = remember { BringIntoViewRequester() }
     Column(Modifier.fillMaxSize().background(PreviewColor.Page)) {
         Row(
             Modifier
@@ -493,7 +497,7 @@ fun SellScreen(store: PreviewStore) {
         Column(
             Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(sellScroll)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -643,7 +647,24 @@ fun SellScreen(store: PreviewStore) {
                     )
                 }
             }
+            Column(
+                Modifier.bringIntoViewRequester(imageSection),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
             SellSection("Photos & Video") {
+                SellLabel(store.t("Product Images *", "प्रोडक्ट फोटो *"))
+                Text(
+                    store.t("At least one product image is required.", "कम से कम एक प्रोडक्ट फोटो ज़रूरी है।"),
+                    color = SellMuted,
+                    fontSize = 12.sp,
+                )
+                if (attempted && stockImageProblem(form.imageBytes.size, form.frontBytes != null, store.hindi) != null) {
+                    Text(
+                        stockImageProblem(0, false, store.hindi).orEmpty(),
+                        color = PreviewColor.Danger,
+                        fontSize = 12.sp,
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1f)) {
                         com.mylaptopmarket.util.ImagePicker(selectionLimit = 1, onImagesSelected = { bytes ->
@@ -662,13 +683,14 @@ fun SellScreen(store: PreviewStore) {
                     }
                     Box(Modifier.weight(1f)) {
                         com.mylaptopmarket.util.ImagePicker(selectionLimit = 6, onImagesSelected = { bytes ->
-                            form.imageBytes = bytes
-                            form.images = bytes.size
+                            val selected = bytes.filter { it.isNotEmpty() }
+                            form.imageBytes = selected
+                            form.images = selected.size
                         }) { openPicker ->
                             SellMediaTile(
                                 icon = if (form.images > 0) Icons.Outlined.Check else Icons.Outlined.AddPhotoAlternate,
-                                title = "Product images",
-                                status = if (form.images > 0) "${form.images} image(s) selected" else "Ports, screen, lot",
+                                title = store.t("Product Images *", "प्रोडक्ट फोटो *"),
+                                status = if (form.images > 0) "${form.images} image(s) selected" else store.t("Required", "ज़रूरी"),
                                 added = form.images > 0,
                                 modifier = Modifier.fillMaxWidth(),
                                 onClick = openPicker,
@@ -764,6 +786,7 @@ fun SellScreen(store: PreviewStore) {
                     }
                 }
             }
+            }
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -780,6 +803,9 @@ fun SellScreen(store: PreviewStore) {
                         }
                         if (problem != null) {
                             store.show(problem)
+                            if (stockImageProblem(form.imageBytes.size, form.frontBytes != null, store.hindi) != null) {
+                                scope.launch { imageSection.bringIntoView() }
+                            }
                             return@clickable
                         }
                         saving = true
@@ -831,7 +857,7 @@ fun SellScreen(store: PreviewStore) {
     }
 }
 
-private fun sellProblem(form: SellWizard): String? {
+private fun sellProblem(form: SellWizard, hindi: Boolean = false): String? {
     val quantity = form.quantity.toIntOrNull()
     val price = form.sellingPrice.toIntOrNull()
     return when {
@@ -840,7 +866,7 @@ private fun sellProblem(form: SellWizard): String? {
         form.category.isBlank() -> "Choose a category"
         form.description.isBlank() -> "Add a description"
         form.sellingPrice.isBlank() || price == null -> "Enter the selling price"
-        else -> null
+        else -> stockImageProblem(form.imageBytes.size, form.frontBytes != null, hindi)
     }
 }
 
@@ -2078,7 +2104,10 @@ fun DealerScreen(store: PreviewStore, seller: Dealer, rooted: Boolean = false) {
                             .border(1.dp, PreviewColor.Line, RoundedCornerShape(14.dp)).padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        LotPhoto(item, Modifier.size(72.dp))
+                        Box {
+                            LotPhoto(item, Modifier.size(72.dp))
+                            ConditionBadge(item.condition, Modifier.align(Alignment.TopStart).padding(4.dp))
+                        }
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(item.name, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -2943,7 +2972,7 @@ fun MissingScreen(store: PreviewStore) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun EditLotScreen(store: PreviewStore, item: Lot) {
     val session by SessionManager.currentSession.collectAsState()
@@ -2958,9 +2987,13 @@ fun EditLotScreen(store: PreviewStore, item: Lot) {
     var ssd by remember(item.id) { mutableStateOf(item.ssd.ifBlank { item.storage }) }
     var condition by remember(item.id) { mutableStateOf(item.condition) }
     var priceType by remember(item.id) { mutableStateOf(item.priceType) }
+    var keptPhotos by remember(item.id) { mutableStateOf(item.photos()) }
+    var newImages by remember(item.id) { mutableStateOf(listOf<ByteArray>()) }
+    var imageError by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val products = remember { ApiProductRepository() }
+    val imageSection = remember { BringIntoViewRequester() }
     Column(Modifier.fillMaxSize()) {
         SheetHeader("Edit stock") { store.back() }
         Page {
@@ -2987,10 +3020,56 @@ fun EditLotScreen(store: PreviewStore, item: Lot) {
                 Text("Current condition: ${item.condition}", color = PreviewColor.Muted, fontSize = 13.sp)
             }
             SellField(description, { description = it }, "Description", singleLine = false)
-            Text("Existing photos stay unless you remove them from a later photo editor. You can save this lot without adding images.", color = PreviewColor.Muted, fontSize = 13.sp)
+            Text(
+                store.t("Product Images *", "प्रोडक्ट फोटो *"),
+                fontWeight = FontWeight.SemiBold,
+                color = PreviewColor.Ink,
+                modifier = Modifier.bringIntoViewRequester(imageSection),
+            )
+            Text(
+                store.t("At least one product image is required.", "कम से कम एक प्रोडक्ट फोटो ज़रूरी है।"),
+                color = PreviewColor.Muted,
+                fontSize = 12.sp,
+            )
+            if (keptPhotos.isNotEmpty() || newImages.isNotEmpty()) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    keptPhotos.forEachIndexed { index, url ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            AsyncImage(model = url, contentDescription = "Existing product image ${index + 1}", modifier = Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+                            Text("Remove", color = PreviewColor.Danger, fontSize = 12.sp, modifier = Modifier.clickable {
+                                keptPhotos = keptPhotos.filterIndexed { i, _ -> i != index }
+                            })
+                        }
+                    }
+                    newImages.forEachIndexed { index, bytes ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            AsyncImage(model = bytes, contentDescription = "New product image ${index + 1}", modifier = Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+                            Text("Remove", color = PreviewColor.Danger, fontSize = 12.sp, modifier = Modifier.clickable {
+                                newImages = newImages.filterIndexed { i, _ -> i != index }
+                            })
+                        }
+                    }
+                }
+            }
+            com.mylaptopmarket.util.ImagePicker(selectionLimit = 6, onImagesSelected = { bytes ->
+                newImages = (newImages + bytes.filter { it.isNotEmpty() }).take(6)
+            }) { openPicker ->
+                OutlineButton("Add product images", compact = true, onClick = openPicker)
+            }
+            if (imageError.isNotBlank()) {
+                Text(imageError, color = PreviewColor.Danger, fontSize = 12.sp)
+            }
             PrimaryButton(if (saving) "Saving..." else "Save changes") {
                 val vendor = session ?: return@PrimaryButton
                 if (saving) return@PrimaryButton
+                val imageProblem = stockImageProblem(keptPhotos.size + newImages.size, hasFrontPhoto = false, hindi = store.hindi)
+                if (imageProblem != null) {
+                    imageError = imageProblem
+                    store.show(imageProblem)
+                    scope.launch { imageSection.bringIntoView() }
+                    return@PrimaryButton
+                }
+                imageError = ""
                 saving = true
                 scope.launch {
                     products.updateProduct(
@@ -3004,8 +3083,8 @@ fun EditLotScreen(store: PreviewStore, item: Lot) {
                         stock = quantity.toIntOrNull() ?: item.units,
                         youtubeVideo = item.videoUrl.ifBlank { null },
                         status = 1,
-                        images = emptyList(),
-                        keepImageNames = item.photos().map { it.substringAfterLast('/') },
+                        images = newImages,
+                        keepImageNames = keptPhotos.map { it.substringBefore('?').substringAfterLast('/') },
                         ssd = ssd,
                         condition = condition,
                         priceType = priceType,

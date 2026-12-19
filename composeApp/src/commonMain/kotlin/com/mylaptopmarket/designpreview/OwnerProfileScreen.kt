@@ -314,7 +314,10 @@ private fun OwnerLotCard(lot: Lot, onView: () -> Unit, onEdit: () -> Unit, onSol
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            LotPhoto(lot, Modifier.size(72.dp))
+            Box {
+                LotPhoto(lot, Modifier.size(72.dp))
+                ConditionBadge(lot.condition, Modifier.align(Alignment.TopStart).padding(4.dp))
+            }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(lot.name, fontWeight = FontWeight.Bold, maxLines = 2)

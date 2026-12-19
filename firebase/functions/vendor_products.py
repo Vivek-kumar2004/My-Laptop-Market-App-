@@ -276,9 +276,9 @@ def _product_form(req, product: dict | None, notice: str = "", error: str = "") 
             )
     required = ""
     image_hint = (
-        "Leave blank to keep existing images. Upload new images to append."
+        "At least one product image is required. Leave blank to keep existing images. Upload new images to append."
         if editing
-        else "Photos are optional. You can select multiple images. JPG, PNG, WEBP, or HEIC, up to 5 MB each."
+        else "At least one product image is required. You can select multiple images. JPG, PNG, WEBP, or HEIC, up to 5 MB each."
     )
     hint_class = "text-muted"
     ssd_options = "".join(
@@ -383,7 +383,7 @@ def _product_form(req, product: dict | None, notice: str = "", error: str = "") 
 <small class="text-muted">Shown as the main photo on stock listings. One photo, JPG, PNG, WEBP, or HEIC, up to 5 MB.</small>
 </div></div>
 <div class="col-md-12"><div class="form-group">
-<label>Product Images (optional)</label>
+<label>Product Images *</label>
 <input type="file" name="images" id="productImages" class="form-control" multiple accept="image/*"{required}>
 <small class="{hint_class}">{image_hint}</small>
 </div>
@@ -575,6 +575,10 @@ def delete_image(req, product_id: int, image_name: str) -> Response:
             kept.append(item)
     if removed is None:
         return _redirect(f"../../product_edit/{product_id}?error=" + quote("Image not found"))
+    from products_write import IMAGE_REQUIRED_MESSAGE, listing_requires_images
+
+    if listing_requires_images(product.get("status") or 1, kept, _text(product.get("front_image"))):
+        return _redirect(f"../../product_edit/{product_id}?error=" + quote(IMAGE_REQUIRED_MESSAGE))
     _delete_stored_image(removed)
     product["_ref"].update({"images": kept})
     return _redirect(f"../../product_edit/{product_id}?notice=" + quote("Image deleted successfully"))

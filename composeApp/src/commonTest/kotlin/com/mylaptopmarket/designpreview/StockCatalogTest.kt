@@ -27,4 +27,34 @@ class StockCatalogTest {
         assertTrue(lot.isIndependentShort())
         assertFalse(lot.hasLinkedLot())
     }
+
+    @Test
+    fun stockRequiresAtLeastOneProductImage() {
+        assertEquals(
+            "Please upload at least one product image to continue.",
+            stockImageProblem(productImages = 0, hasFrontPhoto = false, hindi = false),
+        )
+        assertEquals(
+            "कृपया आगे बढ़ने के लिए कम से कम एक प्रोडक्ट की फोटो अपलोड करें।",
+            stockImageProblem(productImages = 0, hasFrontPhoto = false, hindi = true),
+        )
+        assertEquals(null, stockImageProblem(productImages = 1, hasFrontPhoto = false, hindi = false))
+        assertEquals(null, stockImageProblem(productImages = 0, hasFrontPhoto = true, hindi = false))
+        assertEquals(
+            "Please upload at least one product image to continue.",
+            stockImageProblem(productImages = 0, hasFrontPhoto = false, hindi = false, sheetOnly = true),
+        )
+    }
+
+    @Test
+    fun conditionBadgeUsesShortGradeLabelAndHidesBlankValues() {
+        assertEquals("A+", conditionBadgeLabel("Grade A+ — Like New"))
+        assertEquals("A", conditionBadgeLabel("Grade A — Excellent"))
+        assertEquals("B", conditionBadgeLabel("Grade B — Good"))
+        assertEquals("C", conditionBadgeLabel("Grade C — Fair"))
+        assertEquals("D", conditionBadgeLabel("Grade D — Poor / Requires Repair"))
+        assertEquals("Mixed", conditionBadgeLabel("Mixed Grades"))
+        assertEquals("", conditionBadgeLabel(""))
+        assertEquals("", conditionBadgeLabel("Not Specified"))
+    }
 }
