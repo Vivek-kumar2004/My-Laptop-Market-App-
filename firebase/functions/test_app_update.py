@@ -78,6 +78,8 @@ class ConfigTests(unittest.TestCase):
         self.assertFalse(config["android_force_update"])
         self.assertFalse(config["ios_force_update"])
         self.assertTrue(config["update_popup_enabled"])
+        self.assertFalse(config["update_notification_enabled"])
+        self.assertEqual(config["ios_latest_version"], "1.1.21")
         self.assertEqual(config["update_reminder_hours"], 24)
 
     def test_invalid_saved_versions_fall_back(self):

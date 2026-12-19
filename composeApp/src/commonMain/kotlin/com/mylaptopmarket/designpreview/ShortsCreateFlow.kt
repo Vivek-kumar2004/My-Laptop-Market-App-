@@ -104,7 +104,7 @@ fun ShortsCreateFlow(store: PreviewStore, onClose: () -> Unit) {
                 .fillMaxWidth()
                 .fillMaxHeight(0.92f)
                 .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .background(Color.White)
+                .background(PreviewColor.White)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
                 .padding(20.dp),
         ) {

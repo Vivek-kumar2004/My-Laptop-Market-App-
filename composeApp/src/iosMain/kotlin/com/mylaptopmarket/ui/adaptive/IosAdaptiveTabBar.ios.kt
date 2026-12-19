@@ -49,7 +49,7 @@ import com.mylaptopmarket.designpreview.PreviewColor
 @Composable
 actual fun IosAdaptiveTabBar(tabs: List<AdaptiveTab>, onSelect: (String) -> Unit) {
     val reduceTransparency = prefersReducedTransparency()
-    val barColor = if (reduceTransparency) Color.White else Color.White.copy(alpha = 0.96f)
+    val barColor = if (reduceTransparency) PreviewColor.White else PreviewColor.White.copy(alpha = 0.96f)
     Column(
         Modifier
             .fillMaxWidth()
@@ -60,7 +60,7 @@ actual fun IosAdaptiveTabBar(tabs: List<AdaptiveTab>, onSelect: (String) -> Unit
             Modifier
                 .fillMaxWidth()
                 .height(0.5.dp)
-                .background(Color(0xFFD5DEE8)),
+                .background(PreviewColor.Line),
         )
         Row(
             Modifier
@@ -71,7 +71,7 @@ actual fun IosAdaptiveTabBar(tabs: List<AdaptiveTab>, onSelect: (String) -> Unit
         ) {
             tabs.forEach { tab ->
                 val selected = tab.selected
-                val tint = if (selected) PreviewColor.Blue else Color(0xFF687786)
+                val tint = if (selected) PreviewColor.Blue else PreviewColor.Muted
                 Column(
                     modifier = Modifier
                         .weight(1f)
