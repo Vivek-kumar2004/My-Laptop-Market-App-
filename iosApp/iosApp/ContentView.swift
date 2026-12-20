@@ -14,11 +14,14 @@ struct ComposeView: UIViewControllerRepresentable {
             controller = MainViewControllerKt.MainViewController()
         }
         controller.overrideUserInterfaceStyle = .light
+        controller.view.overrideUserInterfaceStyle = .light
         return controller
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {
         uiViewController.overrideUserInterfaceStyle = .light
+        uiViewController.view.overrideUserInterfaceStyle = .light
+        uiViewController.view.window?.overrideUserInterfaceStyle = .light
     }
 }
 

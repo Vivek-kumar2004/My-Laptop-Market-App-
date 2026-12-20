@@ -26,6 +26,7 @@ class AddProductViewModel(private val repository: ProductRepository) : ViewModel
 
     private val _isEditMode = MutableStateFlow(false)
     val isEditMode: StateFlow<Boolean> = _isEditMode.asStateFlow()
+    private var listingRequestId = com.mylaptopmarket.util.newListingRequestId()
 
     fun loadForEdit(productId: String) {
         viewModelScope.launch {
@@ -78,6 +79,7 @@ class AddProductViewModel(private val repository: ProductRepository) : ViewModel
             _error.value = "User not logged in"
             return
         }
+        if (_isLoading.value) return
 
         viewModelScope.launch {
             _isLoading.value = true
@@ -97,11 +99,13 @@ class AddProductViewModel(private val repository: ProductRepository) : ViewModel
                 images = images,
                 frontImage = frontImage,
                 stockSheetName = stockSheetName,
-                stockSheetBytes = stockSheetBytes
+                stockSheetBytes = stockSheetBytes,
+                clientRequestId = listingRequestId,
             )
 
             result.onSuccess {
                 _success.value = true
+                listingRequestId = com.mylaptopmarket.util.newListingRequestId()
             }.onFailure {
                 _error.value = it.message ?: "Failed to add product"
             }
@@ -136,6 +140,8 @@ class AddProductViewModel(private val repository: ProductRepository) : ViewModel
             _error.value = "User not logged in"
             return
         }
+
+        if (_isLoading.value) return
 
         viewModelScope.launch {
             _isLoading.value = true

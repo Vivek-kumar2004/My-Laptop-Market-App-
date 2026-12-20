@@ -83,6 +83,7 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -486,6 +487,7 @@ fun SellScreen(store: PreviewStore) {
     val scope = rememberCoroutineScope()
     val products = remember { ApiProductRepository() }
     var saving by remember { mutableStateOf(false) }
+    val submitGuard = remember { com.mylaptopmarket.util.ListingSubmitGuard() }
     var attempted by remember { mutableStateOf(false) }
     val problem = sellProblem(form, store.hindi)
     val sellScroll = rememberScrollState()
@@ -822,6 +824,7 @@ fun SellScreen(store: PreviewStore) {
                             }
                             return@clickable
                         }
+                        if (!submitGuard.tryStart()) return@clickable
                         saving = true
                         scope.launch {
                             val listed = products.addProduct(
@@ -845,8 +848,10 @@ fun SellScreen(store: PreviewStore) {
                                 generation = form.generation.trim(),
                                 ram = form.ram.trim(),
                                 minOrder = form.minOrder.toIntOrNull(),
+                                clientRequestId = form.requestId,
                             )
                             saving = false
+                            submitGuard.finish()
                             listed.onSuccess {
                                 val hadSheet = !form.sheetName.isNullOrBlank()
                                 form.reset()
@@ -860,12 +865,16 @@ fun SellScreen(store: PreviewStore) {
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    if (saving) "Listing stock..." else "List stock",
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
-                )
+                if (saving) {
+                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                } else {
+                    Text(
+                        "List stock",
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                    )
+                }
             }
         }
     }
@@ -1518,7 +1527,7 @@ private fun ShortPage(
                         removed.onSuccess {
                             store.shorts = store.shorts.filterNot { it.videoUrl == item.videoUrl }
                             if (!item.independentShort) {
-                                store.mergeLots(listOf(item.copy(videoUrl = "")))
+                                store.mergeLots(listOf(item.copy(videoUrl = "", linkedVideoUrl = "")))
                             }
                             store.show("Short removed")
                             confirmDelete = false
@@ -1744,7 +1753,7 @@ private fun AddShortSheet(store: PreviewStore, onClose: () -> Unit) {
                                     val saved = products.uploadShort(vendor.id, lot.id, video.first, video.second)
                                     saving = false
                                     saved.onSuccess { url ->
-                                        store.mergeLots(listOf(lot.copy(videoUrl = url)))
+                                        store.mergeLots(listOf(lot.copy(videoUrl = url, linkedVideoUrl = url)))
                                         store.show("Short added")
                                         onClose()
                                         store.tab(PreviewRoute.Videos(lot.id))
@@ -1855,6 +1864,10 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
                     }
                     Text(seller.city, color = PreviewColor.Muted, fontSize = 13.sp)
                 }
+            }
+            val session by SessionManager.currentSession.collectAsState()
+            if (session?.id?.toString() == item.dealerId) {
+                OutlineButton("Edit stock", compact = true) { store.open(PreviewRoute.EditLot(item.id)) }
             }
             PrimaryButton("Make Offer", compact = true) { store.open(PreviewRoute.MakeOffer(item.id)) }
             OutlineButton("View dealer profile", compact = true) { store.open(PreviewRoute.DealerProfile(seller.id)) }
@@ -3054,6 +3067,7 @@ fun EditLotScreen(store: PreviewStore, item: Lot) {
     var newImages by remember(item.id) { mutableStateOf(listOf<ByteArray>()) }
     var imageError by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
+    val submitGuard = remember { com.mylaptopmarket.util.ListingSubmitGuard() }
     val scope = rememberCoroutineScope()
     val products = remember { ApiProductRepository() }
     val imageSection = remember { BringIntoViewRequester() }
@@ -3122,9 +3136,12 @@ fun EditLotScreen(store: PreviewStore, item: Lot) {
             if (imageError.isNotBlank()) {
                 Text(imageError, color = PreviewColor.Danger, fontSize = 12.sp)
             }
-            PrimaryButton(if (saving) "Saving..." else "Save changes") {
+            PrimaryButton("Save changes", enabled = !saving, loading = saving) {
                 val vendor = session ?: return@PrimaryButton
-                if (saving) return@PrimaryButton
+                if (item.id.isBlank()) {
+                    store.show("This listing could not be updated because its ID is missing.")
+                    return@PrimaryButton
+                }
                 val imageProblem = stockImageProblem(keptPhotos.size + newImages.size, hasFrontPhoto = false, hindi = store.hindi)
                 if (imageProblem != null) {
                     imageError = imageProblem
@@ -3132,6 +3149,7 @@ fun EditLotScreen(store: PreviewStore, item: Lot) {
                     scope.launch { imageSection.bringIntoView() }
                     return@PrimaryButton
                 }
+                if (!submitGuard.tryStart()) return@PrimaryButton
                 imageError = ""
                 saving = true
                 scope.launch {
@@ -3144,7 +3162,7 @@ fun EditLotScreen(store: PreviewStore, item: Lot) {
                         price = price.toDoubleOrNull() ?: item.price.toDouble(),
                         originalPrice = item.originalPrice.takeIf { it > 0 }?.toDouble(),
                         stock = quantity.toIntOrNull() ?: item.units,
-                        youtubeVideo = item.videoUrl.ifBlank { null },
+                        youtubeVideo = item.videoForSave().ifBlank { null },
                         status = 1,
                         images = newImages,
                         keepImageNames = keptPhotos.map { it.substringBefore('?').substringAfterLast('/') },
@@ -3160,6 +3178,7 @@ fun EditLotScreen(store: PreviewStore, item: Lot) {
                         store.back()
                     }.onFailure { store.show(dealerSafeError(it.message)) }
                     saving = false
+                    submitGuard.finish()
                 }
             }
         }

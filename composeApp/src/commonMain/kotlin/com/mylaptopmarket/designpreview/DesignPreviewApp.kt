@@ -68,7 +68,10 @@ fun DesignPreviewApp(
     deepLinkUri: String? = null,
     onDeepLinkConsumed: () -> Unit = {},
 ) {
-    val dark = isSystemInDarkTheme() && !com.mylaptopmarket.ui.adaptive.isIosPlatform()
+    val dark = com.mylaptopmarket.ui.theme.useDarkPalette(
+        systemDark = isSystemInDarkTheme(),
+        ios = com.mylaptopmarket.ui.adaptive.isIosPlatform(),
+    )
     val palette = if (dark) com.mylaptopmarket.ui.theme.MlmDarkPalette else com.mylaptopmarket.ui.theme.MlmLightPalette
     PreviewColor.palette = palette
     SideEffect {
@@ -100,7 +103,6 @@ fun DesignPreviewApp(
         SessionManager.restore()
         com.mylaptopmarket.util.NetworkStatus.start()
     }
-    val online by com.mylaptopmarket.util.NetworkStatus.online.collectAsState()
     setSingletonImageLoaderFactory { context ->
         val cacheDir = appCacheDir()
         ImageLoader.Builder(context)
@@ -117,6 +119,22 @@ fun DesignPreviewApp(
             }
             .build()
     }
+    com.mylaptopmarket.ui.theme.MyLaptopMarketTheme(darkTheme = false) {
+    DesignPreviewContent(deepLinkUri, onDeepLinkConsumed, store, scope, products, requirements, palette)
+    }
+}
+
+@Composable
+private fun DesignPreviewContent(
+    deepLinkUri: String?,
+    onDeepLinkConsumed: () -> Unit,
+    store: PreviewStore,
+    scope: kotlinx.coroutines.CoroutineScope,
+    products: ApiProductRepository,
+    requirements: ApiRequirementRepository,
+    palette: com.mylaptopmarket.ui.theme.MlmPalette,
+) {
+    val online by com.mylaptopmarket.util.NetworkStatus.online.collectAsState()
     val session by SessionManager.currentSession.collectAsState()
     val pushToken by VendorPushEvents.token.collectAsState()
     val pushOpen by VendorPushEvents.open.collectAsState()

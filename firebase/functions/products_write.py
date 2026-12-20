@@ -54,6 +54,22 @@ def _field(req, name: str) -> str:
     return _text(req.args.get(name))
 
 
+def _has_field(req, name: str) -> bool:
+    if req.form is not None and name in req.form:
+        return True
+    body = req.get_json(silent=True) or {}
+    if name in body:
+        return True
+    args = getattr(req, "args", None)
+    return bool(args is not None and name in args)
+
+
+def youtube_video_for_update(req, existing):
+    if not _has_field(req, "youtube_video"):
+        return existing or None
+    return _field(req, "youtube_video") or None
+
+
 def _bucket():
     return storage.Client().bucket(BUCKET)
 
@@ -76,6 +92,89 @@ def _product(product_id: int):
     data = doc.to_dict() or {}
     data["_ref"] = doc.reference
     return data
+
+
+def listing_id_for_save(existing_id, created_id):
+    return existing_id if existing_id else created_id
+
+
+def remember_listing_request(store: dict, vendor_id: int, request_key: str, create):
+    key = _text(request_key)
+    if not key:
+        return create()
+    slot = f"{int(vendor_id)}:{key}"
+    if slot in store:
+        return store[slot]
+    product_id = create()
+    store[slot] = product_id
+    return product_id
+
+
+def _request_key(req) -> str:
+    header = ""
+    headers = getattr(req, "headers", None)
+    if headers is not None:
+        header = _text(headers.get("Idempotency-Key") or headers.get("X-Client-Request-Id"))
+    return _field(req, "client_request_id") or header
+
+
+def _listing_request_ref(vendor_id: int, request_key: str):
+    safe = re.sub(r"[^A-Za-z0-9._-]", "", request_key)[:80]
+    return firestore.client().collection("listing_requests").document(f"{int(vendor_id)}_{safe}")
+
+
+def _claimed_listing_id(vendor_id: int, request_key: str):
+    if not request_key:
+        return None
+    snap = _listing_request_ref(vendor_id, request_key).get()
+    if not snap.exists:
+        return None
+    data = snap.to_dict() or {}
+    product_id = data.get("product_id")
+    return int(product_id) if str(product_id or "").isdigit() else None
+
+
+def _claim_listing_request(vendor_id: int, request_key: str):
+    if not request_key:
+        return None
+    ref = _listing_request_ref(vendor_id, request_key)
+    existing = _claimed_listing_id(vendor_id, request_key)
+    if existing:
+        return existing
+    try:
+        ref.create({"vendor_id": int(vendor_id), "request_key": request_key, "status": "pending"})
+        return None
+    except Exception:
+        for _ in range(8):
+            existing = _claimed_listing_id(vendor_id, request_key)
+            if existing:
+                return existing
+            time.sleep(0.25)
+        existing = _claimed_listing_id(vendor_id, request_key)
+        return existing if existing else "busy"
+
+
+def _release_listing_request(vendor_id: int, request_key: str) -> None:
+    if not request_key:
+        return
+    ref = _listing_request_ref(vendor_id, request_key)
+    snap = ref.get()
+    if snap.exists and not (snap.to_dict() or {}).get("product_id"):
+        ref.delete()
+
+
+def _store_listing_request(vendor_id: int, request_key: str, product_id: int) -> None:
+    if not request_key:
+        return
+    _listing_request_ref(vendor_id, request_key).set(
+        {
+            "vendor_id": int(vendor_id),
+            "request_key": request_key,
+            "product_id": int(product_id),
+            "status": "saved",
+        },
+        merge=True,
+    )
 
 
 def _next_product_id() -> int:
@@ -382,14 +481,23 @@ def add_product(req, vendor_id: int | None = None) -> tuple[dict, int]:
     if _vendor(vendor_id) is None:
         return {"status": False, "message": "Vendor not found"}, 404
 
+    request_key = _request_key(req)
+    claimed = _claim_listing_request(vendor_id, request_key)
+    if claimed == "busy":
+        return {"status": False, "message": "This listing is already being saved. Wait a moment and refresh."}, 409
+    if claimed:
+        return {"status": True, "message": "Product added successfully", "data": {"id": claimed}}, 200
+
     images = []
     for upload in _uploads(req):
         url, error = _save_image(upload)
         if error:
+            _release_listing_request(vendor_id, request_key)
             return {"status": False, "message": error}, 422
         images.append(url)
     front, error = _store_front(req)
     if error:
+        _release_listing_request(vendor_id, request_key)
         return {"status": False, "message": error}, 422
 
     status = _field(req, "status") or "1"
@@ -422,8 +530,10 @@ def add_product(req, vendor_id: int | None = None) -> tuple[dict, int]:
         "min_order": int(_field(req, "min_order")) if _field(req, "min_order").isdigit() else 0,
     }
     if listing_requires_images(doc["status"], images, front):
+        _release_listing_request(vendor_id, request_key)
         return {"status": False, "message": IMAGE_REQUIRED_MESSAGE}, 422
     firestore.client().collection("products").document(str(product_id)).set(doc)
+    _store_listing_request(vendor_id, request_key, product_id)
     from alerts import product_posted
 
     product_posted(vendor_id, name, product_id, int(doc["status"]))
@@ -513,7 +623,7 @@ def update_product(req, product_id: int, vendor_id: int | None = None) -> tuple[
             "price": selling,
             "original_price": original,
             "stock": stock_value,
-            "youtube_video": _field(req, "youtube_video") or None,
+            "youtube_video": youtube_video_for_update(req, product.get("youtube_video")),
             "images": images,
             "front_image": front,
             "status": int(status) if status.lstrip("-").isdigit() else int(product.get("status") or 1),
@@ -526,7 +636,8 @@ def update_product(req, product_id: int, vendor_id: int | None = None) -> tuple[
             "min_order": int(_field(req, "min_order")) if _field(req, "min_order").isdigit() else int(product.get("min_order") or 0),
         }
     )
-    return {"status": True, "message": "Product updated successfully", "data": {"id": product_id}}, 200
+    saved_id = listing_id_for_save(product_id, None)
+    return {"status": True, "message": "Product updated successfully", "data": {"id": saved_id}}, 200
 
 
 def delete_product(req, product_id: int) -> tuple[dict, int]:

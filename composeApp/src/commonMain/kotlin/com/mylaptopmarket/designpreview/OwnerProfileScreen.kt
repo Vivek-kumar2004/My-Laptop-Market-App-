@@ -163,7 +163,7 @@ fun OwnerProfileScreen(store: PreviewStore, session: VendorSession) {
                                             price = lot.price.toDouble(),
                                             originalPrice = lot.originalPrice.takeIf { it > 0 }?.toDouble(),
                                             stock = 0,
-                                            youtubeVideo = lot.videoUrl.ifBlank { null },
+                                            youtubeVideo = lot.videoForSave().ifBlank { null },
                                             status = 0,
                                             images = emptyList(),
                                             keepImageNames = null,
@@ -207,7 +207,7 @@ fun OwnerProfileScreen(store: PreviewStore, session: VendorSession) {
                                 Text("Delete", color = PreviewColor.Danger, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable {
                                     scope.launch {
                                         products.deleteShort(session.id, lot.id).onSuccess {
-                                            store.mergeLots(listOf(lot.copy(videoUrl = "")))
+                                            store.mergeLots(listOf(lot.copy(videoUrl = "", linkedVideoUrl = "")))
                                             reload += 1
                                             store.show("Short removed")
                                         }.onFailure { store.show(dealerSafeError(it.message)) }

@@ -9,14 +9,23 @@ import ComposeApp
 import FacebookCore
 
 class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    private func forceLightAppearance(_ application: UIApplication) {
+        UITextField.appearance().keyboardAppearance = .light
+        UITextView.appearance().keyboardAppearance = .light
+        application.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .forEach { window in
+                window.overrideUserInterfaceStyle = .light
+                window.rootViewController?.overrideUserInterfaceStyle = .light
+            }
+    }
+
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
-        application.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
-            .forEach { $0.overrideUserInterfaceStyle = .light }
+        forceLightAppearance(application)
         if !isAdminApp && !isDesignPreview {
             ApplicationDelegate.shared.application(
                 application,
@@ -49,10 +58,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
-        application.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
-            .forEach { $0.overrideUserInterfaceStyle = .light }
+        forceLightAppearance(application)
         guard !isAdminApp, !isDesignPreview else { return }
         UNUserNotificationCenter.current().getNotificationSettings { settings in
             guard settings.authorizationStatus == .authorized

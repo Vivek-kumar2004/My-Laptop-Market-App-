@@ -18,6 +18,7 @@ private fun lightComposeController(content: @androidx.compose.runtime.Composable
         content = content,
     ).also { controller ->
         controller.overrideUserInterfaceStyle = UIUserInterfaceStyle.UIUserInterfaceStyleLight
+        controller.view.overrideUserInterfaceStyle = UIUserInterfaceStyle.UIUserInterfaceStyleLight
     }
 }
 

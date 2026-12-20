@@ -301,7 +301,7 @@ fun ShortsCreateFlow(store: PreviewStore, onClose: () -> Unit) {
                                     if (lot != null) {
                                         store.shorts = (listOf(lot) + store.shorts).distinctBy { it.videoUrl }
                                         if (!lot.independentShort) {
-                                            store.mergeLots(listOf(store.lot(lot.linkedLotId.ifBlank { lot.id }).copy(videoUrl = item.url)))
+                                            store.mergeLots(listOf(store.lot(lot.linkedLotId.ifBlank { lot.id }).copy(videoUrl = item.url, linkedVideoUrl = item.url)))
                                         }
                                     }
                                     store.retry()

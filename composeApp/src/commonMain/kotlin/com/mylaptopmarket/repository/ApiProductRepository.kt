@@ -243,9 +243,13 @@ class ApiProductRepository : ProductRepository {
         generation: String?,
         ram: String?,
         minOrder: Int?,
+        clientRequestId: String?,
     ): Result<Boolean> {
         return try {
             val response: AddProductResponse = KtorClient.httpClient.post("${KtorClient.getBaseUrl()}api/products/add") {
+                if (!clientRequestId.isNullOrBlank()) {
+                    header("Idempotency-Key", clientRequestId)
+                }
                 setBody(
                     MultiPartFormDataContent(
                         formData {
@@ -267,6 +271,7 @@ class ApiProductRepository : ProductRepository {
                             if (!generation.isNullOrBlank()) append("generation", generation)
                             if (!ram.isNullOrBlank()) append("ram", ram)
                             if (minOrder != null && minOrder > 0) append("min_order", minOrder.toString())
+                            if (!clientRequestId.isNullOrBlank()) append("client_request_id", clientRequestId)
                             images.forEachIndexed { index, bytes ->
                                 append(
                                     "images[]",

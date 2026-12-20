@@ -1,10 +1,10 @@
 package com.mylaptopmarket.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+
+fun useDarkPalette(systemDark: Boolean, ios: Boolean): Boolean = systemDark && !ios
 
 private val UltraModernLightColorScheme = lightColorScheme(
     primary = PrimaryBlue,

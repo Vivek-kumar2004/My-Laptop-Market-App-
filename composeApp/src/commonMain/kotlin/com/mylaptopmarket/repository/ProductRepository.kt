@@ -38,6 +38,7 @@ interface ProductRepository {
         generation: String? = null,
         ram: String? = null,
         minOrder: Int? = null,
+        clientRequestId: String? = null,
     ): Result<Boolean>
 
     suspend fun updateProduct(

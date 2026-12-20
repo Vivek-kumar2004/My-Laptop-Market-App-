@@ -24,8 +24,8 @@ internal fun HttpClientConfig<*>.installAppPlugins(withKtorTimeout: Boolean = tr
     if (withKtorTimeout) {
         install(HttpTimeout) {
             connectTimeoutMillis = 15_000
-            requestTimeoutMillis = 20_000
-            socketTimeoutMillis = 20_000
+            requestTimeoutMillis = 120_000
+            socketTimeoutMillis = 120_000
         }
     }
     defaultRequest {

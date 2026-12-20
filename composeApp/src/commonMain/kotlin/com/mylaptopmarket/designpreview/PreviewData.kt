@@ -34,6 +34,7 @@ data class Lot(
     val imageUrl: String = "",
     val imageUrls: List<String> = emptyList(),
     val videoUrl: String = "",
+    val linkedVideoUrl: String = "",
     val description: String = "",
     val category: String = "",
     val originalPrice: Int = 0,
@@ -49,7 +50,9 @@ data class Lot(
     val independentShort: Boolean = false,
     val linkedLotId: String = "",
     val processor: String = "",
-)
+) {
+    fun videoForSave(): String = linkedVideoUrl.ifBlank { videoUrl }
+}
 
 data class Requirement(
     val id: String,
@@ -111,6 +114,7 @@ class SellWizard {
     var imageBytes by mutableStateOf(listOf<ByteArray>())
     var sheetName by mutableStateOf<String?>(null)
     var sheetBytes by mutableStateOf<ByteArray?>(null)
+    var requestId by mutableStateOf(com.mylaptopmarket.util.newListingRequestId())
 
     fun reset() {
         step = 1
@@ -135,6 +139,7 @@ class SellWizard {
         imageBytes = emptyList()
         sheetName = null
         sheetBytes = null
+        requestId = com.mylaptopmarket.util.newListingRequestId()
     }
 }
 
@@ -274,7 +279,7 @@ class PreviewStore {
         if (extra.isEmpty()) return
         val incoming = extra.associateBy { it.id }
         val known = catalog.map { it.id }.toSet()
-        catalog = catalog.map { incoming[it.id] ?: it } + extra.filter { it.id !in known }
+        catalog = (catalog.map { incoming[it.id] ?: it } + extra.filter { it.id !in known }).distinctBy { it.id }
     }
 
     fun applyCatalog(lots: List<Lot>, shops: List<Dealer>) {

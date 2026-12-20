@@ -321,18 +321,30 @@ fun SearchField(
 }
 
 @Composable
-fun PrimaryButton(label: String, modifier: Modifier = Modifier, compact: Boolean = false, onClick: () -> Unit) {
+fun PrimaryButton(
+    label: String,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+    onClick: () -> Unit,
+) {
     val height = if (compact) 40.dp else 50.dp
+    val active = enabled && !loading
     Box(
         modifier = modifier
             .fillMaxWidth()
             .requiredHeight(height)
             .clip(RoundedCornerShape(height / 2))
-            .background(PreviewColor.Blue)
-            .clickable(onClick = onClick),
+            .background(if (active) PreviewColor.Blue else PreviewColor.Muted)
+            .clickable(enabled = active, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = if (compact) 14.sp else 15.sp)
+        if (loading) {
+            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+        } else {
+            Text(label, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = if (compact) 14.sp else 15.sp)
+        }
     }
 }
 
