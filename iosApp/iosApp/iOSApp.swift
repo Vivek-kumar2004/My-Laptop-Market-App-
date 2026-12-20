@@ -10,8 +10,9 @@ import FacebookCore
 
 class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     private func forceLightAppearance(_ application: UIApplication) {
-        UITextField.appearance().keyboardAppearance = .light
-        UITextView.appearance().keyboardAppearance = .light
+        // Do not set keyboardAppearance through UIAppearance. On iOS 26 that
+        // records an invocation which UIKit applies to the keyboard assistant
+        // UITextView and throws when a login field becomes first responder.
         application.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows)
