@@ -419,7 +419,15 @@ fun SettingsScreen(store: PreviewStore) {
             OutlineButton(if (store.hindi) "Language: हिंदी" else "Language: English") {
                 store.hindi = !store.hindi
             }
-            Text("Appearance follows the phone light or dark setting.", color = PreviewColor.Muted, fontSize = 13.sp)
+            Text(
+                if (com.mylaptopmarket.ui.adaptive.isIosPlatform()) {
+                    "This app always uses the light appearance."
+                } else {
+                    "Appearance follows the phone light or dark setting."
+                },
+                color = PreviewColor.Muted,
+                fontSize = 13.sp,
+            )
             OutlineButton("Privacy policy") {
                 com.mylaptopmarket.util.openUrl("https://mylaptopmarket.com/privacy-policy.html")
             }

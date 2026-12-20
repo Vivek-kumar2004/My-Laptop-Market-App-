@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -48,6 +49,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AddAPhoto
@@ -2580,6 +2588,24 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
             }
             else -> {
                 val listState = rememberLazyListState()
+                val keyboardController = LocalSoftwareKeyboardController.current
+                val focusManager = LocalFocusManager.current
+                val dismissKeyboardOnDrag = remember(keyboardController, focusManager) {
+                    object : NestedScrollConnection {
+                        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                            // User drag only. Programmatic scroll-to-latest must not close the keyboard.
+                            if (
+                                com.mylaptopmarket.ui.adaptive.isIosPlatform() &&
+                                source == NestedScrollSource.UserInput &&
+                                available.y > 12f
+                            ) {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+                            }
+                            return Offset.Zero
+                        }
+                    }
+                }
                 LaunchedEffect(thread.size) {
                     if (thread.isNotEmpty()) {
                         if (com.mylaptopmarket.ui.adaptive.prefersReducedMotion()) listState.scrollToItem(thread.lastIndex)
@@ -2588,7 +2614,24 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
                 }
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .then(
+                            if (com.mylaptopmarket.ui.adaptive.isIosPlatform()) {
+                                Modifier
+                                    .nestedScroll(dismissKeyboardOnDrag)
+                                    .pointerInput(keyboardController, focusManager) {
+                                        detectTapGestures {
+                                            keyboardController?.hide()
+                                            focusManager.clearFocus()
+                                        }
+                                    }
+                            } else {
+                                Modifier
+                            },
+                        ),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
                 ) {

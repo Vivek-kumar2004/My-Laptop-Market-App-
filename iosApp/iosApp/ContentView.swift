@@ -5,21 +5,27 @@ import ComposeApp
 struct ComposeView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
         let bundleId = Bundle.main.bundleIdentifier ?? ""
+        let controller: UIViewController
         if bundleId.contains("designpreview") {
-            return MainViewControllerKt.DesignPreviewViewController()
+            controller = MainViewControllerKt.DesignPreviewViewController()
+        } else if bundleId.contains("admin") {
+            controller = MainViewControllerKt.AdminMainViewController()
+        } else {
+            controller = MainViewControllerKt.MainViewController()
         }
-        if bundleId.contains("admin") {
-            return MainViewControllerKt.AdminMainViewController()
-        }
-        return MainViewControllerKt.MainViewController()
+        controller.overrideUserInterfaceStyle = .light
+        return controller
     }
 
-    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
+    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {
+        uiViewController.overrideUserInterfaceStyle = .light
+    }
 }
 
 struct ContentView: View {
     var body: some View {
         ComposeView()
             .ignoresSafeArea(.keyboard)
+            .preferredColorScheme(.light)
     }
 }

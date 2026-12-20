@@ -2,11 +2,26 @@ package com.mylaptopmarket
 
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.uikit.OnFocusBehavior
 import androidx.compose.ui.window.ComposeUIViewController
 import com.mylaptopmarket.designpreview.DesignPreviewApp
+import platform.UIKit.UIUserInterfaceStyle
 import platform.UIKit.UIViewController
 
-fun MainViewController(): UIViewController = ComposeUIViewController {
+private fun lightComposeController(content: @androidx.compose.runtime.Composable () -> Unit): UIViewController {
+    return ComposeUIViewController(
+        configure = {
+            // Compose already applies WindowInsets.ime. The default FocusableAboveKeyboard
+            // behaviour pans the whole view as well, which doubles the keyboard offset.
+            onFocusBehavior = OnFocusBehavior.DoNothing
+        },
+        content = content,
+    ).also { controller ->
+        controller.overrideUserInterfaceStyle = UIUserInterfaceStyle.UIUserInterfaceStyleLight
+    }
+}
+
+fun MainViewController(): UIViewController = lightComposeController {
     val deepLink by IosDeepLinkBus.uri.collectAsState()
     DesignPreviewApp(
         deepLinkUri = deepLink,
@@ -14,12 +29,12 @@ fun MainViewController(): UIViewController = ComposeUIViewController {
     )
 }
 
-fun AdminMainViewController(): UIViewController = ComposeUIViewController {
+fun AdminMainViewController(): UIViewController = lightComposeController {
     AdminApp()
 }
 
 /** Local design demo. Sample data only, same screens as the Android preview flavor. */
-fun DesignPreviewViewController(): UIViewController = ComposeUIViewController {
+fun DesignPreviewViewController(): UIViewController = lightComposeController {
     val deepLink by IosDeepLinkBus.uri.collectAsState()
     DesignPreviewApp(
         deepLinkUri = deepLink,

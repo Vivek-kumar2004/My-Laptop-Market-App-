@@ -68,9 +68,11 @@ fun DesignPreviewApp(
     deepLinkUri: String? = null,
     onDeepLinkConsumed: () -> Unit = {},
 ) {
-    val dark = isSystemInDarkTheme()
+    val dark = isSystemInDarkTheme() && !com.mylaptopmarket.ui.adaptive.isIosPlatform()
+    val palette = if (dark) com.mylaptopmarket.ui.theme.MlmDarkPalette else com.mylaptopmarket.ui.theme.MlmLightPalette
+    PreviewColor.palette = palette
     SideEffect {
-        PreviewColor.palette = if (dark) com.mylaptopmarket.ui.theme.MlmDarkPalette else com.mylaptopmarket.ui.theme.MlmLightPalette
+        PreviewColor.palette = palette
     }
     val store = remember {
         PreviewStore().also { created ->
