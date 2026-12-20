@@ -15,7 +15,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -106,7 +111,8 @@ fun ProductImageViewer(
                     Row(
                         Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 28.dp),
+                            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
+                            .padding(bottom = 16.dp),
                         horizontalArrangement = Arrangement.Center,
                     ) {
                         repeat(images.size) { page ->
@@ -145,7 +151,7 @@ private fun ViewerChrome(
     Row(
         modifier
             .fillMaxWidth()
-            .statusBarsPadding()
+            .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

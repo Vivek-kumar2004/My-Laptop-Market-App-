@@ -12,6 +12,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Scaffold
@@ -309,9 +315,15 @@ fun DesignPreviewApp(
     val wide = maxWidth >= 840.dp
     Row(Modifier.fillMaxSize()) {
     if (showTabs && store.finishProfile == null && wide) BottomNav(store, rail = true)
+    val immersiveShorts = store.route is PreviewRoute.Videos
     Scaffold(
         modifier = Modifier.weight(1f),
         containerColor = PreviewColor.Page,
+        contentWindowInsets = if (immersiveShorts) {
+            WindowInsets(0, 0, 0, 0)
+        } else {
+            WindowInsets.systemBars.union(WindowInsets.displayCutout)
+        },
         bottomBar = {
             if (showTabs && store.finishProfile == null && !wide) BottomNav(store)
         },
@@ -442,6 +454,7 @@ fun DesignPreviewApp(
         if (store.menuOpen) AppMenu(store)
         store.finishProfile?.let { draft ->
             val auth = remember(draft.vendorId, draft.signupToken) { AuthViewModel(ApiAuthRepository()) }
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             RegisterScreen(
                 viewModel = auth,
                 onRegistered = { id ->
@@ -458,6 +471,7 @@ fun DesignPreviewApp(
                 googleVendorId = draft.vendorId,
                 googleSignupToken = draft.signupToken,
             )
+            }
         }
     }
 }

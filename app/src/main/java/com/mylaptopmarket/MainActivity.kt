@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         playStoreUpdate.start()
 
         Log.d("MainActivity", "onCreate started")
@@ -61,7 +62,6 @@ class MainActivity : ComponentActivity() {
             Log.e("MainActivity", "Failed to initialize speech service", e)
         }
 
-        enableEdgeToEdge()
         setContent {
             DesignPreviewApp(
                 deepLinkUri = deepLinkUri?.toString(),

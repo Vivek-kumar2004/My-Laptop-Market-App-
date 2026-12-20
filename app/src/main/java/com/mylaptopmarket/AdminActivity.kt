@@ -10,9 +10,9 @@ import com.mylaptopmarket.util.initializePlatformContext
 class AdminActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         initPlatformContext(this)
         initializePlatformContext(this)
-        enableEdgeToEdge()
         setContent {
             AdminApp()
         }

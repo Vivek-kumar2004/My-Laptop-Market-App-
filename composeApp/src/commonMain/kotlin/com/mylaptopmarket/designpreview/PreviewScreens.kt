@@ -30,6 +30,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -1138,7 +1144,11 @@ fun VideosScreen(store: PreviewStore) {
     var adding by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         if (lots.isEmpty()) {
-            Column(Modifier.fillMaxSize()) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout)),
+            ) {
                 if (!store.ready) {
                     Page { SkeletonCards() }
                 } else if (store.failed) {
@@ -1302,7 +1312,12 @@ private fun ShortPage(
                     ),
                 ),
         )
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 repeat(pageCount) { index ->
                     val fraction = when {
@@ -1379,6 +1394,11 @@ private fun ShortPage(
         Column(
             Modifier
                 .align(Alignment.BottomStart)
+                .then(
+                    if (rooted) Modifier else Modifier.windowInsetsPadding(
+                        WindowInsets.navigationBars.union(WindowInsets.displayCutout),
+                    ),
+                )
                 .padding(start = 16.dp, end = 72.dp, bottom = 20.dp),
         ) {
             Row(
