@@ -215,16 +215,16 @@ fun AppMenu(store: PreviewStore) {
             MenuRow(Icons.Outlined.CheckCircle, "Partner Verification") { store.openFromMenu(PreviewRoute.PartnerVerification) }
             MenuRow(Icons.Outlined.Favorite, "Fav dealer") { store.openFromMenu(PreviewRoute.FavDealers) }
             MenuRow(Icons.Outlined.Notifications, "Notification settings") { store.openFromMenu(PreviewRoute.NotificationSettings) }
+            Spacer(Modifier.height(12.dp))
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .clickable {
                         store.menuOpen = false
                         store.openOfficialSupport()
                     }
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 DealerLogo(
