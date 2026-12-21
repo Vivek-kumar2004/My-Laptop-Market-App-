@@ -49,6 +49,7 @@ def _message_row(data: dict) -> dict:
         "official": int(data.get("official") or 0),
         "allow_replies": bool(data.get("allow_replies", True)),
         "delivered": int(data.get("delivered") or 0),
+        "client_message_id": _text(data.get("client_message_id")),
     }
 
 
@@ -87,8 +88,15 @@ def conversations(vendor_id: int) -> dict:
             unread[contact_id] = unread.get(contact_id, 0) + 1
 
     items = []
+    vendors = {}
+    refs = [client.collection("vendors").document(str(contact_id)) for contact_id in latest]
+    if refs:
+        for snap in client.get_all(refs):
+            if snap.exists:
+                row = snap.to_dict() or {}
+                vendors[int(row.get("id") or snap.id)] = row
     for contact_id, last in latest.items():
-        vendor = _vendor(client, contact_id)
+        vendor = vendors.get(int(contact_id))
         if not vendor:
             continue
         from official_account import official_public_fields, replies_allowed_for
@@ -106,6 +114,7 @@ def conversations(vendor_id: int) -> dict:
                 "official_verified": extra.get("official_verified") or 0,
                 "account_type": extra.get("account_type"),
                 "account_label": extra.get("account_label"),
+                "gst_verified": 0 if extra.get("is_official") else int(vendor.get("gst_verified") or 0),
                 "replies_allowed": replies_allowed_for(vendor_id, int(vendor.get("id") or contact_id)),
             }
         )
@@ -209,7 +218,7 @@ def admin_thread(left_id: int, right_id: int) -> list[dict]:
     return transcript
 
 
-def chat(vendor_id: int, contact_id: int) -> dict:
+def chat(vendor_id: int, contact_id: int, limit: int | None = None, before_id: int = 0, mark_read: bool = True) -> dict:
     try:
         from official_messages import mark_delivered_for_dealer
         from official_account import official_vendor_id
@@ -222,12 +231,11 @@ def chat(vendor_id: int, contact_id: int) -> dict:
     batch = client.batch()
     pending = 0
     rows = []
-    query = client.collection("messages").where("receiver_id", "==", vendor_id).stream()
-    for doc in query:
-        data = doc.to_dict() or {}
-        if int(data.get("sender_id") or 0) != contact_id:
-            continue
-        if int(data.get("is_read") or 0) == 0:
+    docs = _conversation_docs(client, vendor_id, contact_id)
+    for doc, data in docs:
+        sender = int(data.get("sender_id") or 0)
+        receiver = int(data.get("receiver_id") or 0)
+        if sender == contact_id and receiver == vendor_id and mark_read and int(data.get("is_read") or 0) == 0:
             batch.update(doc.reference, {"is_read": 1, "updated_at": _now_stamp()})
             pending += 1
             data["is_read"] = 1
@@ -235,13 +243,39 @@ def chat(vendor_id: int, contact_id: int) -> dict:
     if pending:
         batch.commit()
 
-    for doc in client.collection("messages").where("sender_id", "==", vendor_id).stream():
-        data = doc.to_dict() or {}
-        if int(data.get("receiver_id") or 0) == contact_id:
-            rows.append(data)
-
     rows.sort(key=lambda row: (_stamp(row.get("created_at")), int(row.get("id") or 0)))
-    return {"success": True, "messages": [_message_row(row) for row in rows]}
+    if before_id:
+        rows = [row for row in rows if int(row.get("id") or 0) < int(before_id)]
+    has_more = False
+    if limit and len(rows) > int(limit):
+        has_more = True
+        rows = rows[-int(limit) :]
+    return {"success": True, "messages": [_message_row(row) for row in rows], "has_more": has_more}
+
+
+def _conversation_docs(client, vendor_id: int, contact_id: int):
+    found = []
+    try:
+        for sender, receiver in ((vendor_id, contact_id), (contact_id, vendor_id)):
+            for doc in (
+                client.collection("messages")
+                .where("sender_id", "==", sender)
+                .where("receiver_id", "==", receiver)
+                .stream()
+            ):
+                found.append((doc, doc.to_dict() or {}))
+        return found
+    except Exception:
+        found = []
+        for doc in client.collection("messages").where("receiver_id", "==", vendor_id).stream():
+            data = doc.to_dict() or {}
+            if int(data.get("sender_id") or 0) == contact_id:
+                found.append((doc, data))
+        for doc in client.collection("messages").where("sender_id", "==", vendor_id).stream():
+            data = doc.to_dict() or {}
+            if int(data.get("receiver_id") or 0) == contact_id:
+                found.append((doc, data))
+        return found
 
 
 def _next_id() -> int:
@@ -307,6 +341,22 @@ def send_message(sender_id, receiver_id, text) -> tuple[dict, int]:
     return {"success": True, "message": _message_row(row)}, 200
 
 
+def _find_client_message(sender_id: int, receiver_id: int, client_message_id: str):
+    client_message_id = _text(client_message_id).strip()
+    if not client_message_id:
+        return None
+    client = firestore.client()
+    for doc in client.collection("messages").where("client_message_id", "==", client_message_id).limit(8).stream():
+        row = doc.to_dict() or {}
+        if int(row.get("sender_id") or 0) == int(sender_id) and int(row.get("receiver_id") or 0) == int(receiver_id):
+            return row
+    return None
+
+
+def existing_official_message(sender_id: int, receiver_id: int, client_message_id: str):
+    return _find_client_message(sender_id, receiver_id, client_message_id)
+
+
 def send_official_message(sender_id, receiver_id, text, extra: dict | None = None, send_push: bool = True) -> tuple[dict, int]:
     try:
         sender_id = int(sender_id)
@@ -319,9 +369,13 @@ def send_official_message(sender_id, receiver_id, text, extra: dict | None = Non
     client = firestore.client()
     if _vendor(client, sender_id) is None or _vendor(client, receiver_id) is None:
         return {"success": False, "message": "Vendor not found."}, 422
+    extra = extra or {}
+    client_message_id = _text(extra.get("client_message_id")).strip()
+    existing = _find_client_message(sender_id, receiver_id, client_message_id)
+    if existing:
+        return {"success": True, "duplicate": True, "message": _message_row(existing)}, 200
     now = _now_stamp()
     message_id = _next_id()
-    extra = extra or {}
     row = {
         "id": message_id,
         "sender_id": sender_id,
@@ -339,24 +393,33 @@ def send_official_message(sender_id, receiver_id, text, extra: dict | None = Non
         "campaign_id": extra.get("campaign_id") or "",
         "allow_replies": bool(extra.get("allow_replies", True)),
         "official": 1,
+        "client_message_id": client_message_id,
     }
     client.collection("messages").document(str(message_id)).set(row)
     if send_push:
-        try:
-            from notification_engine import deliver
+        def _push():
+            try:
+                from notification_engine import deliver
 
-            deliver(
-                receiver_id,
-                "chat",
-                "My Laptop Market",
-                "You have received an official message. Tap to view.",
-                "message",
-                {"target_id": str(sender_id), "target_name": "My Laptop Market"},
-                event_id=f"official-{message_id}",
-                allow_quiet=True,
-            )
+                deliver(
+                    receiver_id,
+                    "chat",
+                    "My Laptop Market",
+                    "You have received an official message. Tap to view.",
+                    "message",
+                    {"target_id": str(sender_id), "target_name": "My Laptop Market"},
+                    event_id=f"official-{message_id}",
+                    allow_quiet=True,
+                )
+            except Exception:
+                pass
+
+        try:
+            import threading
+
+            threading.Thread(target=_push, daemon=True).start()
         except Exception:
-            pass
+            _push()
     return {"success": True, "message": _message_row(row)}, 200
 
 

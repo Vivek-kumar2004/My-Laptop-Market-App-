@@ -3,11 +3,15 @@ from __future__ import annotations
 import time
 from datetime import datetime, timedelta, timezone
 
+from concurrent.futures import ThreadPoolExecutor
+
 from firebase_admin import firestore
 
 IST = timezone(timedelta(hours=5, minutes=30))
 _CACHE: dict = {"at": 0.0, "payload": None}
-CACHE_SECONDS = 20
+_LIGHT_CACHE: dict = {"at": 0.0, "payload": None}
+_SEARCH_CACHE: dict = {"at": 0.0, "dealers": None, "products": None}
+CACHE_SECONDS = 45
 
 
 def _text(value) -> str:
@@ -98,8 +102,34 @@ def _load_snapshot() -> dict:
         return _CACHE["payload"]
     client = firestore.client()
     official_id = _official_id()
+
+    def _stream(name: str):
+        return list(client.collection(name).stream())
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        vendor_docs = pool.submit(_stream, "vendors")
+        product_docs = pool.submit(_stream, "products")
+        requirement_docs = pool.submit(_stream, "requirements")
+        short_docs = pool.submit(_stream, "shorts")
+        invoice_docs = pool.submit(_stream, "invoices")
+        message_docs = pool.submit(_stream, "messages")
+        token_docs = pool.submit(_stream, "vendor_push_tokens")
+        warning_docs = pool.submit(_stream, "dealer_warnings")
+        inquiry_docs = pool.submit(_stream, "inquiries")
+        thread_docs = pool.submit(_stream, "official_threads")
+        vendors_raw = vendor_docs.result()
+        products = [(doc.to_dict() or {}) for doc in product_docs.result()]
+        requirements = [(doc.to_dict() or {}) for doc in requirement_docs.result()]
+        shorts = [(doc.to_dict() or {}) for doc in short_docs.result()]
+        invoices = [(doc.to_dict() or {}) for doc in invoice_docs.result()]
+        messages = [(doc.to_dict() or {}) for doc in message_docs.result()]
+        tokens = [(doc.to_dict() or {}) for doc in token_docs.result()]
+        warnings = [(doc.to_dict() or {}) for doc in warning_docs.result()]
+        inquiries = [(doc.to_dict() or {}) for doc in inquiry_docs.result()]
+        threads = {doc.id: (doc.to_dict() or {}) for doc in thread_docs.result()}
+
     vendors = []
-    for doc in client.collection("vendors").stream():
+    for doc in vendors_raw:
         row = doc.to_dict() or {}
         vendor_id = _int(row.get("id") or doc.id)
         if vendor_id <= 0 or vendor_id == official_id or _int(row.get("is_official")) == 1:
@@ -114,18 +144,6 @@ def _load_snapshot() -> dict:
         row["id"] = vendor_id
         row["_created_at"] = created_at
         vendors.append(row)
-
-    products = [(doc.to_dict() or {}) for doc in client.collection("products").stream()]
-    requirements = [(doc.to_dict() or {}) for doc in client.collection("requirements").stream()]
-    shorts = [(doc.to_dict() or {}) for doc in client.collection("shorts").stream()]
-    invoices = [(doc.to_dict() or {}) for doc in client.collection("invoices").stream()]
-    messages = [(doc.to_dict() or {}) for doc in client.collection("messages").stream()]
-    tokens = [(doc.to_dict() or {}) for doc in client.collection("vendor_push_tokens").stream()]
-    warnings = [(doc.to_dict() or {}) for doc in client.collection("dealer_warnings").stream()]
-    inquiries = [(doc.to_dict() or {}) for doc in client.collection("inquiries").stream()]
-    threads = {}
-    for doc in client.collection("official_threads").stream():
-        threads[doc.id] = doc.to_dict() or {}
 
     stock_count: dict[int, int] = {}
     active_stock = 0
@@ -251,25 +269,111 @@ def _load_snapshot() -> dict:
 def invalidate() -> None:
     _CACHE["payload"] = None
     _CACHE["at"] = 0.0
+    _LIGHT_CACHE["payload"] = None
+    _LIGHT_CACHE["at"] = 0.0
+    _SEARCH_CACHE["dealers"] = None
+    _SEARCH_CACHE["products"] = None
+    _SEARCH_CACHE["at"] = 0.0
+
+
+def _load_light() -> dict:
+    now = time.time()
+    if _LIGHT_CACHE["payload"] is not None and now - float(_LIGHT_CACHE["at"] or 0) < CACHE_SECONDS:
+        return _LIGHT_CACHE["payload"]
+    if _CACHE["payload"] is not None and now - float(_CACHE["at"] or 0) < CACHE_SECONDS:
+        data = _CACHE["payload"]
+        payload = {
+            "pending_gst": sum(1 for row in data["dealers"] if row["gstin"] and not row["gst_verified"]),
+            "new_inquiries": sum(1 for row in data["inquiries"] if _text(row.get("status")) == "new"),
+            "unread_support": data["unread_support"],
+            "open_warnings": sum(1 for row in data["warnings"] if _text(row.get("status") or "sent") != "acknowledged"),
+        }
+        _LIGHT_CACHE["at"] = now
+        _LIGHT_CACHE["payload"] = payload
+        return payload
+    client = firestore.client()
+    official_id = _official_id()
+    pending_gst = 0
+    for doc in client.collection("vendors").stream():
+        row = doc.to_dict() or {}
+        if _int(row.get("is_official")) == 1:
+            continue
+        if _text(row.get("gstin")) and _int(row.get("gst_verified")) != 1:
+            pending_gst += 1
+    unread = 0
+    if official_id:
+        for doc in client.collection("messages").where("receiver_id", "==", official_id).stream():
+            row = doc.to_dict() or {}
+            if _int(row.get("is_read")) == 0:
+                unread += 1
+    new_inquiries = 0
+    for doc in client.collection("inquiries").stream():
+        if _text((doc.to_dict() or {}).get("status")) == "new":
+            new_inquiries += 1
+    open_warnings = 0
+    for doc in client.collection("dealer_warnings").stream():
+        if _text((doc.to_dict() or {}).get("status") or "sent") != "acknowledged":
+            open_warnings += 1
+    payload = {
+        "unread_support": unread,
+        "pending_gst": pending_gst,
+        "new_inquiries": new_inquiries,
+        "open_warnings": open_warnings,
+    }
+    _LIGHT_CACHE["at"] = now
+    _LIGHT_CACHE["payload"] = payload
+    return payload
 
 
 def sidebar_counts() -> dict:
-    data = _load_snapshot()
-    pending_gst = sum(1 for row in data["dealers"] if row["gstin"] and not row["gst_verified"])
-    new_inquiries = sum(1 for row in data["inquiries"] if _text(row.get("status")) == "new")
-    return {
-        "unread_support": data["unread_support"],
-        "pending_gst": pending_gst,
-        "new_inquiries": new_inquiries,
-        "open_warnings": sum(1 for row in data["warnings"] if _text(row.get("status") or "sent") != "acknowledged"),
-    }
+    return _load_light()
 
 
 def dealer_by_id(dealer_id: int) -> dict | None:
-    for row in _load_snapshot()["dealers"]:
-        if row["id"] == int(dealer_id):
-            return row
-    return None
+    dealer_id = int(dealer_id)
+    if _CACHE["payload"] is not None and time.time() - float(_CACHE["at"] or 0) < CACHE_SECONDS:
+        for row in _CACHE["payload"]["dealers"]:
+            if row["id"] == dealer_id:
+                return row
+    client = firestore.client()
+    snap = client.collection("vendors").document(str(dealer_id)).get()
+    if not snap.exists:
+        return None
+    vendor = snap.to_dict() or {}
+    if _int(vendor.get("is_official")) == 1:
+        return None
+    stock = 0
+    for doc in client.collection("products").where("vendor_id", "==", dealer_id).stream():
+        row = doc.to_dict() or {}
+        if _text(row.get("moderation_status")).lower() != "deleted" and not row.get("deleted_at"):
+            stock += 1
+    requirements = sum(1 for _ in client.collection("requirements").where("vendor_id", "==", dealer_id).stream())
+    warnings = sum(1 for _ in client.collection("dealer_warnings").where("dealer_id", "==", dealer_id).stream())
+    return {
+        "id": dealer_id,
+        "shop_name": _text(vendor.get("shop_name")),
+        "username": _text(vendor.get("username")),
+        "mobile": _text(vendor.get("mobile")),
+        "email": _text(vendor.get("email")),
+        "location": _text(vendor.get("location")),
+        "state": _text(vendor.get("state")),
+        "gstin": _text(vendor.get("gstin")),
+        "gst_verified": _int(vendor.get("gst_verified")),
+        "status": _int(vendor.get("status")),
+        "logo": _logo(vendor),
+        "cover": _text(vendor.get("shop_photo") or vendor.get("shop_photo_url")),
+        "contact_person": _text(vendor.get("contact_person")),
+        "created_at": _stamp(vendor.get("created_at")),
+        "last_active": _stamp(vendor.get("last_active")),
+        "stock_count": stock,
+        "requirements_count": requirements,
+        "shorts_count": 0,
+        "warning_count": warnings,
+        "platforms": [],
+        "app_version": _text(vendor.get("app_version")),
+        "admin_warning": _text(vendor.get("admin_warning")),
+        "subscription_end": _text(vendor.get("subscription_end")),
+    }
 
 
 def filter_dealers(args: dict | None = None) -> list[dict]:
@@ -441,15 +545,48 @@ def analytics(preset: str = "last_30", start: str = "", end: str = "") -> dict:
     }
 
 
+def _search_dealers() -> list[dict]:
+    now = time.time()
+    if _SEARCH_CACHE["dealers"] is not None and now - float(_SEARCH_CACHE["at"] or 0) < CACHE_SECONDS:
+        return _SEARCH_CACHE["dealers"]
+    if _CACHE["payload"] is not None and now - float(_CACHE["at"] or 0) < CACHE_SECONDS:
+        _SEARCH_CACHE["dealers"] = _CACHE["payload"]["dealers"]
+        _SEARCH_CACHE["at"] = now
+        return _SEARCH_CACHE["dealers"]
+    official_id = _official_id()
+    rows = []
+    for doc in firestore.client().collection("vendors").stream():
+        vendor = doc.to_dict() or {}
+        vendor_id = _int(vendor.get("id") or doc.id)
+        if vendor_id <= 0 or vendor_id == official_id or _int(vendor.get("is_official")) == 1:
+            continue
+        rows.append(
+            {
+                "id": vendor_id,
+                "shop_name": _text(vendor.get("shop_name")),
+                "username": _text(vendor.get("username")),
+                "mobile": _text(vendor.get("mobile")),
+                "email": _text(vendor.get("email")),
+                "location": _text(vendor.get("location")),
+                "gstin": _text(vendor.get("gstin")),
+                "gst_verified": _int(vendor.get("gst_verified")),
+                "status": _int(vendor.get("status")),
+                "logo": _logo(vendor),
+            }
+        )
+    _SEARCH_CACHE["dealers"] = rows
+    _SEARCH_CACHE["at"] = now
+    return rows
+
+
 def global_search(query: str, limit: int = 8) -> dict:
     needle = _text(query).lower()
     if len(needle) < 2:
         return {"success": True, "groups": []}
-    data = _load_snapshot()
     groups = []
 
     dealers = []
-    for row in data["dealers"]:
+    for row in _search_dealers():
         blob = " ".join([row["shop_name"], row["username"], str(row["id"]), row["mobile"], row["email"], row["gstin"]]).lower()
         if needle not in blob:
             continue
@@ -468,7 +605,14 @@ def global_search(query: str, limit: int = 8) -> dict:
         groups.append({"label": "Dealers", "items": dealers})
 
     listings = []
-    for row in data["products"]:
+    products = _SEARCH_CACHE.get("products")
+    if products is None:
+        if _CACHE["payload"] is not None and time.time() - float(_CACHE["at"] or 0) < CACHE_SECONDS:
+            products = _CACHE["payload"]["products"]
+        else:
+            products = [(doc.to_dict() or {}) for doc in firestore.client().collection("products").stream()]
+        _SEARCH_CACHE["products"] = products
+    for row in products:
         blob = " ".join([_text(row.get("product_name")), str(row.get("id") or ""), _text(row.get("vendor_name"))]).lower()
         if needle not in blob:
             continue
@@ -485,7 +629,10 @@ def global_search(query: str, limit: int = 8) -> dict:
         groups.append({"label": "Stock", "items": listings})
 
     requirements = []
-    for row in data["requirements"]:
+    requirement_rows = []
+    if _CACHE["payload"] is not None and time.time() - float(_CACHE["at"] or 0) < CACHE_SECONDS:
+        requirement_rows = _CACHE["payload"]["requirements"]
+    for row in requirement_rows:
         blob = " ".join([_text(row.get("title") or row.get("product_name") or row.get("requirement")), str(row.get("id") or "")]).lower()
         if needle not in blob:
             continue
@@ -502,7 +649,10 @@ def global_search(query: str, limit: int = 8) -> dict:
         groups.append({"label": "Requirements", "items": requirements})
 
     invoices = []
-    for row in data["invoices"]:
+    invoice_rows = []
+    if _CACHE["payload"] is not None and time.time() - float(_CACHE["at"] or 0) < CACHE_SECONDS:
+        invoice_rows = _CACHE["payload"]["invoices"]
+    for row in invoice_rows:
         blob = " ".join([_text(row.get("invoice_number")), str(row.get("id") or ""), _text(row.get("vendor_name"))]).lower()
         if needle not in blob:
             continue
@@ -522,26 +672,32 @@ def global_search(query: str, limit: int = 8) -> dict:
 
 
 def dealer_records(dealer_id: int) -> dict:
-    data = _load_snapshot()
+    dealer_id = int(dealer_id)
     dealer = dealer_by_id(dealer_id)
-    products = [row for row in data["products"] if _int(row.get("vendor_id")) == dealer_id]
-    requirements = [row for row in data["requirements"] if _int(row.get("vendor_id")) == dealer_id]
-    shorts = [row for row in data["shorts"] if _int(row.get("vendor_id")) == dealer_id]
-    invoices = [row for row in data["invoices"] if _int(row.get("vendor_id")) == dealer_id]
-    official_id = data["official_id"]
+    client = firestore.client()
+    products = [(doc.to_dict() or {}) for doc in client.collection("products").where("vendor_id", "==", dealer_id).stream()]
+    requirements = [(doc.to_dict() or {}) for doc in client.collection("requirements").where("vendor_id", "==", dealer_id).stream()]
+    shorts = [(doc.to_dict() or {}) for doc in client.collection("shorts").where("vendor_id", "==", dealer_id).stream()]
+    invoices = [(doc.to_dict() or {}) for doc in client.collection("invoices").where("vendor_id", "==", dealer_id).stream()]
+    official_id = _official_id()
     official = []
     peer = []
-    for row in data["messages"]:
-        sender = _int(row.get("sender_id"))
-        receiver = _int(row.get("receiver_id"))
-        if dealer_id not in {sender, receiver}:
-            continue
-        if official_id in {sender, receiver}:
-            official.append(row)
-        else:
-            peer.append(row)
+    seen = set()
+    for field in ("sender_id", "receiver_id"):
+        for doc in client.collection("messages").where(field, "==", dealer_id).stream():
+            row = doc.to_dict() or {}
+            message_id = _int(row.get("id") or doc.id)
+            if message_id in seen:
+                continue
+            seen.add(message_id)
+            sender = _int(row.get("sender_id"))
+            receiver = _int(row.get("receiver_id"))
+            if official_id in {sender, receiver}:
+                official.append(row)
+            else:
+                peer.append(row)
     official.sort(key=lambda row: _stamp(row.get("created_at")))
-    warnings = [row for row in data["warnings"] if _int(row.get("dealer_id")) == dealer_id]
+    warnings = [(doc.to_dict() or {}) for doc in client.collection("dealer_warnings").where("dealer_id", "==", dealer_id).stream()]
     notes = []
     for doc in firestore.client().collection("admin_notes").where("dealer_id", "==", int(dealer_id)).stream():
         notes.append(doc.to_dict() or {})

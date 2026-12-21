@@ -1122,7 +1122,12 @@ def api(req: Request) -> Response:
         return _json(official_thread(int(official_thread_json.group(1))))
     if req.method == "POST" and official_thread_json:
         body = req.get_json(silent=True) or {}
-        payload, status = official_reply(int(official_thread_json.group(1)), str(body.get("message") or ""), current_admin(req))
+        payload, status = official_reply(
+            int(official_thread_json.group(1)),
+            str(body.get("message") or ""),
+            current_admin(req),
+            client_message_id=str(body.get("client_message_id") or ""),
+        )
         return _json(payload, status)
     if req.method == "GET" and path == "/api/admin/official/campaigns":
         return _json(list_campaigns(req.args.get("status") or ""))
@@ -1162,7 +1167,9 @@ def api(req: Request) -> Response:
                 "username": vendor.get("username") or "mylaptopmarket",
                 "logo_url": extra.get("contact_logo_url"),
                 "is_official": 1,
+                "official_verified": 1,
                 "account_label": "Official Account",
+                "gst_verified": 0,
             }
         )
 

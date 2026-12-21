@@ -10,7 +10,19 @@ from admin_content_web import _admin
 from admin_data import dealer_by_id, filter_dealers, ist_label
 from admin_layout import admin_page
 from admin_web import _need, _notice, _redirect, _text
-from official_account import OFFICIAL_LOGO, OFFICIAL_SHOP_NAME, OFFICIAL_USERNAME, ensure_official_account
+from official_account import OFFICIAL_LOGO, OFFICIAL_SHOP_NAME, OFFICIAL_USERNAME
+
+
+def notice_text(payload: dict | None) -> str:
+    payload = payload or {}
+    message = payload.get("message")
+    if isinstance(message, dict):
+        return "Message sent." if payload.get("success") else "The message could not be sent."
+    text = _text(message)
+    if text:
+        return text
+    return "Message sent." if payload.get("success") else "Done"
+from admin_warnings import set_thread_status
 from official_messages import (
     cancel_campaign,
     compose,
@@ -24,14 +36,12 @@ from official_messages import (
     templates,
     thread,
 )
-from admin_warnings import set_thread_status
 
 
 def official_home(req, section: str = "compose") -> Response:
     guest = _need(req)
     if guest is not None:
         return guest
-    ensure_official_account()
     if section in {"compose", "inbox", "chat"}:
         dealer_id = int(req.args.get("dealer") or 0) if req.args else 0
         return chat_page(req, dealer_id)
@@ -48,22 +58,25 @@ def official_home(req, section: str = "compose") -> Response:
     return chat_page(req, 0)
 
 
-def _thread_meta(dealer_id: int) -> dict:
+def _thread_metas() -> dict:
     from firebase_admin import firestore
 
-    snap = firestore.client().collection("official_threads").document(str(int(dealer_id))).get()
-    return snap.to_dict() or {} if snap.exists else {}
+    metas = {}
+    for doc in firestore.client().collection("official_threads").stream():
+        metas[int(doc.id) if str(doc.id).isdigit() else 0] = doc.to_dict() or {}
+    return metas
 
 
 def chat_page(req, dealer_id: int = 0) -> Response:
     guest = _need(req)
     if guest is not None:
         return guest
-    ensure_official_account()
     filt = _text(req.args.get("filter") if req.args else "") or "all"
     query = _text(req.args.get("q") if req.args else "")
-    rows = inbox().get("data") or []
+    inbox_payload = inbox()
+    rows = inbox_payload.get("data") or []
     known = {int(row.get("contact_id") or 0) for row in rows}
+    metas = _thread_metas()
     if dealer_id and dealer_id not in known:
         dealer = dealer_by_id(dealer_id)
         if dealer:
@@ -82,10 +95,9 @@ def chat_page(req, dealer_id: int = 0) -> Response:
     items = []
     for row in rows:
         contact_id = int(row.get("contact_id") or 0)
-        meta = _thread_meta(contact_id)
+        meta = metas.get(contact_id) or {}
         status = _text(meta.get("status") or "open")
         unread = int(row.get("unread_count") or 0)
-        last_from_dealer = True
         if filt == "unread" and unread <= 0:
             continue
         if filt == "open" and status == "resolved":
@@ -99,21 +111,21 @@ def chat_page(req, dealer_id: int = 0) -> Response:
         name = _text(row.get("contact_name"))
         if query and query.lower() not in name.lower() and query not in str(contact_id):
             continue
-        dealer = dealer_by_id(contact_id) or {}
         active = " active" if contact_id == dealer_id else ""
         badge = f'<span class="nav-badge">{unread}</span>' if unread else ""
-        tick = " ✓" if dealer.get("gst_verified") else ""
+        tick = " ✓" if int(row.get("gst_verified") or 0) else ""
         items.append(
             f'<a class="chat-row{active}" href="/api/admin/official?dealer={contact_id}">'
-            f'<img src="{html.escape(_text(row.get("contact_logo_url") or dealer.get("logo")))}" alt="">'
+            f'<img class="chat-avatar" src="{html.escape(_text(row.get("contact_logo_url")))}" alt="">'
             f'<div class="search-meta"><strong>{html.escape(name)}{tick}</strong>'
             f'<span>{html.escape(_text(row.get("last_message")) or "No messages yet")}</span>'
             f'<span>{html.escape(ist_label(row.get("last_message_time")) if row.get("last_message_time") else "")}</span></div>{badge}</a>'
         )
     empty = '<div class="empty-state">No conversations in this view.</div>' if not items else ""
     dealer = dealer_by_id(dealer_id) if dealer_id else None
-    messages = thread(dealer_id).get("data") or [] if dealer_id else []
-    official_id = inbox().get("official_id")
+    thread_payload = thread(dealer_id, limit=30) if dealer_id else {"data": [], "has_more": False}
+    messages = thread_payload.get("data") or []
+    official_id = inbox_payload.get("official_id")
     bubbles = []
     for row in messages:
         mine = int(row.get("sender_id") or 0) == int(official_id or 0)
@@ -128,16 +140,17 @@ def chat_page(req, dealer_id: int = 0) -> Response:
             extras.append(f'<a href="{html.escape(_text(row.get("app_link")))}">Open link</a>')
         read = "Read" if int(row.get("is_read") or 0) else ("Delivered" if int(row.get("delivered") or 0) else "Sent")
         bubbles.append(
-            f'<div class="bubble {"mine" if mine else ""}">{html.escape(_text(row.get("message")))}{"<br>" + "<br>".join(extras) if extras else ""}'
+            f'<div class="bubble {"mine" if mine else ""}" data-id="{int(row.get("id") or 0)}">{html.escape(_text(row.get("message")))}{"<br>" + "<br>".join(extras) if extras else ""}'
             f'<small>{html.escape(ist_label(row.get("created_at")))} · {read if mine else "Dealer"}</small></div>'
         )
     notes = ""
     if dealer:
         records_notes = []
         try:
-            from admin_data import dealer_records
+            from firebase_admin import firestore
 
-            records_notes = dealer_records(dealer_id).get("notes") or []
+            for doc in firestore.client().collection("admin_notes").where("dealer_id", "==", int(dealer_id)).limit(3).stream():
+                records_notes.append(doc.to_dict() or {})
         except Exception:
             records_notes = []
         notes = "".join(f"<p>{html.escape(_text(item.get('body')))}</p>" for item in records_notes[:3]) or "<p class='muted'>No private notes.</p>"
@@ -166,9 +179,13 @@ Warnings: {dealer["warning_count"]}</p>
     if dealer_id:
         composer = f"""
 <form class="composer" method="post" action="/api/admin/official/inbox/{dealer_id}" id="chatComposer">
+<input type="hidden" name="client_message_id" id="clientMessageId" value="">
+<input type="hidden" name="ajax" value="1">
 <textarea name="message" id="chatMessage" required placeholder="Write a message"></textarea>
-<button type="submit">Send</button>
+<button type="submit" id="chatSend">Send</button>
+<button type="button" class="btn ghost" id="chatRetry" hidden>Retry</button>
 </form>
+<div class="muted" id="chatSendState" hidden></div>
 """
     start = ""
     if not dealer_id:
@@ -187,7 +204,7 @@ Warnings: {dealer["warning_count"]}</p>
 <div class="page-head">
   <div>
     <h1>Official Chat</h1>
-    <p>{html.escape(OFFICIAL_SHOP_NAME)} · @{html.escape(OFFICIAL_USERNAME)} · Official Account ✓</p>
+    <p class="official-identity"><img class="chat-avatar" src="{html.escape(OFFICIAL_LOGO)}" alt=""> {html.escape(OFFICIAL_SHOP_NAME)} · @{html.escape(OFFICIAL_USERNAME)} · Official Account ✓</p>
   </div>
   <div class="toolbar">
     <a class="btn" href="/api/admin/official/new">New conversation</a>
@@ -205,6 +222,7 @@ Warnings: {dealer["warning_count"]}</p>
   </aside>
   <section class="chat-main">
     <div class="chat-head">{('<b>' + html.escape(dealer["shop_name"]) + '</b> · Official support') if dealer else 'Select a conversation'}</div>
+    {'<button class="btn ghost" type="button" id="loadOlder">Load older messages</button>' if thread_payload.get("has_more") else ''}
     <div class="chat-history" id="chatHistory">{''.join(bubbles) or start or '<div class="empty-state">No messages yet. Type a message and click Send.</div>'}</div>
     {composer}
   </section>
@@ -218,24 +236,83 @@ Warnings: {dealer["warning_count"]}</p>
   box && box.addEventListener('keydown', function(e){{
     if(e.key==='Enter' && !e.shiftKey){{ e.preventDefault(); form.requestSubmit(); }}
   }});
-  form && form.addEventListener('submit', function(e){{
+  const state = document.getElementById('chatSendState');
+  const idField = document.getElementById('clientMessageId');
+  const retryBtn = document.getElementById('chatRetry');
+  function newId(){{
+    return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(16).slice(2);
+  }}
+  function sendNow(){{
     const text = (box.value||'').trim();
-    if(!text || text===last){{ e.preventDefault(); return; }}
-    last = text;
+    if(!text) return;
+    if(!idField.value) idField.value = newId();
+    const pending = document.createElement('div');
+    pending.className = 'bubble mine pending';
+    pending.textContent = text;
+    const history = document.getElementById('chatHistory');
+    history && history.appendChild(pending);
+    if(state){{ state.hidden = false; state.textContent = 'Sending…'; }}
+    if(retryBtn) retryBtn.hidden = true;
+    const body = new FormData(form);
+    fetch(form.action, {{method:'POST', body: body, credentials:'same-origin', headers:{{'Accept':'application/json'}}}})
+      .then(r=>r.json().then(data=>({{ok:r.ok, data}})))
+      .then(function(result){{
+        if(!result.ok || !result.data.success){{
+          pending.classList.add('failed');
+          if(state) state.textContent = (result.data && result.data.message) || 'Send failed. Retry.';
+          if(retryBtn) retryBtn.hidden = false;
+          return;
+        }}
+        pending.remove();
+        box.value = '';
+        idField.value = '';
+        last = '';
+        if(state) state.textContent = 'Sent';
+        poll(true);
+      }}).catch(function(){{
+        pending.classList.add('failed');
+        if(state) state.textContent = 'Send status unknown. Retry uses the same message id.';
+        if(retryBtn) retryBtn.hidden = false;
+      }});
+  }}
+  form && form.addEventListener('submit', function(e){{
+    e.preventDefault();
+    sendNow();
   }});
+  retryBtn && retryBtn.addEventListener('click', sendNow);
   const dealer = {int(dealer_id or 0)};
-  if(dealer){{
-    setInterval(function(){{
-      const adminBase = location.pathname.indexOf('/api/admin') === 0 ? '/api/admin' : '/admin';
-      fetch(adminBase+'/official/poll?dealer='+dealer, {{credentials:'same-origin'}})
-        .then(r=>r.json()).then(function(data){{
-          if(!data.success) return;
-          const history = document.getElementById('chatHistory');
-          if(!history || !data.html) return;
-          history.innerHTML = data.html;
+  let since = 0;
+  function poll(force){{
+    if(!dealer) return;
+    const adminBase = location.pathname.indexOf('/api/admin') === 0 ? '/api/admin' : '/admin';
+    fetch(adminBase+'/official/poll?dealer='+dealer+'&since='+since, {{credentials:'same-origin'}})
+      .then(r=>r.json()).then(function(data){{
+        if(!data.success) return;
+        const history = document.getElementById('chatHistory');
+        if(!history) return;
+        if(force || data.changed){{
+          history.innerHTML = data.html || history.innerHTML;
           history.scrollTop = history.scrollHeight;
-        }}).catch(function(){{}});
-    }}, 4000);
+        }}
+        if(data.latest_id) since = data.latest_id;
+      }}).catch(function(){{}});
+  }}
+  if(dealer){{
+    poll(true);
+    setInterval(function(){{ if(!document.hidden) poll(false); }}, 8000);
+    const older = document.getElementById('loadOlder');
+    older && older.addEventListener('click', function(){{
+      const history = document.getElementById('chatHistory');
+      const first = history && history.querySelector('[data-id]');
+      const before = first ? first.getAttribute('data-id') : '';
+      const adminBase = location.pathname.indexOf('/api/admin') === 0 ? '/api/admin' : '/admin';
+      fetch(adminBase+'/official/poll?dealer='+dealer+'&before='+before, {{credentials:'same-origin'}})
+        .then(r=>r.json()).then(function(data){{
+          if(!data.success || !history || !data.html) return;
+          history.insertAdjacentHTML('afterbegin', data.html);
+          if(!data.has_more) older.hidden = true;
+        }});
+    }});
   }}
 }})();
 </script>
@@ -266,17 +343,25 @@ def official_poll(req) -> Response:
     if guest is not None:
         return Response(json.dumps({"success": False}), status=401, mimetype="application/json")
     dealer_id = int(req.args.get("dealer") or 0) if req.args else 0
-    messages = thread(dealer_id).get("data") or []
-    official_id = inbox().get("official_id")
+    before_id = int(req.args.get("before") or 0) if req.args else 0
+    since_id = int(req.args.get("since") or 0) if req.args else 0
+    payload = thread(dealer_id, limit=30, before_id=before_id, mark_read=before_id <= 0)
+    messages = payload.get("data") or []
+    official_id = payload.get("official_id")
+    latest_id = max([int(row.get("id") or 0) for row in messages] or [0])
+    changed = before_id > 0 or since_id <= 0 or latest_id > since_id
     bubbles = []
     for row in messages:
         mine = int(row.get("sender_id") or 0) == int(official_id or 0)
         read = "Read" if int(row.get("is_read") or 0) else ("Delivered" if int(row.get("delivered") or 0) else "Sent")
         bubbles.append(
-            f'<div class="bubble {"mine" if mine else ""}">{html.escape(_text(row.get("message")))}'
+            f'<div class="bubble {"mine" if mine else ""}" data-id="{int(row.get("id") or 0)}">{html.escape(_text(row.get("message")))}'
             f'<small>{html.escape(ist_label(row.get("created_at")))} · {read if mine else "Dealer"}</small></div>'
         )
-    return Response(json.dumps({"success": True, "html": "".join(bubbles)}), mimetype="application/json")
+    return Response(
+        json.dumps({"success": True, "html": "".join(bubbles), "latest_id": latest_id, "changed": changed, "has_more": payload.get("has_more")}),
+        mimetype="application/json",
+    )
 
 
 def official_thread_status(req, dealer_id: int) -> Response:
@@ -332,11 +417,24 @@ def official_thread_page(req, dealer_id: int) -> Response:
 def official_thread_reply(req, dealer_id: int) -> Response:
     guest = _need(req)
     if guest is not None:
+        if "application/json" in _text(req.headers.get("Accept") if req.headers else ""):
+            return Response(json.dumps({"success": False, "message": "Admin login required."}), status=401, mimetype="application/json")
         return guest
-    text = _text(req.form.get("message") if req.form else "")
-    payload, status = reply(dealer_id, text, _admin(req))
+    form = req.form or {}
+    text = _text(form.get("message"))
+    client_message_id = _text(form.get("client_message_id"))
+    payload, status = reply(dealer_id, text, _admin(req), client_message_id=client_message_id)
+    wants_json = "application/json" in _text(req.headers.get("Accept") if req.headers else "") or _text(form.get("ajax")) == "1"
+    if wants_json:
+        body = {
+            "success": bool(payload.get("success")) and status < 400,
+            "message": notice_text(payload),
+            "data": payload.get("message") if isinstance(payload.get("message"), dict) else None,
+            "duplicate": bool(payload.get("duplicate")),
+        }
+        return Response(json.dumps(body), status=200 if body["success"] else status, mimetype="application/json")
     key = "notice" if status < 400 and payload.get("success") else "error"
-    return _redirect(f"/api/admin/official?dealer={dealer_id}&" + key + "=" + urllib.parse.quote(payload.get("message") or "Done"))
+    return _redirect(f"/api/admin/official?dealer={dealer_id}&" + key + "=" + urllib.parse.quote(notice_text(payload)))
 
 
 def broadcast_page(req) -> Response:

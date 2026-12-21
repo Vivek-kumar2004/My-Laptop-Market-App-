@@ -827,7 +827,15 @@ def admin_set_stock_date(product_id: int, body: dict) -> tuple[dict, int]:
     return {"success": True, "message": "Stock date updated.", "stock_date": listed}, 200
 
 
+_PRODUCTS_CACHE: dict = {"at": 0.0, "payload": None}
+
+
 def admin_products() -> dict:
+    import time
+
+    now = time.time()
+    if _PRODUCTS_CACHE["payload"] is not None and now - float(_PRODUCTS_CACHE["at"] or 0) < 20:
+        return _PRODUCTS_CACHE["payload"]
     from price_lot import is_new_lot, stock_date_of
     vendors = {doc.id: doc.to_dict() or {} for doc in firestore.client().collection("vendors").stream()}
     rows = []
@@ -867,7 +875,10 @@ def admin_products() -> dict:
             }
         )
     rows.sort(key=lambda row: row["id"], reverse=True)
-    return {"success": True, "data": rows}
+    payload = {"success": True, "data": rows}
+    _PRODUCTS_CACHE["at"] = now
+    _PRODUCTS_CACHE["payload"] = payload
+    return payload
 
 
 def admin_delete_product(product_id: int, admin: dict | None = None, reason: str = "", notify: bool = False) -> tuple[dict, int]:

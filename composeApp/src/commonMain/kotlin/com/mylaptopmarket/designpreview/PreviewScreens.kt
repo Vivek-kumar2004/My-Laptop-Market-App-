@@ -2095,7 +2095,14 @@ fun DealerScreen(store: PreviewStore, seller: Dealer, rooted: Boolean = false) {
                     if (!live?.username.isNullOrBlank()) {
                         Text("@${live?.username}", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold)
                     }
-                    if (live?.showsAsVerified() == true || seller.verified) {
+                    if (live?.isOfficial == true || live?.officialVerified == true) {
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            GstBlueTick()
+                            Spacer(Modifier.width(6.dp))
+                            Text(live?.accountLabel?.ifBlank { "Official Account" } ?: "Official Account", color = PreviewColor.Blue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    } else if (live?.showsAsVerified() == true || seller.verified) {
                         Spacer(Modifier.height(6.dp))
                         GstBlueTick()
                     }
@@ -2491,8 +2498,17 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SheetHeader(if (contactId == null) "Messages" else header) { store.back() }
-                if (contactId != null && (openConversation?.is_official == 1 || openConversation?.official_verified == 1)) GstBlueTick()
-                else if (contactId != null && store.dealer(dealerId.orEmpty()).verified) GstBlueTick()
+                if (contactId != null && (openConversation?.is_official == 1 || openConversation?.official_verified == 1)) {
+                    val officialDealer = (store.dealers.firstOrNull { it.id == contactId.toString() }
+                        ?: Dealer(contactId.toString(), "My Laptop Market", "India", "Official", 0, "ML", "Official support")).copy(
+                        name = "My Laptop Market",
+                        logoUrl = openConversation?.contact_logo_url?.ifBlank { null } ?: officialLogo,
+                    )
+                    DealerLogo(officialDealer, 28.dp)
+                    Spacer(Modifier.width(6.dp))
+                    GstBlueTick()
+                    Text("Official Account", color = PreviewColor.Blue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+                } else if (contactId != null && store.dealer(dealerId.orEmpty()).verified) GstBlueTick()
             }
         }
         val vendor = session

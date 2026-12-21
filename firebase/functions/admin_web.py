@@ -6,6 +6,8 @@ import urllib.parse
 from datetime import date
 
 from firebase_admin import firestore
+import time
+
 from flask import Response
 
 from admin_api import (
@@ -28,6 +30,7 @@ from messages import admin_thread, admin_threads
 from web_session import _page
 
 COOKIE = "mlm_admin"
+_SESSION_CACHE: dict = {}
 
 
 def _text(value) -> str:
@@ -46,13 +49,18 @@ def admin_session(req) -> dict | None:
     token = _text(req.cookies.get(COOKIE) if req.cookies else "")
     if token == "":
         return None
+    cached = _SESSION_CACHE.get(token)
+    if cached and time.time() - cached[0] < 20:
+        return dict(cached[1])
     doc = firestore.client().collection("admin_tokens").document(token).get()
     if not doc.exists:
+        _SESSION_CACHE.pop(token, None)
         return None
     data = doc.to_dict() or {}
     if not data.get("admin_id"):
         return None
     data["_token"] = token
+    _SESSION_CACHE[token] = (time.time(), dict(data))
     return data
 
 

@@ -241,7 +241,7 @@ body.admin-body {
 }
 .search-item:hover, .search-item.active { background:var(--blue-soft); }
 .search-item img, .avatar {
-  width:40px; height:40px; border-radius:12px; object-fit:cover; background:var(--blue-soft); flex:0 0 40px;
+  width:40px; height:40px; border-radius:50%; object-fit:cover; background:var(--blue-soft); flex:0 0 40px;
 }
 .search-meta { flex:1; min-width:0; }
 .search-meta strong { display:block; }
@@ -330,7 +330,10 @@ table th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-
 .chat-rows { overflow:auto; flex:1; }
 .chat-row { display:flex; gap:10px; padding:12px 14px; text-decoration:none; color:inherit; border-bottom:1px solid #eef2f7; }
 .chat-row:hover, .chat-row.active { background:var(--blue-soft); }
-.chat-row img { width:42px; height:42px; border-radius:12px; object-fit:cover; background:#e8f1fc; }
+.chat-row img, .chat-avatar { width:42px; height:42px; border-radius:50%; object-fit:cover; background:#e8f1fc; }
+.official-identity { display:flex; align-items:center; gap:8px; }
+.bubble.pending { opacity:.7; }
+.bubble.failed { outline:2px solid #b42318; }
 .chat-main { display:flex; flex-direction:column; min-width:0; background:#f7f9fc; }
 .chat-history { flex:1; overflow:auto; padding:18px; display:flex; flex-direction:column; gap:10px; }
 .bubble { max-width:72%; padding:10px 12px; border-radius:14px; background:#fff; box-shadow:0 1px 2px rgba(15,35,70,.06); }

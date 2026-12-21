@@ -149,7 +149,10 @@ data class VendorData(
     @SerialName("gst_details") val gstDetails: GstDetailsData? = null,
     @SerialName("shop_photo_url") val shopPhotoUrl: String? = null,
     @SerialName("shop_trusted") val shopTrusted: Boolean? = null,
-    @SerialName("admin_warning") val adminWarning: String? = null
+    @SerialName("admin_warning") val adminWarning: String? = null,
+    @SerialName("is_official") val isOfficial: Int? = null,
+    @SerialName("official_verified") val officialVerified: Int? = null,
+    @SerialName("account_label") val accountLabel: String? = null
 )
 
 @Serializable
@@ -617,7 +620,10 @@ class ApiAuthRepository {
             gstProfile = gstDetails?.toProfile(),
             shopPhotoUrl = shopPhotoUrl,
             shopTrusted = shopTrusted == true,
-            adminWarning = adminWarning.orEmpty()
+            adminWarning = adminWarning.orEmpty(),
+            isOfficial = isOfficial == 1,
+            officialVerified = officialVerified == 1,
+            accountLabel = accountLabel.orEmpty()
         )
     }
 

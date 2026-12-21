@@ -28,7 +28,10 @@ data class VendorSession(
     val gstProfile: GstProfile? = null,
     val shopPhotoUrl: String? = null,
     val shopTrusted: Boolean = false,
-    val adminWarning: String = ""
+    val adminWarning: String = "",
+    val isOfficial: Boolean = false,
+    val officialVerified: Boolean = false,
+    val accountLabel: String = ""
 )
 
 fun VendorSession.showsAsVerified(): Boolean {

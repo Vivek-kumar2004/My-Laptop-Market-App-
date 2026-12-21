@@ -112,6 +112,10 @@ def vendor_payload(vendor: dict) -> dict:
     photo = _text(vendor.get("shop_photo")).strip()
     trusted = gst_on_file(vendor)
     incomplete = profile_incomplete(vendor)
+    from official_account import official_public_fields
+
+    official = official_public_fields(vendor)
+    logo_url = official.get("contact_logo_url") if official.get("is_official") else (_file_url(logo) or DEFAULT_LOGO)
     return {
         "id": int(vendor.get("id") or 0),
         "username": _text(vendor.get("username")),
@@ -125,14 +129,18 @@ def vendor_payload(vendor: dict) -> dict:
         "profile_complete": not incomplete,
         "subscription_start": vendor.get("subscription_start"),
         "subscription_end": vendor.get("subscription_end"),
-        "logo": logo,
-        "logo_url": _file_url(logo) or DEFAULT_LOGO,
+        "logo": logo_url if official.get("is_official") else logo,
+        "logo_url": logo_url,
         "gstin": _text(vendor.get("gstin")),
-        "gst_verified": int(vendor.get("gst_verified") or 0) == 1,
+        "gst_verified": False if official.get("is_official") else int(vendor.get("gst_verified") or 0) == 1,
         "gst_details": _gst_details(vendor),
         "shop_photo_url": _file_url(photo) if photo else None,
-        "shop_trusted": trusted,
+        "shop_trusted": False if official.get("is_official") else trusted,
         "admin_warning": _text(vendor.get("admin_warning")),
+        "is_official": official.get("is_official") or 0,
+        "official_verified": official.get("official_verified") or 0,
+        "account_type": official.get("account_type"),
+        "account_label": official.get("account_label"),
     }
 
 

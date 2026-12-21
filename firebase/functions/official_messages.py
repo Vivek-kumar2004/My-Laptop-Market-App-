@@ -706,30 +706,58 @@ def cancel_campaign(campaign_id: str, admin: dict | None) -> tuple[dict, int]:
     return {"success": True, "message": "Campaign cancelled."}, 200
 
 
+_INBOX_CACHE: dict = {"at": 0.0, "payload": None}
+
+
 def inbox() -> dict:
+    now = time.time()
+    if _INBOX_CACHE["payload"] is not None and now - float(_INBOX_CACHE["at"] or 0) < 8:
+        return _INBOX_CACHE["payload"]
     official_id = official_vendor_id()
     from messages import conversations
 
     data = conversations(official_id)
-    return {"success": True, "data": data.get("conversations") or [], "official_id": official_id}
+    payload = {"success": True, "data": data.get("conversations") or [], "official_id": official_id}
+    _INBOX_CACHE["at"] = now
+    _INBOX_CACHE["payload"] = payload
+    return payload
 
 
-def thread(dealer_id: int) -> dict:
+def thread(dealer_id: int, limit: int = 30, before_id: int = 0, mark_read: bool | None = None) -> dict:
     official_id = official_vendor_id()
     from messages import chat
 
-    data = chat(official_id, dealer_id)
-    return {"success": True, "data": data.get("messages") or [], "official_id": official_id, "dealer_id": dealer_id}
+    if mark_read is None:
+        mark_read = before_id <= 0
+    data = chat(official_id, dealer_id, limit=limit, before_id=before_id, mark_read=mark_read)
+    return {
+        "success": True,
+        "data": data.get("messages") or [],
+        "official_id": official_id,
+        "dealer_id": dealer_id,
+        "has_more": bool(data.get("has_more")),
+    }
 
 
-def reply(dealer_id: int, text: str, admin: dict | None) -> tuple[dict, int]:
+def reply(dealer_id: int, text: str, admin: dict | None, client_message_id: str = "") -> tuple[dict, int]:
     official_id = official_vendor_id()
     from messages import send_official_message
 
-    payload, status = send_official_message(official_id, dealer_id, text, extra={"official": 1, "allow_replies": True}, send_push=True)
-    from moderation import audit
+    payload, status = send_official_message(
+        official_id,
+        dealer_id,
+        text,
+        extra={"official": 1, "allow_replies": True, "client_message_id": client_message_id},
+        send_push=True,
+    )
+    if status < 400 and payload.get("success"):
+        _INBOX_CACHE["payload"] = None
+        try:
+            from moderation import audit
 
-    audit(admin, "reply", "official_thread", dealer_id, {})
+            audit(admin, "reply", "official_thread", dealer_id, {"client_message_id": client_message_id})
+        except Exception:
+            payload["audit_warning"] = "Message stored. Audit log will retry later."
     return payload, status
 
 

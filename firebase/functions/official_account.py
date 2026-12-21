@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+import time
+
 from firebase_admin import firestore
+
+_OFFICIAL_ID = {"id": 0, "at": 0.0}
+_ENSURED_AT = 0.0
 
 OFFICIAL_USERNAME = "mylaptopmarket"
 OFFICIAL_SHOP_NAME = "My Laptop Market"
@@ -48,6 +53,10 @@ def _settings_ref():
 
 
 def official_vendor_id() -> int:
+    now = time.time()
+    cached = int(_OFFICIAL_ID.get("id") or 0)
+    if cached > 0 and now - float(_OFFICIAL_ID.get("at") or 0) < 60:
+        return cached
     snap = _settings_ref().get()
     data = snap.to_dict() or {} if snap.exists else {}
     try:
@@ -57,8 +66,13 @@ def official_vendor_id() -> int:
     if vendor_id > 0:
         doc = firestore.client().collection("vendors").document(str(vendor_id)).get()
         if doc.exists and is_official_vendor(doc.to_dict() or {}):
+            _OFFICIAL_ID["id"] = vendor_id
+            _OFFICIAL_ID["at"] = now
             return vendor_id
-    return ensure_official_account()
+    vendor_id = ensure_official_account()
+    _OFFICIAL_ID["id"] = vendor_id
+    _OFFICIAL_ID["at"] = time.time()
+    return vendor_id
 
 
 def official_vendor() -> dict | None:
@@ -74,6 +88,11 @@ def official_vendor() -> dict | None:
 
 
 def ensure_official_account() -> int:
+    global _ENSURED_AT
+    now = time.time()
+    cached = int(_OFFICIAL_ID.get("id") or 0)
+    if cached > 0 and now - _ENSURED_AT < 300:
+        return cached
     client = firestore.client()
     settings = _settings_ref().get()
     existing_id = 0
@@ -87,6 +106,9 @@ def ensure_official_account() -> int:
         snap = ref.get()
         if snap.exists:
             _protect_official(ref, snap.to_dict() or {}, existing_id)
+            _OFFICIAL_ID["id"] = existing_id
+            _OFFICIAL_ID["at"] = now
+            _ENSURED_AT = now
             return existing_id
 
     for doc in client.collection("vendors").stream():
@@ -139,23 +161,23 @@ def ensure_official_account() -> int:
 
 
 def _protect_official(ref, row: dict, vendor_id: int) -> None:
-    ref.set(
-        {
-            "id": vendor_id,
-            "username": OFFICIAL_USERNAME,
-            "shop_name": OFFICIAL_SHOP_NAME,
-            "logo": OFFICIAL_LOGO,
-            "logo_url": OFFICIAL_LOGO,
-            "status": 1,
-            "is_official": 1,
-            "account_type": "official",
-            "official_verified": 1,
-            "gst_verified": 0,
-            "login_disabled": 1,
-            "password": "",
-        },
-        merge=True,
-    )
+    wanted = {
+        "id": vendor_id,
+        "username": OFFICIAL_USERNAME,
+        "shop_name": OFFICIAL_SHOP_NAME,
+        "logo": OFFICIAL_LOGO,
+        "logo_url": OFFICIAL_LOGO,
+        "status": 1,
+        "is_official": 1,
+        "account_type": "official",
+        "official_verified": 1,
+        "gst_verified": 0,
+        "login_disabled": 1,
+        "password": "",
+    }
+    if all(row.get(key) == value for key, value in wanted.items()):
+        return
+    ref.set(wanted, merge=True)
 
 
 def thread_settings(dealer_id: int) -> dict:
