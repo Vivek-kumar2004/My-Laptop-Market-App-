@@ -331,7 +331,8 @@ table th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-
 .chat-row { display:flex; gap:10px; padding:12px 14px; text-decoration:none; color:inherit; border-bottom:1px solid #eef2f7; }
 .chat-row:hover, .chat-row.active { background:var(--blue-soft); }
 .chat-row img, .chat-avatar { width:42px; height:42px; border-radius:50%; object-fit:cover; background:#e8f1fc; }
-.official-identity { display:flex; align-items:center; gap:8px; }
+.official-identity { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.blue-tick { display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; border-radius:50%; background:#1d9bf0; color:#fff; font-size:11px; font-weight:700; line-height:1; }
 .bubble.pending { opacity:.7; }
 .bubble.failed { outline:2px solid #b42318; }
 .chat-main { display:flex; flex-direction:column; min-width:0; background:#f7f9fc; }

@@ -204,7 +204,7 @@ Warnings: {dealer["warning_count"]}</p>
 <div class="page-head">
   <div>
     <h1>Official Chat</h1>
-    <p class="official-identity"><img class="chat-avatar" src="{html.escape(OFFICIAL_LOGO)}" alt=""> {html.escape(OFFICIAL_SHOP_NAME)} · @{html.escape(OFFICIAL_USERNAME)} · Official Account ✓</p>
+    <p class="official-identity"><img class="chat-avatar" src="{html.escape(OFFICIAL_LOGO)}" alt=""> {html.escape(OFFICIAL_SHOP_NAME)} <span class="blue-tick" title="Official verified">✓</span> Official Account · @{html.escape(OFFICIAL_USERNAME)}</p>
   </div>
   <div class="toolbar">
     <a class="btn" href="/api/admin/official/new">New conversation</a>
