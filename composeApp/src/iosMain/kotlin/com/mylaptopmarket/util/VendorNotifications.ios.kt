@@ -20,7 +20,9 @@ actual suspend fun alertIncomingMessages(conversations: List<Conversation>) {
         val previous = defaults.stringForKey(key)?.toIntOrNull() ?: 0
         val incoming = conversation.unread_count
         val isNew = hasBaseline && incoming > previous
-        if (isNew && incoming > 0) {
+        if (conversation.is_official == 1 || conversation.official_verified == 1) {
+            defaults.setObject(incoming.toString(), forKey = key)
+        } else if (isNew && incoming > 0) {
             val content = UNMutableNotificationContent()
             content.setTitle(conversation.contact_name.ifBlank { "New message" })
             content.setBody(conversation.last_message.ifBlank { "You have a new message" })

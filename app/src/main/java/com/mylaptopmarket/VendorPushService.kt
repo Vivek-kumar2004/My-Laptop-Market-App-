@@ -4,6 +4,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -48,8 +49,12 @@ class VendorPushService : FirebaseMessagingService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val icon = resources.getIdentifier("ic_stat_notify", "drawable", packageName)
+        val logo = resources.getIdentifier("logo", "drawable", packageName)
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(if (icon != 0) icon else android.R.drawable.stat_notify_chat)
+            .apply {
+                if (logo != 0) setLargeIcon(BitmapFactory.decodeResource(resources, logo))
+            }
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

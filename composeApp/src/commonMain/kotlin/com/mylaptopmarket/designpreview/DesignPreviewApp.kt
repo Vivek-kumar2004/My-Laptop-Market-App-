@@ -218,11 +218,15 @@ private fun DesignPreviewContent(
             store.unreadNotifications = 0
             return@LaunchedEffect
         }
+        ApiAuthRepository().getVendorStatus(vendorId).onSuccess { fresh ->
+            if (SessionManager.currentSession.value?.id == vendorId) SessionManager.login(fresh)
+        }
         val messages = ApiMessageRepository()
         while (true) {
             messages.getConversations(vendorId).getOrNull()?.let { rows ->
                 store.unreadMessages = rows.sumOf { it.unread_count.coerceAtLeast(0) }
                 store.officialSupportId = rows.firstOrNull { it.is_official == 1 || it.official_verified == 1 }?.contact_id
+                    ?: messages.officialAccountId().getOrNull()
                 alertIncomingMessages(rows)
             }
             delay(15_000)

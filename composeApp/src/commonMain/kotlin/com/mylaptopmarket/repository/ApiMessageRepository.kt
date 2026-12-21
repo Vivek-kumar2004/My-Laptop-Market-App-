@@ -39,8 +39,8 @@ data class Conversation(
     val last_message_time: String,
     val unread_count: Int,
     val contact_logo_url: String? = null,
-    val is_official: Int? = null,
-    val official_verified: Int? = null,
+    @Serializable(with = FlexibleIntSerializer::class) val is_official: Int? = null,
+    @Serializable(with = FlexibleIntSerializer::class) val official_verified: Int? = null,
     val account_type: String? = null,
     val account_label: String? = null,
     val replies_allowed: Boolean? = null
@@ -72,6 +72,17 @@ data class SendMessageRequest(
 @Serializable
 data class SendMessageResponse(val success: Boolean, val message: ChatMessage? = null)
 
+@Serializable
+data class OfficialAccountResponse(
+    val success: Boolean = false,
+    val id: Int = 0,
+    val shop_name: String? = null,
+    val logo_url: String? = null,
+    @Serializable(with = FlexibleIntSerializer::class) val is_official: Int? = null,
+    @Serializable(with = FlexibleIntSerializer::class) val official_verified: Int? = null,
+    val account_label: String? = null
+)
+
 class ApiMessageRepository {
     private val client = HttpClient {
         install(ContentNegotiation) {
@@ -83,6 +94,7 @@ class ApiMessageRepository {
     }
 
     private val baseUrl = "${KtorClient.getBaseUrl()}api/messages"
+    private val apiRoot = KtorClient.getBaseUrl()
 
     suspend fun getConversations(vendorId: Int): Result<List<Conversation>> {
         return try {
@@ -112,6 +124,19 @@ class ApiMessageRepository {
                 Result.success(response.message)
             } else {
                 Result.failure(Exception("Failed to send"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun officialAccountId(): Result<Int> {
+        return try {
+            val response: OfficialAccountResponse = client.get("${apiRoot}api/support/official").body()
+            if (response.success && response.id > 0 && (response.is_official == 1 || response.official_verified == 1)) {
+                Result.success(response.id)
+            } else {
+                Result.failure(Exception("Official account unavailable"))
             }
         } catch (e: Exception) {
             Result.failure(e)

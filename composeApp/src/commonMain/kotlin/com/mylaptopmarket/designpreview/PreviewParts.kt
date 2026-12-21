@@ -86,6 +86,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import mylaptopmarket.composeapp.generated.resources.Res
 import mylaptopmarket.composeapp.generated.resources.app_icon
+import mylaptopmarket.composeapp.generated.resources.mylaptoplogo
 import org.jetbrains.compose.resources.painterResource
 import coil3.compose.AsyncImage
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -214,9 +215,32 @@ fun AppMenu(store: PreviewStore) {
             MenuRow(Icons.Outlined.CheckCircle, "Partner Verification") { store.openFromMenu(PreviewRoute.PartnerVerification) }
             MenuRow(Icons.Outlined.Favorite, "Fav dealer") { store.openFromMenu(PreviewRoute.FavDealers) }
             MenuRow(Icons.Outlined.Notifications, "Notification settings") { store.openFromMenu(PreviewRoute.NotificationSettings) }
-            MenuRow(Icons.Outlined.ChatBubbleOutline, "Contact Support") {
-                store.menuOpen = false
-                store.openOfficialSupport()
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable {
+                        store.menuOpen = false
+                        store.openOfficialSupport()
+                    }
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DealerLogo(
+                    Dealer("official", "My Laptop Market", "India", "Official", 0, "ML", "Official support", logoUrl = com.mylaptopmarket.util.OFFICIAL_LOGO_URL),
+                    28.dp,
+                    bundledOfficial = true,
+                )
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("My Laptop Market", fontWeight = FontWeight.SemiBold, color = PreviewColor.Ink)
+                        Spacer(Modifier.width(4.dp))
+                        com.mylaptopmarket.ui.components.OfficialBlueTick(size = 14.dp)
+                    }
+                    Text("Official Account", color = PreviewColor.Blue, fontSize = 12.sp)
+                }
             }
             Spacer(Modifier.weight(1f))
             if (session != null) {
@@ -726,7 +750,7 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun DealerLogo(dealer: Dealer, size: Dp = 22.dp) {
+fun DealerLogo(dealer: Dealer, size: Dp = 22.dp, bundledOfficial: Boolean = false) {
     var failed by remember(dealer.logoUrl) { mutableStateOf(false) }
     Box(
         modifier = Modifier
@@ -742,6 +766,13 @@ fun DealerLogo(dealer: Dealer, size: Dp = 22.dp) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
                 onError = { failed = true },
+            )
+        } else if (bundledOfficial) {
+            Image(
+                painter = painterResource(Res.drawable.mylaptoplogo),
+                contentDescription = "${dealer.name} logo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
             )
         } else {
             Text(

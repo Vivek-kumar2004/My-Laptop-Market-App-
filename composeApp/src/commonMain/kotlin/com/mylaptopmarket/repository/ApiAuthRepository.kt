@@ -150,8 +150,8 @@ data class VendorData(
     @SerialName("shop_photo_url") val shopPhotoUrl: String? = null,
     @SerialName("shop_trusted") val shopTrusted: Boolean? = null,
     @SerialName("admin_warning") val adminWarning: String? = null,
-    @SerialName("is_official") val isOfficial: Int? = null,
-    @SerialName("official_verified") val officialVerified: Int? = null,
+    @Serializable(with = FlexibleIntSerializer::class) @SerialName("is_official") val isOfficial: Int? = null,
+    @Serializable(with = FlexibleIntSerializer::class) @SerialName("official_verified") val officialVerified: Int? = null,
     @SerialName("account_label") val accountLabel: String? = null
 )
 

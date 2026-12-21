@@ -94,7 +94,7 @@ def send_warning(body: dict, admin: dict | None) -> tuple[dict, int]:
         official_vendor_id(),
         dealer_id,
         message,
-        extra={"official": 1, "allow_replies": True, "title": level, "product_id": listing_id or None},
+        extra={"official": 1, "allow_replies": True, "title": level, "product_id": listing_id or None, "warning": True},
         send_push=True,
     )
     if status >= 400:

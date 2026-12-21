@@ -357,6 +357,37 @@ def existing_official_message(sender_id: int, receiver_id: int, client_message_i
     return _find_client_message(sender_id, receiver_id, client_message_id)
 
 
+def official_push_body(
+    text: str,
+    hide_preview: bool = False,
+    language: str = "en",
+    warning: bool = False,
+    image_url: str = "",
+    pdf_url: str = "",
+    product_id=None,
+    app_link: str = "",
+) -> str:
+    hindi = str(language or "").lower().startswith("hi")
+    if hide_preview:
+        if warning:
+            return "आधिकारिक सूचना" if hindi else "Official notice"
+        return "नया संदेश" if hindi else "New message"
+    preview = " ".join(_text(text).split())
+    if not preview:
+        if _text(image_url):
+            return "फ़ोटो" if hindi else "Photo"
+        if _text(pdf_url):
+            return "PDF"
+        if product_id not in {None, "", 0, "0"}:
+            return "लिस्टिंग" if hindi else "Listing"
+        if _text(app_link):
+            return "लिंक" if hindi else "Link"
+        return "नया संदेश" if hindi else "New message"
+    if len(preview) > 80:
+        preview = preview[:77].rstrip() + "..."
+    return preview
+
+
 def send_official_message(sender_id, receiver_id, text, extra: dict | None = None, send_push: bool = True) -> tuple[dict, int]:
     try:
         sender_id = int(sender_id)
@@ -399,13 +430,25 @@ def send_official_message(sender_id, receiver_id, text, extra: dict | None = Non
     if send_push:
         def _push():
             try:
-                from notification_engine import deliver
+                from notification_engine import _language, _prefs, _vendor, deliver
 
+                receiver = _vendor(receiver_id)
+                prefs = _prefs(receiver)
+                body = official_push_body(
+                    text,
+                    hide_preview=not prefs.get("message_previews", True),
+                    language=_language(receiver),
+                    warning=bool(extra.get("warning")),
+                    image_url=extra.get("image_url") or "",
+                    pdf_url=extra.get("pdf_url") or "",
+                    product_id=extra.get("product_id"),
+                    app_link=extra.get("app_link") or "",
+                )
                 deliver(
                     receiver_id,
                     "chat",
                     "My Laptop Market",
-                    "You have received an official message. Tap to view.",
+                    body,
                     "message",
                     {"target_id": str(sender_id), "target_name": "My Laptop Market"},
                     event_id=f"official-{message_id}",

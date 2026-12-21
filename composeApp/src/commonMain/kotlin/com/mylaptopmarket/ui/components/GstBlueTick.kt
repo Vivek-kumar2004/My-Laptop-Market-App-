@@ -28,7 +28,24 @@ import kotlin.math.sin
 private val TickBlue = Color(0xFF0095F6)
 
 @Composable
-fun GstBlueTick(modifier: Modifier = Modifier, size: Dp = 16.dp) {
+fun OfficialBlueTick(modifier: Modifier = Modifier, size: Dp = 16.dp) {
+    GstBlueTick(
+        modifier = modifier,
+        size = size,
+        description = "Official verified",
+        dialogTitle = "Official Account",
+        dialogBody = "This is the official My Laptop Market account.",
+    )
+}
+
+@Composable
+fun GstBlueTick(
+    modifier: Modifier = Modifier,
+    size: Dp = 16.dp,
+    description: String = "GST verified",
+    dialogTitle: String = "GST Verified",
+    dialogBody: String = "This business has an active GST registration.",
+) {
     var open by remember { mutableStateOf(false) }
     Box(
         modifier = modifier
@@ -54,7 +71,7 @@ fun GstBlueTick(modifier: Modifier = Modifier, size: Dp = 16.dp) {
         }
         Icon(
             Icons.Filled.Check,
-            contentDescription = "GST verified",
+            contentDescription = description,
             tint = Color.White,
             modifier = Modifier.size(size * 0.62f),
         )
@@ -62,8 +79,8 @@ fun GstBlueTick(modifier: Modifier = Modifier, size: Dp = 16.dp) {
     if (open) {
         AlertDialog(
             onDismissRequest = { open = false },
-            title = { Text("GST Verified") },
-            text = { Text("This business has an active GST registration.") },
+            title = { Text(dialogTitle) },
+            text = { Text(dialogBody) },
             confirmButton = { TextButton(onClick = { open = false }) { Text("OK") } },
         )
     }

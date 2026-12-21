@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
@@ -105,7 +106,9 @@ actual suspend fun alertIncomingMessages(conversations: List<Conversation>) {
             val previous = prefs.getInt(key, 0)
             val incoming = conversation.unread_count
             val isNew = hasBaseline && incoming > previous
-            if (isNew && incoming > 0) {
+            if (conversation.is_official == 1 || conversation.official_verified == 1) {
+                editor.putInt(key, incoming)
+            } else if (isNew && incoming > 0) {
                 val posted = showNotification(
                     context = context,
                     id = 1000 + conversation.contact_id,
@@ -235,8 +238,12 @@ private fun showNotification(
         )
     }
     val appIcon = context.resources.getIdentifier("ic_stat_notify", "drawable", context.packageName)
+    val logo = context.resources.getIdentifier("logo", "drawable", context.packageName)
     val notification = NotificationCompat.Builder(context, CHANNEL_ID)
         .setSmallIcon(if (appIcon != 0) appIcon else android.R.drawable.stat_notify_chat)
+        .apply {
+            if (logo != 0) setLargeIcon(BitmapFactory.decodeResource(context.resources, logo))
+        }
         .setContentTitle(title)
         .setContentText(body)
         .setStyle(NotificationCompat.BigTextStyle().bigText(body))

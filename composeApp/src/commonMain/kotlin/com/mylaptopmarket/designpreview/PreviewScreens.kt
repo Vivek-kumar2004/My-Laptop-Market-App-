@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -112,6 +113,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import coil3.compose.AsyncImage
+import mylaptopmarket.composeapp.generated.resources.Res
+import mylaptopmarket.composeapp.generated.resources.mylaptoplogo
+import org.jetbrains.compose.resources.painterResource
 import com.mylaptopmarket.network.SessionManager
 import com.mylaptopmarket.network.VendorSession
 import com.mylaptopmarket.network.showsAsVerified
@@ -132,6 +136,10 @@ import com.mylaptopmarket.ui.screens.LoginScreen
 import com.mylaptopmarket.ui.screens.RegisterScreen
 import com.mylaptopmarket.ui.screens.ShopVerifiedStamp
 import com.mylaptopmarket.ui.components.GstBlueTick
+import com.mylaptopmarket.ui.components.OfficialBlueTick
+import com.mylaptopmarket.util.conversationPreview
+import com.mylaptopmarket.util.isOfficialConversation
+import com.mylaptopmarket.util.officialLogoUrl
 import com.mylaptopmarket.util.GalleryShortPlayer
 import com.mylaptopmarket.util.isUploadedShort
 import com.mylaptopmarket.util.VideoPicker
@@ -2070,7 +2078,9 @@ fun DealerScreen(store: PreviewStore, seller: Dealer, rooted: Boolean = false) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val logo = live?.logoUrl
+                val officialProfile = live?.isOfficial == true || live?.officialVerified == true
+                val logo = if (officialProfile) officialLogoUrl(live?.logoUrl) else live?.logoUrl
+                var logoFailed by remember(logo) { mutableStateOf(false) }
                 Box(
                     Modifier
                         .size(72.dp)
@@ -2078,9 +2088,17 @@ fun DealerScreen(store: PreviewStore, seller: Dealer, rooted: Boolean = false) {
                         .background(PreviewColor.BlueSoft),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (!logo.isNullOrBlank()) {
+                    if (!logo.isNullOrBlank() && !logoFailed) {
                         AsyncImage(
                             model = logo,
+                            contentDescription = shopName,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
+                            onError = { logoFailed = true },
+                        )
+                    } else if (officialProfile) {
+                        Image(
+                            painter = painterResource(Res.drawable.mylaptoplogo),
                             contentDescription = shopName,
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop,
@@ -2091,17 +2109,18 @@ fun DealerScreen(store: PreviewStore, seller: Dealer, rooted: Boolean = false) {
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text(shopName, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = PreviewColor.Ink)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (officialProfile) "My Laptop Market" else shopName, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = PreviewColor.Ink, modifier = Modifier.weight(1f, fill = false))
+                        if (officialProfile) {
+                            Spacer(Modifier.width(6.dp))
+                            OfficialBlueTick(size = 18.dp)
+                        }
+                    }
                     if (!live?.username.isNullOrBlank()) {
                         Text("@${live?.username}", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold)
                     }
-                    if (live?.isOfficial == true || live?.officialVerified == true) {
-                        Spacer(Modifier.height(6.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            GstBlueTick()
-                            Spacer(Modifier.width(6.dp))
-                            Text(live?.accountLabel?.ifBlank { "Official Account" } ?: "Official Account", color = PreviewColor.Blue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
+                    if (officialProfile) {
+                        Text(live?.accountLabel?.ifBlank { "Official Account" } ?: "Official Account", color = PreviewColor.Blue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     } else if (live?.showsAsVerified() == true || seller.verified) {
                         Spacer(Modifier.height(6.dp))
                         GstBlueTick()
@@ -2461,7 +2480,6 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
     var sending by remember { mutableStateOf(false) }
     var openConversation by remember { mutableStateOf<Conversation?>(null) }
     val contactId = dealerId?.toIntOrNull()
-    val officialLogo = "https://storage.googleapis.com/mylaptopmarket-app-web/images/mylaptoplogo.png"
     val title = when {
         dealerId == null -> "Message"
         contactId == null -> store.dealer(dealerId).name
@@ -2476,7 +2494,7 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
                 .onSuccess {
                     conversations = it
                     store.unreadMessages = it.sumOf { row -> row.unread_count.coerceAtLeast(0) }
-                    store.officialSupportId = it.firstOrNull { row -> row.is_official == 1 || row.official_verified == 1 }?.contact_id
+                    store.officialSupportId = it.firstOrNull { row -> isOfficialConversation(row) }?.contact_id
                 }
                 .onFailure { error = dealerSafeError(it.message) }
         } else {
@@ -2486,35 +2504,50 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
             repo.getConversations(vendorId).onSuccess { rows ->
                 conversations = rows
                 openConversation = rows.firstOrNull { it.contact_id == contactId }
+                store.officialSupportId = rows.firstOrNull { row -> isOfficialConversation(row) }?.contact_id ?: store.officialSupportId
             }
         }
         loading = false
     }
     val named = dealerId?.let { store.messageNames[it] }
-    val header = named ?: title
+    val officialOpen = isOfficialConversation(openConversation) || (contactId != null && store.officialSupportId == contactId)
+    val header = if (officialOpen) "My Laptop Market" else named ?: title
     Column(Modifier.fillMaxSize().background(PreviewColor.White)) {
         if (store.stack.size == 1 && contactId == null) {
             AppHeader(store)
+        } else if (officialOpen && contactId != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).clickable { store.back() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Go back", tint = PreviewColor.Ink)
+                }
+                DealerLogo(
+                    Dealer(contactId.toString(), "My Laptop Market", "India", "Official", 0, "ML", "Official support", logoUrl = officialLogoUrl(openConversation?.contact_logo_url)),
+                    36.dp,
+                    bundledOfficial = true,
+                )
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("My Laptop Market", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = PreviewColor.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.width(4.dp))
+                        OfficialBlueTick()
+                    }
+                    Text("Official Account", color = PreviewColor.Blue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SheetHeader(if (contactId == null) "Messages" else header) { store.back() }
-                if (contactId != null && (openConversation?.is_official == 1 || openConversation?.official_verified == 1)) {
-                    val officialDealer = (store.dealers.firstOrNull { it.id == contactId.toString() }
-                        ?: Dealer(contactId.toString(), "My Laptop Market", "India", "Official", 0, "ML", "Official support")).copy(
-                        name = "My Laptop Market",
-                        logoUrl = openConversation?.contact_logo_url?.ifBlank { null } ?: officialLogo,
-                    )
-                    DealerLogo(officialDealer, 28.dp)
-                    Spacer(Modifier.width(6.dp))
-                    GstBlueTick()
-                    Text("Official Account", color = PreviewColor.Blue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
-                } else if (contactId != null && store.dealer(dealerId.orEmpty()).verified) GstBlueTick()
+                if (contactId != null && store.dealer(dealerId.orEmpty()).verified) GstBlueTick()
             }
         }
         val vendor = session
         val notices = remember { com.mylaptopmarket.repository.ApiNotificationRepository() }
         val scope = rememberCoroutineScope()
-        if (contactId != null && vendor != null && openConversation?.is_official != 1) {
+        if (contactId != null && vendor != null && !officialOpen) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ChoiceChip("Mute", false) {
                     scope.launch {
@@ -2568,10 +2601,10 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
                     LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                         items(visible, key = { it.contact_id }) { conversation ->
                             val dealer = store.dealer(conversation.contact_id.toString())
-                            val official = conversation.is_official == 1 || conversation.official_verified == 1
+                            val official = isOfficialConversation(conversation)
                             val logoDealer = dealer.copy(
-                                name = conversation.contact_name,
-                                logoUrl = conversation.contact_logo_url?.ifBlank { null } ?: if (official) officialLogo else dealer.logoUrl,
+                                name = if (official) "My Laptop Market" else conversation.contact_name,
+                                logoUrl = if (official) officialLogoUrl(conversation.contact_logo_url) else conversation.contact_logo_url?.ifBlank { null } ?: dealer.logoUrl,
                             )
                             Row(
                                 Modifier
@@ -2583,12 +2616,15 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                DealerLogo(logoDealer, 44.dp)
+                                DealerLogo(logoDealer, 44.dp, bundledOfficial = official)
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(conversation.contact_name, fontWeight = FontWeight.Bold, color = PreviewColor.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                        if (official || dealer.verified) {
+                                        Text(if (official) "My Laptop Market" else conversation.contact_name, fontWeight = FontWeight.Bold, color = PreviewColor.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                        if (official) {
+                                            Spacer(Modifier.width(4.dp))
+                                            OfficialBlueTick()
+                                        } else if (dealer.verified) {
                                             Spacer(Modifier.width(4.dp))
                                             GstBlueTick()
                                         }
@@ -2597,7 +2633,7 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
                                         Text(conversation.account_label?.ifBlank { "Official Account" } ?: "Official Account", color = PreviewColor.Blue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                     Text(
-                                        conversation.last_message.ifBlank { "No message yet" },
+                                        conversationPreview(conversation),
                                         color = if (conversation.unread_count > 0) PreviewColor.Ink else PreviewColor.Muted,
                                         fontWeight = if (conversation.unread_count > 0) FontWeight.SemiBold else FontWeight.Normal,
                                         maxLines = 1,
@@ -2810,6 +2846,7 @@ fun NotificationsScreen(store: PreviewStore) {
             }
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(rows, key = { it.id }) { item ->
+                    val officialNotice = item.kind == "message" && store.officialSupportId != null && item.target_id.toIntOrNull() == store.officialSupportId
                     Column(
                         Modifier
                             .fillMaxWidth()
@@ -2823,8 +2860,29 @@ fun NotificationsScreen(store: PreviewStore) {
                             }
                             .padding(12.dp),
                     ) {
-                        Text(item.title, fontWeight = if (item.read) FontWeight.SemiBold else FontWeight.Bold, color = PreviewColor.Ink)
-                        Text(item.body, color = PreviewColor.Muted, fontSize = 13.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (officialNotice) {
+                                DealerLogo(
+                                    Dealer(item.target_id, "My Laptop Market", "India", "Official", 0, "ML", "Official support", logoUrl = officialLogoUrl(null)),
+                                    28.dp,
+                                    bundledOfficial = true,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(if (officialNotice) "My Laptop Market" else item.title, fontWeight = if (item.read) FontWeight.SemiBold else FontWeight.Bold, color = PreviewColor.Ink, modifier = Modifier.weight(1f, fill = false))
+                                    if (officialNotice) {
+                                        Spacer(Modifier.width(4.dp))
+                                        OfficialBlueTick(size = 14.dp)
+                                    }
+                                }
+                                if (officialNotice) {
+                                    Text("Official Account", color = PreviewColor.Blue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                Text(item.body, color = PreviewColor.Muted, fontSize = 13.sp)
+                            }
+                        }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(
                                 com.mylaptopmarket.util.relativeTimestamp(item.created_at, com.mylaptopmarket.util.currentTimeMillis()),
