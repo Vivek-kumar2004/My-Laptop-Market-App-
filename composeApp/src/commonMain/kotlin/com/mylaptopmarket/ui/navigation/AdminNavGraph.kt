@@ -32,6 +32,7 @@ import com.mylaptopmarket.ui.screens.AdminInquiryDetailScreen
 import com.mylaptopmarket.ui.screens.AdminInvoiceDetailScreen
 import com.mylaptopmarket.ui.screens.AdminInvoicesScreen
 import com.mylaptopmarket.ui.screens.AdminLoginScreen
+import com.mylaptopmarket.ui.screens.AdminOfficialMessagesScreen
 import com.mylaptopmarket.ui.screens.AdminProductsScreen
 import com.mylaptopmarket.ui.screens.AdminRequirementDetailScreen
 import com.mylaptopmarket.ui.screens.AdminRequirementsScreen
@@ -74,6 +75,7 @@ sealed class AdminScreen(val route: String) {
         fun createRoute(id: Int) = "admin_invoice/$id"
     }
     data object Products : AdminScreen("admin_products")
+    data object OfficialMessages : AdminScreen("admin_official")
     data object AppUpdate : AdminScreen("admin_app_update")
     data object Requirements : AdminScreen("admin_requirements")
     data object RequirementDetail : AdminScreen("admin_requirement/{requirementId}") {
@@ -135,7 +137,8 @@ fun AdminNavGraph(
                     current?.startsWith("admin_requirement/") == true ||
                     current == AdminScreen.Chats.route ||
                     current?.startsWith("admin_chat/") == true ||
-                    current == AdminScreen.AppUpdate.route
+                    current == AdminScreen.AppUpdate.route ||
+                    current == AdminScreen.OfficialMessages.route
             AdminScreen.Inquiries.route ->
                 current == route || current?.startsWith("admin_inquiry/") == true
             AdminScreen.Invoices.route ->
@@ -244,6 +247,7 @@ fun AdminNavGraph(
                 onRequirementsClick = { navController.navigate(AdminScreen.Requirements.route) },
                 onChatsClick = { navController.navigate(AdminScreen.Chats.route) },
                 onAppUpdateClick = { navController.navigate(AdminScreen.AppUpdate.route) },
+                onOfficialMessagesClick = { navController.navigate(AdminScreen.OfficialMessages.route) },
                 onLogout = { goLogin() },
                 bottomBar = { BottomBar() }
             )
@@ -369,6 +373,14 @@ fun AdminNavGraph(
             AdminAppUpdateScreen(
                 onBackClick = { navController.popBackStack() },
                 bottomBar = { BottomBar() },
+            )
+        }
+
+        composable(AdminScreen.OfficialMessages.route) {
+            AdminOfficialMessagesScreen(
+                repository = repository,
+                onBackClick = { navController.popBackStack() },
+                bottomBar = { BottomBar() }
             )
         }
 

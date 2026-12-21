@@ -122,6 +122,8 @@ def vendors(filter_name: str) -> dict:
     wanted = _text(filter_name).lower() or "all"
     for doc in firestore.client().collection("vendors").stream():
         vendor = doc.to_dict() or {}
+        if int(vendor.get("is_official") or 0) == 1:
+            continue
         status = int(vendor.get("status") or 0)
         if wanted == "active" and status != 1:
             continue
@@ -350,9 +352,13 @@ def deactivate(vendor_id: int) -> tuple[dict, int]:
 
 
 def delete_vendor(vendor_id: int) -> tuple[dict, int]:
+    from official_account import is_official_vendor
+
     vendor = _load(vendor_id)
     if vendor is None:
         return {"success": False, "message": "Vendor not found"}, 404
+    if is_official_vendor(vendor):
+        return {"success": False, "message": "The official My Laptop Market account cannot be deleted."}, 403
     client = firestore.client()
     from products_write import _delete_sheet_blob, _delete_stored_image, _images_of
 
@@ -856,22 +862,15 @@ def admin_products() -> dict:
                 "vendor_id": int(product.get("vendor_id") or 0),
                 "vendor_name": vendor.get("shop_name") or "Vendor",
                 "main_image": main,
+                "moderation_status": _text(product.get("moderation_status")) or ("active" if int(product.get("status") or 0) == 1 else "hidden"),
+                "deleted_at": product.get("deleted_at"),
             }
         )
     rows.sort(key=lambda row: row["id"], reverse=True)
     return {"success": True, "data": rows}
 
 
-def admin_delete_product(product_id: int) -> tuple[dict, int]:
-    from products_write import _delete_sheet_blob, _delete_stored_image, _images_of, _product
+def admin_delete_product(product_id: int, admin: dict | None = None, reason: str = "", notify: bool = False) -> tuple[dict, int]:
+    from moderation import soft_delete_product
 
-    product = _product(product_id)
-    if product is None:
-        return {"success": False, "message": "Product not found"}, 404
-    name = _text(product.get("product_name")) or f"Product #{product_id}"
-    for image in _images_of(product):
-        _delete_stored_image(image)
-    _delete_stored_image(_text(product.get("front_image")))
-    _delete_sheet_blob(product_id)
-    product["_ref"].delete()
-    return {"success": True, "message": f'Product "{name}" was deleted.'}, 200
+    return soft_delete_product(product_id, admin, reason=reason, notify=notify)

@@ -16,6 +16,7 @@ from google.cloud import storage
 BUCKET = "mylaptopmarket-app-media"
 MEDIA_BASE = "https://asia-south1-mylaptopmarket-app.cloudfunctions.net/api/api/media/products"
 VENDOR_MEDIA_BASE = "https://asia-south1-mylaptopmarket-app.cloudfunctions.net/api/api/media/vendors"
+OFFICIAL_MEDIA_BASE = "https://asia-south1-mylaptopmarket-app.cloudfunctions.net/api/api/media/official"
 CATEGORIES = ["Laptops", "Desktop", "TFT/Screen", "Server", "Storage", "Accessories", "Graphics Card"]
 IMAGE_TYPES = {
     "image/jpeg": "jpg",
@@ -86,12 +87,21 @@ def _vendor(vendor_id: int):
 
 
 def _product(product_id: int):
-    doc = firestore.client().collection("products").document(str(product_id)).get()
-    if not doc.exists:
-        return None
-    data = doc.to_dict() or {}
-    data["_ref"] = doc.reference
-    return data
+    client = firestore.client()
+    doc = client.collection("products").document(str(product_id)).get()
+    if doc.exists:
+        data = doc.to_dict() or {}
+        data["_ref"] = doc.reference
+        return data
+    for snap in client.collection("products").where("id", "==", int(product_id)).limit(1).stream():
+        data = snap.to_dict() or {}
+        data["_ref"] = snap.reference
+        return data
+    for snap in client.collection("products").where("id", "==", str(product_id)).limit(1).stream():
+        data = snap.to_dict() or {}
+        data["_ref"] = snap.reference
+        return data
+    return None
 
 
 def listing_id_for_save(existing_id, created_id):
@@ -239,7 +249,12 @@ def _save_image(upload, folder: str = "products") -> tuple[str | None, str | Non
     name = f"{int(time.time())}_{secrets.token_hex(8)}.{ext}"
     blob = _bucket().blob(f"{folder}/{name}")
     blob.upload_from_string(data, content_type=content_type)
-    base = MEDIA_BASE if folder == "products" else VENDOR_MEDIA_BASE
+    if folder == "products":
+        base = MEDIA_BASE
+    elif folder == "official":
+        base = OFFICIAL_MEDIA_BASE
+    else:
+        base = VENDOR_MEDIA_BASE
     return f"{base}/{name}", None
 
 
@@ -402,7 +417,7 @@ def read_stored_image(folder: str, name: str, req=None):
     from flask import Response, request
 
     incoming = req or request
-    if folder not in {"products", "vendors"} or not re.fullmatch(r"[A-Za-z0-9._-]+", name):
+    if folder not in {"products", "vendors", "official"} or not re.fullmatch(r"[A-Za-z0-9._-]+", name):
         return Response("Not found", status=404)
     blob = _bucket().blob(f"{folder}/{name}")
     if not blob.exists():
@@ -527,6 +542,7 @@ def add_product(req, vendor_id: int | None = None) -> tuple[dict, int]:
         "processor": _field(req, "processor") or None,
         "generation": _field(req, "generation") or None,
         "ram": _field(req, "ram") or None,
+        "brand": _field(req, "brand") or None,
         "min_order": int(_field(req, "min_order")) if _field(req, "min_order").isdigit() else 0,
     }
     if listing_requires_images(doc["status"], images, front):
@@ -540,12 +556,16 @@ def add_product(req, vendor_id: int | None = None) -> tuple[dict, int]:
     return {"status": True, "message": "Product added successfully", "data": {"id": product_id}}, 200
 
 
-def update_product(req, product_id: int, vendor_id: int | None = None) -> tuple[dict, int]:
+def update_product(req, product_id: int, vendor_id: int | None = None, as_admin: bool = False) -> tuple[dict, int]:
+    product = _product(product_id)
+    if product is None:
+        return {"status": False, "message": "Product not found"}, 404
     vendor_raw = str(vendor_id) if vendor_id else _field(req, "vendor_id")
+    if as_admin:
+        vendor_raw = str(int(product.get("vendor_id") or 0))
     if not vendor_raw.isdigit():
         return {"status": False, "message": "Product not found"}, 404
-    product = _product(product_id)
-    if product is None or int(product.get("vendor_id") or 0) != int(vendor_raw):
+    if int(product.get("vendor_id") or 0) != int(vendor_raw):
         return {"status": False, "message": "Product not found"}, 404
 
     name = _field(req, "product_name")
@@ -580,13 +600,18 @@ def update_product(req, product_id: int, vendor_id: int | None = None) -> tuple[
                 ordered.append(by_name.pop(key))
         removed = list(by_name.values())
         images = ordered
-    elif "keep_images" in (req.form or {}) or (req.get_json(silent=True) or {}).get("keep_images") is not None and req.is_json:
-        raw = req.form.get("keep_images") if req.form and "keep_images" in req.form else (req.get_json(silent=True) or {}).get("keep_images")
+    elif (req.form and req.form.get("images_submitted")) or "keep_images" in (req.form or {}) or (
+        (req.get_json(silent=True) or {}).get("keep_images") is not None and req.is_json
+    ):
+        if req.form and hasattr(req.form, "getlist") and (req.form.get("images_submitted") or "keep_images" in req.form):
+            raw = req.form.getlist("keep_images")
+        else:
+            raw = (req.get_json(silent=True) or {}).get("keep_images")
         if isinstance(raw, str):
             try:
                 raw = json.loads(raw)
             except json.JSONDecodeError:
-                raw = []
+                raw = [raw] if raw else []
         keep = {_file_name(item) for item in raw or [] if isinstance(item, str)}
         removed = [item for item in images if _file_name(item) not in keep]
         images = [item for item in images if _file_name(item) in keep]
@@ -633,7 +658,9 @@ def update_product(req, product_id: int, vendor_id: int | None = None) -> tuple[
             "processor": _field(req, "processor") or product.get("processor"),
             "generation": _field(req, "generation") or product.get("generation"),
             "ram": _field(req, "ram") or product.get("ram"),
+            "brand": _field(req, "brand") or product.get("brand"),
             "min_order": int(_field(req, "min_order")) if _field(req, "min_order").isdigit() else int(product.get("min_order") or 0),
+            "updated_at": __import__("datetime").datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S"),
         }
     )
     saved_id = listing_id_for_save(product_id, None)
@@ -763,12 +790,16 @@ def _limit_matrix(matrix: list) -> dict:
     return {"headers": headers, "rows": rows, "truncated": truncated}
 
 
-def upload_stock_sheet(req, product_id: int, vendor_id: int | None = None) -> tuple[dict, int]:
+def upload_stock_sheet(req, product_id: int, vendor_id: int | None = None, as_admin: bool = False) -> tuple[dict, int]:
+    product = _product(product_id)
+    if product is None:
+        return {"status": False, "message": "Product not found"}, 404
     vendor_raw = str(vendor_id) if vendor_id else _field(req, "vendor_id")
+    if as_admin:
+        vendor_raw = str(int(product.get("vendor_id") or 0))
     if not vendor_raw.isdigit():
         return {"status": False, "message": "Product not found"}, 404
-    product = _product(product_id)
-    if product is None or int(product.get("vendor_id") or 0) != int(vendor_raw):
+    if int(product.get("vendor_id") or 0) != int(vendor_raw):
         return {"status": False, "message": "Product not found"}, 404
     upload = req.files.get("file") or req.files.get("stock_sheet")
     if upload is None or not upload.filename:

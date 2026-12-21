@@ -20,7 +20,15 @@ data class ChatMessage(
     val receiver_id: Int,
     val message: String,
     val is_read: Int,
-    val created_at: String
+    val created_at: String,
+    val title: String? = null,
+    val image_url: String? = null,
+    val pdf_url: String? = null,
+    val app_link: String? = null,
+    val product_id: Int? = null,
+    val official: Int? = null,
+    val allow_replies: Boolean? = null,
+    val delivered: Int? = null
 )
 
 @Serializable
@@ -29,7 +37,13 @@ data class Conversation(
     val contact_name: String,
     val last_message: String,
     val last_message_time: String,
-    val unread_count: Int
+    val unread_count: Int,
+    val contact_logo_url: String? = null,
+    val is_official: Int? = null,
+    val official_verified: Int? = null,
+    val account_type: String? = null,
+    val account_label: String? = null,
+    val replies_allowed: Boolean? = null
 )
 
 @Serializable

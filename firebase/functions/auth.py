@@ -418,6 +418,12 @@ def login(username: str, password: str) -> dict:
             "code": "invalid_credentials",
             "message": "Invalid username or password.",
         }
+    if int(vendor.get("is_official") or 0) == 1 or int(vendor.get("login_disabled") or 0) == 1:
+        return {
+            "success": False,
+            "code": "invalid_credentials",
+            "message": "Invalid username or password.",
+        }
 
     return _finish_login(vendor)
 

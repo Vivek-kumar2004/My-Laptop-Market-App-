@@ -65,6 +65,61 @@ from admin_api import (
 from auth import acknowledge_warning, consume_app_handoff, issue_app_handoff, login, login_with_firebase, vendor_status
 from catalog import announcement_text, home_showcase, list_products, product_categories, public_product_list
 from shorts import create_short, delete_independent_short, list_shorts
+from moderation import (
+    admin_requirements_list,
+    admin_shorts,
+    admin_update_product,
+    hide_product,
+    hide_requirement,
+    hide_short,
+    permanent_delete_product,
+    permanent_delete_requirement,
+    permanent_delete_short,
+    product_detail,
+    restore_product,
+    restore_requirement,
+    restore_short,
+    soft_delete_requirement,
+    soft_delete_short,
+)
+from official_messages import (
+    cancel_campaign,
+    compose as official_compose,
+    inbox as official_inbox,
+    list_campaigns,
+    preview_recipients,
+    process_due,
+    reply as official_reply,
+    reports as official_reports,
+    save_template,
+    search_dealers,
+    templates as official_templates,
+    thread as official_thread,
+)
+from official_account import ensure_official_account
+from admin_content_web import (
+    product_delete as admin_product_delete_page,
+    product_edit_page,
+    product_edit_save,
+    product_hide as admin_product_hide_page,
+    product_permanent_delete as admin_product_permanent_page,
+    product_restore as admin_product_restore_page,
+    product_view_page,
+    products_page,
+    requirement_action,
+    requirements_page,
+    short_action,
+    shorts_page,
+)
+from admin_official_web import (
+    official_cancel,
+    official_home,
+    official_send,
+    official_template_save,
+    official_test_accounts,
+    official_thread_page,
+    official_thread_reply,
+)
 from market import list_market, market_listing
 from messages import admin_thread, admin_threads, chat, contacts, conversations, send_message
 from retail import categories as retail_categories
@@ -301,6 +356,75 @@ def api(req: Request) -> Response:
     admin_inquiry_delete_match = re.fullmatch(r"/admin/inquiry/(\d+)/delete", path)
     if req.method == "POST" and admin_inquiry_delete_match:
         return admin_inquiry_delete(req, int(admin_inquiry_delete_match.group(1)))
+    if req.method == "GET" and path == "/admin/products":
+        return products_page(req)
+    admin_product_view = re.fullmatch(r"/admin/products/(\d+)", path)
+    if req.method == "GET" and admin_product_view:
+        return product_view_page(req, int(admin_product_view.group(1)))
+    admin_product_edit = re.fullmatch(r"/admin/products/(\d+)/edit", path)
+    if admin_product_edit:
+        product_id = int(admin_product_edit.group(1))
+        if req.method == "GET":
+            return product_edit_page(req, product_id)
+        if req.method == "POST":
+            return product_edit_save(req, product_id)
+    admin_product_hide = re.fullmatch(r"/admin/products/(\d+)/hide", path)
+    if req.method == "POST" and admin_product_hide:
+        return admin_product_hide_page(req, int(admin_product_hide.group(1)))
+    admin_product_restore = re.fullmatch(r"/admin/products/(\d+)/restore", path)
+    if req.method == "POST" and admin_product_restore:
+        return admin_product_restore_page(req, int(admin_product_restore.group(1)))
+    admin_product_delete_page_match = re.fullmatch(r"/admin/products/(\d+)/delete", path)
+    if req.method == "POST" and admin_product_delete_page_match:
+        return admin_product_delete_page(req, int(admin_product_delete_page_match.group(1)))
+    admin_product_permanent = re.fullmatch(r"/admin/products/(\d+)/permanent-delete", path)
+    if req.method == "POST" and admin_product_permanent:
+        return admin_product_permanent_page(req, int(admin_product_permanent.group(1)))
+    if req.method == "GET" and path == "/admin/requirements_list":
+        return requirements_page(req)
+    admin_requirement_action = re.fullmatch(r"/admin/requirements/(\d+)/(hide|restore|delete|permanent-delete)", path)
+    if req.method == "POST" and admin_requirement_action:
+        action = admin_requirement_action.group(2)
+        mapped = "permanent" if action == "permanent-delete" else action
+        return requirement_action(req, int(admin_requirement_action.group(1)), mapped)
+    if req.method == "GET" and path == "/admin/shorts":
+        return shorts_page(req)
+    admin_short_action = re.fullmatch(r"/admin/shorts/([^/]+)/(hide|restore|delete|permanent-delete)", path)
+    if req.method == "POST" and admin_short_action:
+        action = admin_short_action.group(2)
+        mapped = "permanent" if action == "permanent-delete" else action
+        return short_action(req, admin_short_action.group(1), mapped)
+    if req.method == "GET" and path in {"/admin/official", "/admin/official/compose"}:
+        return official_home(req, "compose")
+    if req.method == "GET" and path == "/admin/official/broadcast":
+        return official_home(req, "broadcast")
+    if req.method == "GET" and path == "/admin/official/inbox":
+        return official_home(req, "inbox")
+    if req.method == "GET" and path == "/admin/official/scheduled":
+        return official_home(req, "scheduled")
+    if req.method == "GET" and path == "/admin/official/sent":
+        return official_home(req, "sent")
+    if req.method == "GET" and path == "/admin/official/templates":
+        return official_home(req, "templates")
+    if req.method == "GET" and path == "/admin/official/reports":
+        return official_home(req, "reports")
+    if req.method == "POST" and path == "/admin/official/send":
+        return official_send(req)
+    official_thread_match = re.fullmatch(r"/admin/official/inbox/(\d+)", path)
+    if official_thread_match:
+        dealer_id = int(official_thread_match.group(1))
+        if req.method == "GET":
+            return official_thread_page(req, dealer_id)
+        if req.method == "POST":
+            return official_thread_reply(req, dealer_id)
+    official_cancel_match = re.fullmatch(r"/admin/official/campaigns/([^/]+)/cancel", path)
+    if req.method == "POST" and official_cancel_match:
+        return official_cancel(req, official_cancel_match.group(1))
+    official_template_match = re.fullmatch(r"/admin/official/templates/([^/]+)", path)
+    if req.method == "POST" and official_template_match:
+        return official_template_save(req, official_template_match.group(1))
+    if req.method == "POST" and path == "/admin/official/test-accounts":
+        return official_test_accounts(req)
     if req.method == "GET" and path == "/vendor/register":
         return vendor_register_page()
     if req.method == "GET" and path == "/vendor/complete-profile":
@@ -788,9 +912,42 @@ def api(req: Request) -> Response:
     if req.method == "GET" and path == "/api/admin/products":
         return _json(admin_products())
 
+    product_detail_match = re.fullmatch(r"/api/admin/products/(\d+)", path)
+    if req.method == "GET" and product_detail_match:
+        payload, status = product_detail(int(product_detail_match.group(1)))
+        return _json(payload, status)
+    if req.method == "POST" and product_detail_match:
+        body = req.get_json(silent=True) or {}
+        payload, status = admin_update_product(req, int(product_detail_match.group(1)), current_admin(req), notify=bool(body.get("notify")))
+        return _json(payload, status)
+
     product_delete = re.fullmatch(r"/api/admin/products/(\d+)/delete", path)
     if req.method == "POST" and product_delete:
-        payload, status = admin_delete_product(int(product_delete.group(1)))
+        body = req.get_json(silent=True) or {}
+        payload, status = admin_delete_product(
+            int(product_delete.group(1)),
+            current_admin(req),
+            reason=str(body.get("reason") or ""),
+            notify=bool(body.get("notify")),
+        )
+        return _json(payload, status)
+
+    product_hide = re.fullmatch(r"/api/admin/products/(\d+)/hide", path)
+    if req.method == "POST" and product_hide:
+        body = req.get_json(silent=True) or {}
+        payload, status = hide_product(int(product_hide.group(1)), current_admin(req), notify=bool(body.get("notify")), reason=str(body.get("reason") or ""))
+        return _json(payload, status)
+
+    product_restore = re.fullmatch(r"/api/admin/products/(\d+)/restore", path)
+    if req.method == "POST" and product_restore:
+        body = req.get_json(silent=True) or {}
+        payload, status = restore_product(int(product_restore.group(1)), current_admin(req), notify=bool(body.get("notify")))
+        return _json(payload, status)
+
+    product_permanent = re.fullmatch(r"/api/admin/products/(\d+)/permanent-delete", path)
+    if req.method == "POST" and product_permanent:
+        body = req.get_json(silent=True) or {}
+        payload, status = permanent_delete_product(int(product_permanent.group(1)), current_admin(req), confirm=str(body.get("confirm") or ""))
         return _json(payload, status)
 
     product_date = re.fullmatch(r"/api/admin/products/(\d+)/stock-date", path)
@@ -810,6 +967,99 @@ def api(req: Request) -> Response:
     if req.method == "POST" and requirement_close_match:
         payload, status = requirement_close(int(requirement_close_match.group(1)))
         return _json(payload, status)
+
+    if req.method == "GET" and path == "/api/admin/requirements/list":
+        return _json(admin_requirements_list(req.args.get("filter") or "all"))
+
+    requirement_hide = re.fullmatch(r"/api/admin/requirements/(\d+)/hide", path)
+    if req.method == "POST" and requirement_hide:
+        body = req.get_json(silent=True) or {}
+        payload, status = hide_requirement(int(requirement_hide.group(1)), current_admin(req), notify=bool(body.get("notify")), reason=str(body.get("reason") or ""))
+        return _json(payload, status)
+
+    requirement_restore = re.fullmatch(r"/api/admin/requirements/(\d+)/restore", path)
+    if req.method == "POST" and requirement_restore:
+        body = req.get_json(silent=True) or {}
+        payload, status = restore_requirement(int(requirement_restore.group(1)), current_admin(req), notify=bool(body.get("notify")))
+        return _json(payload, status)
+
+    requirement_delete = re.fullmatch(r"/api/admin/requirements/(\d+)/delete", path)
+    if req.method == "POST" and requirement_delete:
+        body = req.get_json(silent=True) or {}
+        payload, status = soft_delete_requirement(int(requirement_delete.group(1)), current_admin(req), reason=str(body.get("reason") or ""), notify=bool(body.get("notify")))
+        return _json(payload, status)
+
+    requirement_permanent = re.fullmatch(r"/api/admin/requirements/(\d+)/permanent-delete", path)
+    if req.method == "POST" and requirement_permanent:
+        body = req.get_json(silent=True) or {}
+        payload, status = permanent_delete_requirement(int(requirement_permanent.group(1)), current_admin(req), confirm=str(body.get("confirm") or ""))
+        return _json(payload, status)
+
+    if req.method == "GET" and path == "/api/admin/shorts":
+        return _json(admin_shorts())
+
+    short_hide = re.fullmatch(r"/api/admin/shorts/([^/]+)/hide", path)
+    if req.method == "POST" and short_hide:
+        body = req.get_json(silent=True) or {}
+        payload, status = hide_short(short_hide.group(1), current_admin(req), notify=bool(body.get("notify")), reason=str(body.get("reason") or ""))
+        return _json(payload, status)
+
+    short_restore = re.fullmatch(r"/api/admin/shorts/([^/]+)/restore", path)
+    if req.method == "POST" and short_restore:
+        body = req.get_json(silent=True) or {}
+        payload, status = restore_short(short_restore.group(1), current_admin(req), notify=bool(body.get("notify")))
+        return _json(payload, status)
+
+    short_delete_admin = re.fullmatch(r"/api/admin/shorts/([^/]+)/delete", path)
+    if req.method == "POST" and short_delete_admin:
+        body = req.get_json(silent=True) or {}
+        payload, status = soft_delete_short(short_delete_admin.group(1), current_admin(req), reason=str(body.get("reason") or ""), notify=bool(body.get("notify")))
+        return _json(payload, status)
+
+    short_permanent = re.fullmatch(r"/api/admin/shorts/([^/]+)/permanent-delete", path)
+    if req.method == "POST" and short_permanent:
+        body = req.get_json(silent=True) or {}
+        payload, status = permanent_delete_short(short_permanent.group(1), current_admin(req), confirm=str(body.get("confirm") or ""))
+        return _json(payload, status)
+
+    if path.startswith("/api/admin/official"):
+        ensure_official_account()
+        process_due()
+    if req.method == "GET" and path == "/api/admin/official/dealers":
+        return _json(search_dealers(req.args.get("q") or ""))
+    if req.method == "POST" and path == "/api/admin/official/preview":
+        return _json(preview_recipients(req.get_json(silent=True) or {}))
+    if req.method == "POST" and path == "/api/admin/official/send":
+        payload, status = official_compose(req, current_admin(req))
+        return _json(payload, status)
+    if req.method == "GET" and path == "/api/admin/official/inbox":
+        return _json(official_inbox())
+    official_thread_json = re.fullmatch(r"/api/admin/official/inbox/(\d+)", path)
+    if req.method == "GET" and official_thread_json:
+        return _json(official_thread(int(official_thread_json.group(1))))
+    if req.method == "POST" and official_thread_json:
+        body = req.get_json(silent=True) or {}
+        payload, status = official_reply(int(official_thread_json.group(1)), str(body.get("message") or ""), current_admin(req))
+        return _json(payload, status)
+    if req.method == "GET" and path == "/api/admin/official/campaigns":
+        return _json(list_campaigns(req.args.get("status") or ""))
+    official_cancel_json = re.fullmatch(r"/api/admin/official/campaigns/([^/]+)/cancel", path)
+    if req.method == "POST" and official_cancel_json:
+        payload, status = cancel_campaign(official_cancel_json.group(1), current_admin(req))
+        return _json(payload, status)
+    if req.method == "GET" and path == "/api/admin/official/templates":
+        return _json(official_templates())
+    official_template_json = re.fullmatch(r"/api/admin/official/templates/([^/]+)", path)
+    if req.method == "POST" and official_template_json:
+        payload, status = save_template(official_template_json.group(1), req.get_json(silent=True) or {})
+        return _json(payload, status)
+    if req.method == "GET" and path == "/api/admin/official/reports":
+        return _json(official_reports({
+            "status": req.args.get("status") or "",
+            "audience": req.args.get("audience") or "",
+            "date": req.args.get("date") or "",
+            "recipient": req.args.get("recipient") or "",
+        }))
 
     status_match = re.fullmatch(r"/api/vendor/status/(\d+)", path)
     if req.method == "GET" and status_match:
@@ -897,5 +1147,9 @@ def api(req: Request) -> Response:
     vendor_media = re.fullmatch(r"/api/media/vendors/([A-Za-z0-9._-]+)", path)
     if req.method in {"GET", "HEAD"} and vendor_media:
         return read_stored_image("vendors", vendor_media.group(1), req)
+
+    official_media = re.fullmatch(r"/api/media/official/([A-Za-z0-9._-]+)", path)
+    if req.method in {"GET", "HEAD"} and official_media:
+        return read_stored_image("official", official_media.group(1), req)
 
     return _json({"status": False, "message": "Not found"}, 404)

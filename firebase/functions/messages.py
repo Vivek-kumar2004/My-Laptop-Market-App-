@@ -41,6 +41,14 @@ def _message_row(data: dict) -> dict:
         "is_read": int(data.get("is_read") or 0),
         "created_at": _iso_z(data.get("created_at")),
         "updated_at": _iso_z(data.get("updated_at") or data.get("created_at")),
+        "title": _text(data.get("title")),
+        "image_url": _text(data.get("image_url")),
+        "pdf_url": _text(data.get("pdf_url")),
+        "app_link": _text(data.get("app_link")),
+        "product_id": data.get("product_id"),
+        "official": int(data.get("official") or 0),
+        "allow_replies": bool(data.get("allow_replies", True)),
+        "delivered": int(data.get("delivered") or 0),
     }
 
 
@@ -52,6 +60,12 @@ def _vendor(client, vendor_id: int):
 
 
 def conversations(vendor_id: int) -> dict:
+    try:
+        from official_messages import mark_delivered_for_dealer
+
+        mark_delivered_for_dealer(vendor_id)
+    except Exception:
+        pass
     client = firestore.client()
     rows = []
     for doc in client.collection("messages").where("sender_id", "==", vendor_id).stream():
@@ -77,6 +91,9 @@ def conversations(vendor_id: int) -> dict:
         vendor = _vendor(client, contact_id)
         if not vendor:
             continue
+        from official_account import official_public_fields, replies_allowed_for
+
+        extra = official_public_fields(vendor)
         items.append(
             {
                 "contact_id": int(vendor.get("id") or contact_id),
@@ -84,6 +101,12 @@ def conversations(vendor_id: int) -> dict:
                 "last_message": _text(last.get("message")),
                 "last_message_time": _iso_offset(last.get("created_at")),
                 "unread_count": unread.get(contact_id, 0),
+                "contact_logo_url": extra.get("contact_logo_url") or vendor.get("logo_url") or vendor.get("logo"),
+                "is_official": extra.get("is_official") or 0,
+                "official_verified": extra.get("official_verified") or 0,
+                "account_type": extra.get("account_type"),
+                "account_label": extra.get("account_label"),
+                "replies_allowed": replies_allowed_for(vendor_id, int(vendor.get("id") or contact_id)),
             }
         )
     items.sort(key=lambda row: row["last_message_time"], reverse=True)
@@ -159,6 +182,14 @@ def admin_thread(left_id: int, right_id: int) -> list[dict]:
 
 
 def chat(vendor_id: int, contact_id: int) -> dict:
+    try:
+        from official_messages import mark_delivered_for_dealer
+        from official_account import official_vendor_id
+
+        if int(contact_id) == official_vendor_id():
+            mark_delivered_for_dealer(vendor_id)
+    except Exception:
+        pass
     client = firestore.client()
     batch = client.batch()
     pending = 0
@@ -216,6 +247,16 @@ def send_message(sender_id, receiver_id, text) -> tuple[dict, int]:
     client = firestore.client()
     if _vendor(client, sender_id) is None or _vendor(client, receiver_id) is None:
         return {"success": False, "message": "Vendor not found."}, 422
+    from official_account import is_official_vendor, official_vendor_id, replies_allowed_for
+
+    sender = _vendor(client, sender_id) or {}
+    receiver = _vendor(client, receiver_id) or {}
+    if is_official_vendor(sender):
+        return {"success": False, "message": "Official messages can only be sent by administrators."}, 403
+    if is_official_vendor(receiver) and not replies_allowed_for(sender_id, receiver_id):
+        return {"success": False, "message": "This announcement is read-only."}, 403
+    if int(receiver_id) == official_vendor_id() or int(sender_id) == official_vendor_id():
+        pass
 
     now = _now_stamp()
     message_id = _next_id()
@@ -235,6 +276,59 @@ def send_message(sender_id, receiver_id, text) -> tuple[dict, int]:
     return {"success": True, "message": _message_row(row)}, 200
 
 
+def send_official_message(sender_id, receiver_id, text, extra: dict | None = None, send_push: bool = True) -> tuple[dict, int]:
+    try:
+        sender_id = int(sender_id)
+        receiver_id = int(receiver_id)
+    except (TypeError, ValueError):
+        return {"success": False, "message": "Vendor not found."}, 422
+    text = _text(text).strip()
+    if text == "":
+        return {"success": False, "message": "Message is required."}, 422
+    client = firestore.client()
+    if _vendor(client, sender_id) is None or _vendor(client, receiver_id) is None:
+        return {"success": False, "message": "Vendor not found."}, 422
+    now = _now_stamp()
+    message_id = _next_id()
+    extra = extra or {}
+    row = {
+        "id": message_id,
+        "sender_id": sender_id,
+        "receiver_id": receiver_id,
+        "message": text,
+        "is_read": 0,
+        "delivered": 0,
+        "created_at": now,
+        "updated_at": now,
+        "title": extra.get("title") or "",
+        "image_url": extra.get("image_url") or "",
+        "pdf_url": extra.get("pdf_url") or "",
+        "app_link": extra.get("app_link") or "",
+        "product_id": extra.get("product_id"),
+        "campaign_id": extra.get("campaign_id") or "",
+        "allow_replies": bool(extra.get("allow_replies", True)),
+        "official": 1,
+    }
+    client.collection("messages").document(str(message_id)).set(row)
+    if send_push:
+        try:
+            from notification_engine import deliver
+
+            deliver(
+                receiver_id,
+                "chat",
+                "My Laptop Market",
+                "You have received an official message. Tap to view.",
+                "message",
+                {"target_id": str(sender_id), "target_name": "My Laptop Market"},
+                event_id=f"official-{message_id}",
+                allow_quiet=True,
+            )
+        except Exception:
+            pass
+    return {"success": True, "message": _message_row(row)}, 200
+
+
 def contacts(vendor_id: int) -> dict:
     client = firestore.client()
     items = []
@@ -244,11 +338,20 @@ def contacts(vendor_id: int) -> dict:
             continue
         if int(vendor.get("status") or 0) != 1:
             continue
+        from official_account import is_official_vendor, official_public_fields
+
+        if is_official_vendor(vendor):
+            continue
+
+        extra = official_public_fields(vendor)
         items.append(
             {
                 "id": int(vendor.get("id") or 0),
                 "username": _text(vendor.get("username")),
                 "shop_name": vendor.get("shop_name"),
+                "is_official": extra.get("is_official") or 0,
+                "account_label": extra.get("account_label"),
+                "logo_url": extra.get("contact_logo_url"),
             }
         )
     items.sort(key=lambda row: _text(row.get("shop_name")).lower())

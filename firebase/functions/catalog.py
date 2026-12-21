@@ -121,6 +121,7 @@ def format_product(product: dict, vendor: dict, include_vendor: bool, for_web: b
             "generation": _text(product.get("generation")),
             "ram": _text(product.get("ram")),
             "min_order": int(product.get("min_order") or 0),
+            "brand": _text(product.get("brand")),
         }
     else:
         item = {
@@ -157,6 +158,7 @@ def format_product(product: dict, vendor: dict, include_vendor: bool, for_web: b
             "generation": _text(product.get("generation")),
             "ram": _text(product.get("ram")),
             "min_order": int(product.get("min_order") or 0),
+            "brand": _text(product.get("brand")),
         }
     if include_vendor:
         item.update(
@@ -231,6 +233,9 @@ def list_products(
     for doc in client.collection("products").stream():
         product = doc.to_dict() or {}
         if only_active and int(product.get("status") or 0) != 1:
+            continue
+        moderation_status = str(product.get("moderation_status") or "").strip().lower()
+        if moderation_status in {"hidden", "deleted"} or product.get("deleted_at"):
             continue
         vendor_key = _id_text(product.get("vendor_id"))
         vendor = vendors.get(vendor_key)

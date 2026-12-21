@@ -216,7 +216,90 @@ data class AdminProductData(
     val status: Int = 0,
     @SerialName("vendor_id") val vendorId: Int? = null,
     @SerialName("vendor_name") val vendorName: String? = null,
-    @SerialName("main_image") val mainImage: String? = null
+    @SerialName("main_image") val mainImage: String? = null,
+    @SerialName("moderation_status") val moderationStatus: String? = null
+)
+
+@Serializable
+data class AdminProductDetail(
+    val id: Int = 0,
+    @SerialName("vendor_id") val vendorId: Int = 0,
+    @SerialName("vendor_name") val vendorName: String? = null,
+    @SerialName("product_name") val productName: String = "",
+    val description: String? = null,
+    val category: String? = null,
+    val brand: String? = null,
+    val processor: String? = null,
+    val generation: String? = null,
+    val ram: String? = null,
+    val ssd: String? = null,
+    val condition: String? = null,
+    val stock: Int = 0,
+    @SerialName("min_order") val minOrder: Int = 0,
+    @SerialName("original_price") val originalPrice: String? = null,
+    val price: String? = null,
+    @SerialName("price_type") val priceType: String? = null,
+    val status: Int = 0,
+    val images: List<String> = emptyList()
+)
+
+@Serializable
+data class AdminProductDetailResponse(
+    val success: Boolean = false,
+    val message: String? = null,
+    val data: AdminProductDetail? = null
+)
+
+@Serializable
+data class AdminProductUpdateRequest(
+    @SerialName("product_name") val productName: String,
+    val description: String,
+    val category: String,
+    val brand: String = "",
+    val processor: String = "",
+    val generation: String = "",
+    val ram: String = "",
+    val ssd: String = "",
+    val condition: String = "",
+    val stock: String,
+    @SerialName("min_order") val minOrder: String = "0",
+    @SerialName("original_price") val originalPrice: String = "",
+    val price: String,
+    @SerialName("price_type") val priceType: String = "unit",
+    val status: String = "1",
+    val notify: Boolean = false
+)
+
+@Serializable
+data class OfficialConversationData(
+    @SerialName("contact_id") val contactId: Int = 0,
+    @SerialName("contact_name") val contactName: String = "",
+    @SerialName("last_message") val lastMessage: String = "",
+    @SerialName("unread_count") val unreadCount: Int = 0
+)
+
+@Serializable
+data class OfficialInboxResponse(
+    val success: Boolean = false,
+    val data: List<OfficialConversationData> = emptyList()
+)
+
+@Serializable
+data class OfficialCampaignData(
+    val id: String = "",
+    val title: String? = null,
+    @SerialName("body_en") val bodyEn: String? = null,
+    val audience: String? = null,
+    val status: String? = null,
+    @SerialName("recipient_count") val recipientCount: Int = 0,
+    val sent: Int = 0,
+    val read: Int = 0
+)
+
+@Serializable
+data class OfficialCampaignsResponse(
+    val success: Boolean = false,
+    val data: List<OfficialCampaignData> = emptyList()
 )
 
 @Serializable
@@ -435,13 +518,119 @@ class ApiAdminRepository {
         }
     }
 
-    suspend fun deleteProduct(id: Int): Result<String> {
+    suspend fun deleteProduct(id: Int, reason: String = "", notify: Boolean = false): Result<String> {
+        return productAction("products/$id/delete", """{"reason":${jsonString(reason)},"notify":$notify}""", "Could not delete product")
+    }
+
+    suspend fun hideProduct(id: Int, reason: String = "", notify: Boolean = false): Result<String> {
+        return productAction("products/$id/hide", """{"reason":${jsonString(reason)},"notify":$notify}""", "Could not hide product")
+    }
+
+    suspend fun restoreProduct(id: Int, notify: Boolean = false): Result<String> {
+        return productAction("products/$id/restore", """{"notify":$notify}""", "Could not restore product")
+    }
+
+    suspend fun productDetail(id: Int): Result<AdminProductDetail> {
         return try {
-            val response: AdminMessageResponse = authedPost("products/$id/delete").body()
-            if (response.success) Result.success(response.message ?: "Product deleted")
-            else Result.failure(Exception(response.message ?: "Could not delete product"))
+            val response: AdminProductDetailResponse = authedGet("products/$id").body()
+            val data = response.data
+            if (response.success && data != null) Result.success(data)
+            else Result.failure(Exception(response.message ?: "Could not load listing"))
         } catch (e: Exception) {
-            Result.failure(authOrNetworkError(e, "Could not delete product"))
+            Result.failure(authOrNetworkError(e, "Could not load listing"))
+        }
+    }
+
+    suspend fun updateProduct(id: Int, request: AdminProductUpdateRequest): Result<String> {
+        return try {
+            val token = requireToken()
+            val response: AdminMessageResponse = client.post("$baseUrl/products/$id") {
+                applyAdminAuth(token)
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }.body()
+            if (response.success) Result.success(response.message ?: "Listing updated")
+            else Result.failure(Exception(response.message ?: "Could not update listing"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not update listing"))
+        }
+    }
+
+    suspend fun officialDealers(query: String = ""): Result<List<AdminVendorData>> {
+        return try {
+            val response: AdminVendorsResponse = authedGet(
+                "official/dealers",
+                extraParams = if (query.isBlank()) emptyMap() else mapOf("q" to query)
+            ).body()
+            if (response.success) Result.success(response.data)
+            else Result.failure(Exception(response.message ?: "Could not search dealers"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not search dealers"))
+        }
+    }
+
+    suspend fun sendOfficialMessage(
+        audience: String,
+        dealerIds: List<Int>,
+        title: String,
+        body: String,
+        bodyHi: String,
+        confirmBroadcast: Boolean,
+        sendPush: Boolean,
+        allowReplies: Boolean,
+        action: String = "send"
+    ): Result<String> {
+        val ids = dealerIds.joinToString(",")
+        val payload = """{"action":"$action","audience":"$audience","dealer_ids":[${dealerIds.joinToString(",")}],"title":${jsonString(title)},"body_en":${jsonString(body)},"body_hi":${jsonString(bodyHi)},"confirm_broadcast":$confirmBroadcast,"send_push":$sendPush,"allow_replies":$allowReplies}"""
+        return productAction("official/send", payload, "Could not send official message")
+    }
+
+    suspend fun officialInbox(): Result<List<OfficialConversationData>> {
+        return try {
+            val response: OfficialInboxResponse = authedGet("official/inbox").body()
+            if (response.success) Result.success(response.data)
+            else Result.failure(Exception("Could not load official inbox"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not load official inbox"))
+        }
+    }
+
+    suspend fun officialCampaigns(status: String = ""): Result<List<OfficialCampaignData>> {
+        return try {
+            val response: OfficialCampaignsResponse = authedGet(
+                "official/campaigns",
+                extraParams = if (status.isBlank()) emptyMap() else mapOf("status" to status)
+            ).body()
+            if (response.success) Result.success(response.data)
+            else Result.failure(Exception("Could not load official messages"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not load official messages"))
+        }
+    }
+
+    suspend fun hideRequirement(id: Int, notify: Boolean = false): Result<String> {
+        return productAction("requirements/$id/hide", """{"notify":$notify}""", "Could not hide requirement")
+    }
+
+    suspend fun restoreRequirement(id: Int, notify: Boolean = false): Result<String> {
+        return productAction("requirements/$id/restore", """{"notify":$notify}""", "Could not restore requirement")
+    }
+
+    suspend fun deleteRequirement(id: Int, reason: String = "", notify: Boolean = false): Result<String> {
+        return productAction("requirements/$id/delete", """{"reason":${jsonString(reason)},"notify":$notify}""", "Could not delete requirement")
+    }
+
+    private fun jsonString(value: String): String {
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+    }
+
+    private suspend fun productAction(path: String, payload: String, fallback: String): Result<String> {
+        return try {
+            val response: AdminMessageResponse = authedPostBody(path, payload).body()
+            if (response.success) Result.success(response.message ?: "Done")
+            else Result.failure(Exception(response.message ?: fallback))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, fallback))
         }
     }
 

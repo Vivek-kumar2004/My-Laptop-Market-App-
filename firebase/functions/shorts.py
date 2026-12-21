@@ -114,6 +114,8 @@ def list_shorts(_req=None) -> tuple[dict, int]:
     seen_urls = set()
     for doc in _shorts().stream():
         data = doc.to_dict() or {}
+        if str(data.get("moderation_status") or "").strip().lower() in {"hidden", "deleted"} or data.get("deleted_at"):
+            continue
         vendor = _vendor(int(data.get("vendor_id") or 0)) if str(data.get("vendor_id") or "").isdigit() else {}
         item = _format_short(doc.id, data, vendor)
         if item["url"]:

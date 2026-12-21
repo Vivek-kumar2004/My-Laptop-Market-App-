@@ -1,0 +1,39 @@
+import unittest
+
+from official_account import reserved_username, is_official_vendor, official_public_fields
+from moderation import is_publicly_visible, DELETE_REASONS
+from products_write import listing_id_for_save
+
+
+class OfficialAccountTests(unittest.TestCase):
+    def test_reserved_username_is_blocked(self):
+        self.assertTrue(reserved_username("mylaptopmarket"))
+        self.assertTrue(reserved_username("@MyLaptopMarket"))
+        self.assertFalse(reserved_username("delhi_laptops"))
+
+    def test_official_status_is_not_granted_by_display_name(self):
+        self.assertFalse(is_official_vendor({"shop_name": "My Laptop Market", "username": "some_dealer"}))
+        self.assertTrue(is_official_vendor({"is_official": 1, "account_type": "official"}))
+
+    def test_official_badge_is_separate_from_gst(self):
+        fields = official_public_fields({"is_official": 1, "gst_verified": 0})
+        self.assertEqual(fields["official_verified"], 1)
+        self.assertEqual(fields["account_label"], "Official Account")
+
+
+class ModerationVisibilityTests(unittest.TestCase):
+    def test_soft_deleted_listing_is_not_public(self):
+        self.assertFalse(is_publicly_visible({"status": 1, "moderation_status": "deleted", "deleted_at": "2026-12-21"}))
+        self.assertFalse(is_publicly_visible({"status": 0, "moderation_status": "hidden"}))
+        self.assertTrue(is_publicly_visible({"status": 1}))
+
+    def test_edit_keeps_original_listing_id(self):
+        self.assertEqual(listing_id_for_save(44, 99), 44)
+
+    def test_delete_reasons_include_requested_options(self):
+        self.assertIn("Spam", DELETE_REASONS)
+        self.assertIn("Sold or unavailable stock", DELETE_REASONS)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -341,6 +341,24 @@ fun AdminRequirementDetailScreen(
                         Text("Close requirement", fontWeight = FontWeight.Bold)
                     }
                 }
+                Spacer(Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = { viewModel.hide(item.id) },
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Hide requirement") }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { viewModel.restoreRequirement(item.id) },
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Restore requirement") }
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { viewModel.deleteRequirement(item.id) },
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Delete requirement") }
                 if (!errorMessage.isNullOrBlank()) {
                     Spacer(Modifier.height(12.dp))
                     Text(errorMessage!!, color = ErrorRed)

@@ -1,0 +1,724 @@
+from __future__ import annotations
+
+import hashlib
+import secrets
+import time
+from datetime import datetime, timezone
+
+from firebase_admin import firestore
+
+from official_account import (
+    OFFICIAL_LOGO,
+    OFFICIAL_SHOP_NAME,
+    ensure_official_account,
+    official_vendor_id,
+    set_thread_settings,
+)
+
+TEMPLATES = {
+    "listing_removed": {
+        "title": "Listing removed",
+        "body_en": (
+            'Hello {dealerName},\n\nYour listing "{productName}" has been removed from My Laptop Market.\n\n'
+            "Reason: {reason}\n\nPlease review our listing guidelines before uploading again.\n\nTeam My Laptop Market"
+        ),
+        "body_hi": (
+            'नमस्ते {dealerName},\n\nआपकी लिस्टिंग "{productName}" My Laptop Market से हटा दी गई है।\n\n'
+            "कारण: {reason}\n\nदोबारा अपलोड करने से पहले लिस्टिंग दिशानिर्देश देखें।\n\nTeam My Laptop Market"
+        ),
+    },
+    "listing_updated": {
+        "title": "Listing updated",
+        "body_en": (
+            'Hello {dealerName},\n\nYour listing "{productName}" has been updated by our moderation team.\n\n'
+            "Changes: {changes}\n\nYou can review the updated listing in your profile.\n\nTeam My Laptop Market"
+        ),
+        "body_hi": (
+            'नमस्ते {dealerName},\n\nआपकी लिस्टिंग "{productName}" हमारी मॉडरेशन टीम ने अपडेट की है।\n\n'
+            "बदलाव: {changes}\n\nअपडेटेड लिस्टिंग अपनी प्रोफ़ाइल में देख सकते हैं।\n\nTeam My Laptop Market"
+        ),
+    },
+    "welcome": {
+        "title": "Welcome",
+        "body_en": (
+            "Welcome to My Laptop Market!\n\nStart uploading your stock, post your buying requirements "
+            "and connect with dealers across India.\n\nTeam My Laptop Market"
+        ),
+        "body_hi": (
+            "My Laptop Market में आपका स्वागत है!\n\nअपना स्टॉक अपलोड करें, खरीद आवश्यकताएँ पोस्ट करें "
+            "और भारत भर के डीलरों से जुड़ें।\n\nTeam My Laptop Market"
+        ),
+    },
+    "app_update": {
+        "title": "App update",
+        "body_en": (
+            "A new version of My Laptop Market is available.\n\nUpdate your application to enjoy the latest "
+            "features, improvements and bug fixes.\n\n[Update Now]"
+        ),
+        "body_hi": (
+            "My Laptop Market का नया वर्शन उपलब्ध है।\n\nनई सुविधाओं और सुधारों के लिए ऐप अपडेट करें।\n\n[Update Now]"
+        ),
+    },
+}
+
+
+def _text(value) -> str:
+    if value is None:
+        return ""
+    return str(value).strip()
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _now_dt() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def templates() -> dict:
+    stored = {}
+    for doc in firestore.client().collection("official_templates").stream():
+        stored[doc.id] = doc.to_dict() or {}
+    items = []
+    for key, value in TEMPLATES.items():
+        row = dict(value)
+        row.update(stored.get(key) or {})
+        row["id"] = key
+        items.append(row)
+    for key, row in stored.items():
+        if key not in TEMPLATES:
+            item = dict(row)
+            item["id"] = key
+            items.append(item)
+    return {"success": True, "data": items}
+
+
+def save_template(template_id: str, body: dict) -> tuple[dict, int]:
+    template_id = _text(template_id) or secrets.token_hex(4)
+    firestore.client().collection("official_templates").document(template_id).set(
+        {
+            "title": _text(body.get("title")),
+            "body_en": _text(body.get("body_en") or body.get("body")),
+            "body_hi": _text(body.get("body_hi")),
+            "updated_at": _now(),
+        },
+        merge=True,
+    )
+    return {"success": True, "message": "Template saved.", "id": template_id}, 200
+
+
+def _vendor_rows() -> list[dict]:
+    rows = []
+    official_id = official_vendor_id()
+    for doc in firestore.client().collection("vendors").stream():
+        row = doc.to_dict() or {}
+        vendor_id = int(row.get("id") or 0)
+        if vendor_id <= 0 or vendor_id == official_id:
+            continue
+        if int(row.get("is_official") or 0) == 1:
+            continue
+        rows.append(row)
+    return rows
+
+
+def search_dealers(query: str = "") -> dict:
+    needle = _text(query).lower()
+    items = []
+    for row in _vendor_rows():
+        blob = " ".join(
+            [
+                _text(row.get("shop_name")),
+                _text(row.get("username")),
+                _text(row.get("id")),
+                _text(row.get("mobile")),
+                _text(row.get("email")),
+            ]
+        ).lower()
+        if needle and needle not in blob:
+            continue
+        items.append(
+            {
+                "id": int(row.get("id") or 0),
+                "shop_name": row.get("shop_name"),
+                "username": row.get("username"),
+                "mobile": row.get("mobile"),
+                "email": row.get("email"),
+                "location": row.get("location"),
+                "state": row.get("state"),
+                "gst_verified": int(row.get("gst_verified") or 0),
+                "status": int(row.get("status") or 0),
+            }
+        )
+    items.sort(key=lambda item: _text(item.get("shop_name")).lower())
+    return {"success": True, "data": items[:200]}
+
+
+def resolve_recipients(body: dict) -> list[dict]:
+    audience = _text(body.get("audience") or "individual")
+    selected = body.get("dealer_ids") or body.get("vendor_ids") or []
+    if isinstance(selected, str):
+        selected = [part for part in selected.replace(" ", "").split(",") if part]
+    selected_ids = {int(item) for item in selected if str(item).isdigit()}
+    city = _text(body.get("city")).lower()
+    state = _text(body.get("state")).lower()
+    products = {}
+    requirements = {}
+    if audience in {"never_stock", "never_requirements", "inactive"}:
+        for doc in firestore.client().collection("products").stream():
+            row = doc.to_dict() or {}
+            products[int(row.get("vendor_id") or 0)] = products.get(int(row.get("vendor_id") or 0), 0) + 1
+        for doc in firestore.client().collection("requirements").stream():
+            row = doc.to_dict() or {}
+            requirements[int(row.get("vendor_id") or 0)] = requirements.get(int(row.get("vendor_id") or 0), 0) + 1
+
+    rows = []
+    for vendor in _vendor_rows():
+        vendor_id = int(vendor.get("id") or 0)
+        status = int(vendor.get("status") or 0)
+        gst = int(vendor.get("gst_verified") or 0) == 1
+        if audience == "individual" or audience == "selected":
+            if vendor_id not in selected_ids:
+                continue
+        elif audience == "all":
+            if status != 1:
+                continue
+        elif audience == "gst_verified":
+            if not gst or status != 1:
+                continue
+        elif audience == "non_verified":
+            if gst or status != 1:
+                continue
+        elif audience == "never_stock":
+            if products.get(vendor_id):
+                continue
+        elif audience == "never_requirements":
+            if requirements.get(vendor_id):
+                continue
+        elif audience == "inactive":
+            if status == 1:
+                continue
+        elif audience == "city":
+            place = _text(vendor.get("location")).lower()
+            region = _text(vendor.get("state")).lower()
+            if city and city not in place:
+                continue
+            if state and state not in region:
+                continue
+            if not city and not state:
+                continue
+        elif audience == "test":
+            test_ids = set(_test_account_ids())
+            if vendor_id not in test_ids:
+                continue
+        else:
+            if vendor_id not in selected_ids:
+                continue
+        rows.append(vendor)
+    return rows
+
+
+def _test_account_ids() -> list[int]:
+    snap = firestore.client().collection("settings").document("official_account").get()
+    data = snap.to_dict() or {} if snap.exists else {}
+    ids = []
+    for item in data.get("test_vendor_ids") or []:
+        if str(item).isdigit():
+            ids.append(int(item))
+    return ids
+
+
+def save_test_accounts(ids) -> tuple[dict, int]:
+    cleaned = []
+    for item in ids or []:
+        if str(item).isdigit():
+            cleaned.append(int(item))
+    firestore.client().collection("settings").document("official_account").set({"test_vendor_ids": cleaned}, merge=True)
+    return {"success": True, "message": "Test accounts saved.", "data": cleaned}, 200
+
+
+def preview_recipients(body: dict) -> dict:
+    rows = resolve_recipients(body)
+    return {
+        "success": True,
+        "count": len(rows),
+        "data": [
+            {"id": int(row.get("id") or 0), "shop_name": row.get("shop_name"), "username": row.get("username")}
+            for row in rows[:50]
+        ],
+    }
+
+
+def _campaign_id() -> str:
+    return datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S") + secrets.token_hex(3)
+
+
+def _idempotency_key(body: dict, admin: dict | None) -> str:
+    raw = "|".join(
+        [
+            _text((admin or {}).get("admin_id")),
+            _text(body.get("audience")),
+            _text(body.get("body") or body.get("body_en")),
+            _text(body.get("title")),
+            ",".join(str(item) for item in (body.get("dealer_ids") or [])),
+            _text(body.get("schedule_at")),
+        ]
+    )
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _recent_duplicate(key: str) -> bool:
+    cutoff = time.time() - 120
+    for doc in firestore.client().collection("official_campaigns").where("idempotency_key", "==", key).limit(5).stream():
+        row = doc.to_dict() or {}
+        created = float(row.get("created_ts") or 0)
+        if created >= cutoff and _text(row.get("status")) not in {"cancelled", "failed"}:
+            return True
+    return False
+
+
+def compose(req, admin: dict | None) -> tuple[dict, int]:
+    ensure_official_account()
+    body = _request_body(req)
+    action = _text(body.get("action") or "send")
+    audience = _text(body.get("audience") or "individual")
+    if audience in {"all", "gst_verified", "non_verified", "never_stock", "never_requirements", "inactive", "city"}:
+        if action == "send" and not body.get("confirm_broadcast"):
+            return {"success": False, "message": "Confirm this broadcast before sending."}, 422
+    recipients = resolve_recipients(body)
+    if action != "draft" and not recipients:
+        return {"success": False, "message": "Select at least one dealer."}, 422
+    text = _text(body.get("body") or body.get("body_en"))
+    if action != "draft" and text == "":
+        return {"success": False, "message": "Message body is required."}, 422
+
+    key = _idempotency_key(body, admin)
+    if action == "send" and _recent_duplicate(key):
+        return {"success": False, "message": "This broadcast was already submitted. Wait before sending it again."}, 409
+
+    campaign_id = _campaign_id()
+    schedule_at = _text(body.get("schedule_at"))
+    status = "draft" if action == "draft" else ("scheduled" if action == "schedule" or schedule_at else "queued")
+    if action == "test":
+        body["audience"] = "test"
+        recipients = resolve_recipients(body)
+        if not recipients:
+            return {"success": False, "message": "Add test accounts before sending a test message."}, 422
+        status = "queued"
+
+    attachments = _store_attachments(req)
+    campaign = {
+        "id": campaign_id,
+        "title": _text(body.get("title")),
+        "body_en": text,
+        "body_hi": _text(body.get("body_hi")),
+        "audience": audience if action != "test" else "test",
+        "dealer_ids": [int(row.get("id") or 0) for row in recipients],
+        "recipient_count": len(recipients),
+        "image_url": attachments.get("image_url") or _text(body.get("image_url")),
+        "pdf_url": attachments.get("pdf_url") or _text(body.get("pdf_url")),
+        "app_link": _text(body.get("app_link")),
+        "product_id": int(body.get("product_id") or 0) if str(body.get("product_id") or "").isdigit() else 0,
+        "send_push": bool(body.get("send_push", True)),
+        "allow_replies": bool(body.get("allow_replies", True)),
+        "status": status,
+        "schedule_at": schedule_at,
+        "created_at": _now(),
+        "created_ts": time.time(),
+        "admin_id": int((admin or {}).get("admin_id") or 0),
+        "admin_username": _text((admin or {}).get("username")),
+        "idempotency_key": key,
+        "sent": 0,
+        "failed": 0,
+        "delivered": 0,
+        "read": 0,
+        "replies": 0,
+    }
+    firestore.client().collection("official_campaigns").document(campaign_id).set(campaign)
+    from moderation import audit
+
+    audit(admin, action, "official_campaign", campaign_id, {"audience": campaign["audience"], "recipients": len(recipients)})
+    if status == "queued":
+        process_campaign(campaign_id)
+        campaign = firestore.client().collection("official_campaigns").document(campaign_id).get().to_dict() or campaign
+    return {
+        "success": True,
+        "message": "Draft saved." if status == "draft" else ("Message scheduled." if status == "scheduled" else "Message sent."),
+        "data": campaign,
+        "recipient_count": len(recipients),
+    }, 200
+
+
+def _request_body(req) -> dict:
+    body = {}
+    if getattr(req, "form", None):
+        body.update({key: req.form.get(key) for key in req.form})
+        if "dealer_ids" in req.form:
+            body["dealer_ids"] = req.form.getlist("dealer_ids") if hasattr(req.form, "getlist") else req.form.get("dealer_ids")
+        body["confirm_broadcast"] = req.form.get("confirm_broadcast") in {"1", "true", "on", "yes"}
+        body["send_push"] = req.form.get("send_push") in {"1", "true", "on", "yes", None} or req.form.get("send_push") == "1"
+        if "send_push" in req.form:
+            body["send_push"] = req.form.get("send_push") in {"1", "true", "on", "yes"}
+        if "allow_replies" in req.form:
+            body["allow_replies"] = req.form.get("allow_replies") in {"1", "true", "on", "yes"}
+        else:
+            body["allow_replies"] = True
+    json_body = req.get_json(silent=True) if hasattr(req, "get_json") else None
+    if isinstance(json_body, dict):
+        body.update(json_body)
+    return body
+
+
+def _store_attachments(req) -> dict:
+    result = {}
+    files = getattr(req, "files", None) or {}
+    image = files.get("image") if files else None
+    pdf = files.get("pdf") if files else None
+    if image and getattr(image, "filename", ""):
+        from products_write import _save_image
+
+        url, error = _save_image(image, folder="official")
+        if not error:
+            result["image_url"] = url
+    if pdf and getattr(pdf, "filename", ""):
+        url, error = _save_pdf(pdf)
+        if not error:
+            result["pdf_url"] = url
+    return result
+
+
+def _save_pdf(upload) -> tuple[str | None, str | None]:
+    from products_write import _bucket, _file_name
+
+    name = _file_name(upload.filename or "")
+    if not name.lower().endswith(".pdf"):
+        return None, "Upload a PDF file."
+    data = upload.read()
+    if len(data) > 8 * 1024 * 1024:
+        return None, "PDF must be 8 MB or smaller."
+    stored = f"{int(time.time())}_{secrets.token_hex(6)}.pdf"
+    blob = _bucket().blob(f"official/{stored}")
+    blob.upload_from_string(data, content_type="application/pdf")
+    return f"https://asia-south1-mylaptopmarket-app.cloudfunctions.net/api/api/media/official/{stored}", None
+
+
+def process_due() -> int:
+    processed = 0
+    now = _now()
+    for doc in firestore.client().collection("official_campaigns").where("status", "==", "scheduled").stream():
+        row = doc.to_dict() or {}
+        when = _text(row.get("schedule_at")).replace("T", " ")[:19]
+        if when and when <= now:
+            process_campaign(doc.id)
+            processed += 1
+    for doc in firestore.client().collection("official_campaigns").where("status", "==", "queued").stream():
+        process_campaign(doc.id)
+        processed += 1
+    for doc in firestore.client().collection("official_campaigns").where("status", "==", "sent").stream():
+        row = doc.to_dict() or {}
+        if int(row.get("failed") or 0) <= 0:
+            continue
+        if int(row.get("retry_count") or 0) >= 3:
+            continue
+        _retry_failed(doc.id)
+        processed += 1
+    return processed
+
+
+def _retry_failed(campaign_id: str) -> None:
+    ref = firestore.client().collection("official_campaigns").document(campaign_id)
+    campaign = ref.get().to_dict() or {}
+    official_id = official_vendor_id()
+    retried = 0
+    for doc in firestore.client().collection("official_deliveries").where("campaign_id", "==", campaign_id).stream():
+        row = doc.to_dict() or {}
+        if _text(row.get("status")) != "failed":
+            continue
+        dealer_id = int(row.get("dealer_id") or 0)
+        try:
+            _deliver_one(official_id, dealer_id, campaign)
+            retried += 1
+        except Exception:
+            continue
+    failed = 0
+    sent = 0
+    for doc in firestore.client().collection("official_deliveries").where("campaign_id", "==", campaign_id).stream():
+        status = _text((doc.to_dict() or {}).get("status"))
+        if status == "failed":
+            failed += 1
+        elif status in {"sent", "delivered", "read"}:
+            sent += 1
+    ref.update({"sent": sent, "failed": failed, "retry_count": int(campaign.get("retry_count") or 0) + 1, "retried_at": _now()})
+
+
+def process_campaign(campaign_id: str) -> None:
+    ref = firestore.client().collection("official_campaigns").document(campaign_id)
+    snap = ref.get()
+    if not snap.exists:
+        return
+    campaign = snap.to_dict() or {}
+    if _text(campaign.get("status")) in {"sent", "cancelled", "draft"}:
+        return
+    ref.update({"status": "sending", "started_at": _now()})
+    official_id = official_vendor_id()
+    sent = failed = 0
+    dealer_ids = [int(item) for item in (campaign.get("dealer_ids") or []) if str(item).isdigit()]
+    for index in range(0, len(dealer_ids), 25):
+        batch_ids = dealer_ids[index : index + 25]
+        for dealer_id in batch_ids:
+            try:
+                _deliver_one(official_id, dealer_id, campaign)
+                sent += 1
+            except Exception:
+                failed += 1
+                firestore.client().collection("official_deliveries").document(f"{campaign_id}_{dealer_id}").set(
+                    {
+                        "campaign_id": campaign_id,
+                        "dealer_id": dealer_id,
+                        "status": "failed",
+                        "updated_at": _now(),
+                    },
+                    merge=True,
+                )
+    ref.update({"status": "sent", "sent": sent, "failed": failed, "finished_at": _now()})
+
+
+def _language(vendor: dict) -> str:
+    language = _text(vendor.get("app_language")).lower()
+    return "hi" if language.startswith("hi") else "en"
+
+
+def _render_body(campaign: dict, vendor: dict) -> str:
+    language = _language(vendor)
+    body = _text(campaign.get("body_hi") if language == "hi" and campaign.get("body_hi") else campaign.get("body_en"))
+    title = _text(campaign.get("title"))
+    parts = []
+    if title:
+        parts.append(title)
+    parts.append(body)
+    if campaign.get("app_link"):
+        parts.append(_text(campaign.get("app_link")))
+    if campaign.get("product_id"):
+        parts.append(f"Listing #{int(campaign.get('product_id'))}")
+    if campaign.get("image_url"):
+        parts.append(_text(campaign.get("image_url")))
+    if campaign.get("pdf_url"):
+        parts.append(_text(campaign.get("pdf_url")))
+    if not campaign.get("allow_replies", True):
+        parts.append("This announcement is read-only.")
+    return "\n\n".join(part for part in parts if part)
+
+
+def _deliver_one(official_id: int, dealer_id: int, campaign: dict) -> None:
+    delivery_ref = firestore.client().collection("official_deliveries").document(f"{campaign.get('id')}_{dealer_id}")
+    existing = delivery_ref.get()
+    if existing.exists and _text((existing.to_dict() or {}).get("status")) in {"sent", "delivered", "read"}:
+        return
+    vendor_snap = firestore.client().collection("vendors").document(str(dealer_id)).get()
+    vendor = vendor_snap.to_dict() or {} if vendor_snap.exists else {}
+    text = _render_body(campaign, vendor)
+    from messages import send_official_message
+
+    payload, status = send_official_message(
+        official_id,
+        dealer_id,
+        text,
+        extra={
+            "title": campaign.get("title"),
+            "image_url": campaign.get("image_url"),
+            "pdf_url": campaign.get("pdf_url"),
+            "app_link": campaign.get("app_link"),
+            "product_id": campaign.get("product_id") or None,
+            "campaign_id": campaign.get("id"),
+            "allow_replies": bool(campaign.get("allow_replies", True)),
+            "official": 1,
+        },
+        send_push=bool(campaign.get("send_push", True)),
+    )
+    if status >= 400 or not payload.get("success"):
+        raise RuntimeError(payload.get("message") or "send failed")
+    set_thread_settings(dealer_id, bool(campaign.get("allow_replies", True)), _text(campaign.get("id")))
+    delivery_ref.set(
+        {
+            "campaign_id": campaign.get("id"),
+            "dealer_id": dealer_id,
+            "message_id": (payload.get("message") or {}).get("id"),
+            "status": "sent",
+            "updated_at": _now(),
+        }
+    )
+
+
+def send_template_to_dealer(vendor_id: int, template_id: str, values: dict) -> None:
+    if vendor_id <= 0:
+        return
+    ensure_official_account()
+    catalog = {item["id"]: item for item in templates().get("data") or []}
+    template = catalog.get(template_id) or TEMPLATES.get(template_id) or {}
+    body_en = _text(template.get("body_en"))
+    body_hi = _text(template.get("body_hi"))
+    for key, value in (values or {}).items():
+        body_en = body_en.replace("{" + key + "}", _text(value))
+        body_hi = body_hi.replace("{" + key + "}", _text(value))
+    compose_body = {
+        "action": "send",
+        "audience": "individual",
+        "dealer_ids": [vendor_id],
+        "title": template.get("title"),
+        "body_en": body_en,
+        "body_hi": body_hi,
+        "send_push": True,
+        "allow_replies": True,
+        "confirm_broadcast": True,
+    }
+
+    class _Req:
+        form = None
+        files = None
+
+        def get_json(self, silent=True):
+            return compose_body
+
+    compose(_Req(), {"admin_id": 0, "username": "system"})
+
+
+def list_campaigns(status: str = "") -> dict:
+    process_due()
+    rows = []
+    for doc in firestore.client().collection("official_campaigns").stream():
+        row = doc.to_dict() or {}
+        if status and _text(row.get("status")) != status:
+            continue
+        stats = campaign_stats(doc.id)
+        row.update(stats)
+        rows.append(row)
+    rows.sort(key=lambda item: _text(item.get("created_at")), reverse=True)
+    return {"success": True, "data": rows}
+
+
+def campaign_stats(campaign_id: str) -> dict:
+    sent = delivered = read = failed = 0
+    for doc in firestore.client().collection("official_deliveries").where("campaign_id", "==", campaign_id).stream():
+        row = doc.to_dict() or {}
+        status = _text(row.get("status"))
+        if status == "failed":
+            failed += 1
+            continue
+        sent += 1
+        message_id = row.get("message_id")
+        if message_id:
+            snap = firestore.client().collection("messages").document(str(message_id)).get()
+            message = snap.to_dict() or {} if snap.exists else {}
+            if int(message.get("delivered") or 0) == 1 or status in {"delivered", "read"}:
+                delivered += 1
+            if int(message.get("is_read") or 0) == 1 or status == "read":
+                read += 1
+    replies = 0
+    official_id = official_vendor_id()
+    campaign = firestore.client().collection("official_campaigns").document(campaign_id).get().to_dict() or {}
+    for dealer_id in campaign.get("dealer_ids") or []:
+        for doc in firestore.client().collection("messages").where("sender_id", "==", int(dealer_id)).stream():
+            row = doc.to_dict() or {}
+            if int(row.get("receiver_id") or 0) == official_id and _text(row.get("campaign_id")) == campaign_id:
+                replies += 1
+    return {"sent": sent, "delivered": delivered, "read": read, "failed": failed, "replies": replies}
+
+
+def cancel_campaign(campaign_id: str, admin: dict | None) -> tuple[dict, int]:
+    ref = firestore.client().collection("official_campaigns").document(campaign_id)
+    snap = ref.get()
+    if not snap.exists:
+        return {"success": False, "message": "Campaign not found"}, 404
+    row = snap.to_dict() or {}
+    if _text(row.get("status")) not in {"draft", "scheduled", "queued"}:
+        return {"success": False, "message": "Only pending campaigns can be cancelled."}, 422
+    ref.update({"status": "cancelled", "cancelled_at": _now()})
+    from moderation import audit
+
+    audit(admin, "cancel", "official_campaign", campaign_id, {})
+    return {"success": True, "message": "Campaign cancelled."}, 200
+
+
+def inbox() -> dict:
+    official_id = official_vendor_id()
+    from messages import conversations
+
+    data = conversations(official_id)
+    return {"success": True, "data": data.get("conversations") or [], "official_id": official_id}
+
+
+def thread(dealer_id: int) -> dict:
+    official_id = official_vendor_id()
+    from messages import chat
+
+    data = chat(official_id, dealer_id)
+    return {"success": True, "data": data.get("messages") or [], "official_id": official_id, "dealer_id": dealer_id}
+
+
+def reply(dealer_id: int, text: str, admin: dict | None) -> tuple[dict, int]:
+    official_id = official_vendor_id()
+    from messages import send_official_message
+
+    payload, status = send_official_message(official_id, dealer_id, text, extra={"official": 1, "allow_replies": True}, send_push=True)
+    from moderation import audit
+
+    audit(admin, "reply", "official_thread", dealer_id, {})
+    return payload, status
+
+
+def reports(filters: dict | None = None) -> dict:
+    process_due()
+    filters = filters or {}
+    campaigns = list_campaigns().get("data") or []
+    totals = {
+        "total_recipients": 0,
+        "messages_sent": 0,
+        "messages_delivered": 0,
+        "messages_read": 0,
+        "failed_deliveries": 0,
+        "scheduled_messages": 0,
+        "dealer_replies": 0,
+    }
+    rows = []
+    for row in campaigns:
+        if filters.get("status") and _text(row.get("status")) != _text(filters.get("status")):
+            continue
+        if filters.get("audience") and _text(row.get("audience")) != _text(filters.get("audience")):
+            continue
+        if filters.get("date") and not _text(row.get("created_at")).startswith(_text(filters.get("date"))):
+            continue
+        if filters.get("recipient"):
+            wanted = _text(filters.get("recipient"))
+            ids = [str(item) for item in (row.get("dealer_ids") or [])]
+            if wanted not in ids:
+                continue
+        totals["total_recipients"] += int(row.get("recipient_count") or 0)
+        totals["messages_sent"] += int(row.get("sent") or 0)
+        totals["messages_delivered"] += int(row.get("delivered") or 0)
+        totals["messages_read"] += int(row.get("read") or 0)
+        totals["failed_deliveries"] += int(row.get("failed") or 0)
+        totals["dealer_replies"] += int(row.get("replies") or 0)
+        if _text(row.get("status")) == "scheduled":
+            totals["scheduled_messages"] += 1
+        rows.append(row)
+    return {"success": True, "totals": totals, "data": rows, "logo": OFFICIAL_LOGO, "name": OFFICIAL_SHOP_NAME}
+
+
+def mark_delivered_for_dealer(dealer_id: int) -> None:
+    official_id = official_vendor_id()
+    if official_id <= 0:
+        return
+    client = firestore.client()
+    for doc in client.collection("messages").where("receiver_id", "==", int(dealer_id)).stream():
+        row = doc.to_dict() or {}
+        if int(row.get("sender_id") or 0) != official_id:
+            continue
+        if int(row.get("delivered") or 0) == 1:
+            continue
+        doc.reference.update({"delivered": 1, "delivered_at": _now()})
+        campaign_id = _text(row.get("campaign_id"))
+        if campaign_id:
+            client.collection("official_deliveries").document(f"{campaign_id}_{dealer_id}").set(
+                {"status": "delivered", "updated_at": _now()},
+                merge=True,
+            )

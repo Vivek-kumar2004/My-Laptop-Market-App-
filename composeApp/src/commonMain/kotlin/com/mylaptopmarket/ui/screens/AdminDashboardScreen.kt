@@ -81,6 +81,7 @@ fun AdminDashboardScreen(
     onRequirementsClick: () -> Unit,
     onChatsClick: () -> Unit,
     onAppUpdateClick: () -> Unit,
+    onOfficialMessagesClick: () -> Unit,
     onLogout: () -> Unit,
     bottomBar: @Composable () -> Unit
 ) {
@@ -208,6 +209,26 @@ fun AdminDashboardScreen(
                     }
                     item(span = { GridItemSpan(2) }) {
                         AdminStatCard("All inquiries", stats?.totalInquiries ?: 0, Icons.Default.Mail, Color(0xFF0D9488), onInquiriesClick)
+                    }
+                    item(span = { GridItemSpan(2) }) {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onOfficialMessagesClick),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                        ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.Mail, contentDescription = null, tint = Color(0xFF0767D8))
+                                Text("Official Messages", fontWeight = FontWeight.Bold, color = TextSecondary)
+                                Text(
+                                    "Send My Laptop Market messages to dealers.",
+                                    color = TextMuted,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
                     }
                     item(span = { GridItemSpan(2) }) {
                         Card(

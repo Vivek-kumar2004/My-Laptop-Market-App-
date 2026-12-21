@@ -127,13 +127,19 @@ def dashboard_page(req) -> Response:
 <p>Signed in as <b>{html.escape(_text(session.get("username")))}</b></p>
 <div class="stats">{stats}</div>
 <a class="btn" href="vendor_list">Vendor list</a>
+<a class="btn" href="products">Dealer posts</a>
+<a class="btn" href="requirements_list">Requirements</a>
+<a class="btn" href="shorts">Shorts</a>
+<a class="btn" href="official">Official Messages</a>
 <a class="btn" href="invoices">Invoices</a>
 <a class="btn" href="inquiries">Business inquiries</a>
 <a class="btn" href="chats">Vendor chats</a>
 <a class="btn" href="app_update">App Update Management</a>
 <a class="btn" href="logout">Logout</a>
 """
-    return _page("Admin Dashboard", body, wide=True)
+    from admin_layout import admin_nav, admin_nav_end
+
+    return _page("Admin Dashboard", admin_nav("dashboard") + body + admin_nav_end(), wide=True, width="1100px")
 
 
 def _need(req) -> Response | None:

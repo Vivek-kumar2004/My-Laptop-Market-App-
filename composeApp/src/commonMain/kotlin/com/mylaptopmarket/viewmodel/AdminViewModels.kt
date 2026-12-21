@@ -434,19 +434,62 @@ class AdminProductsViewModel(private val repository: ApiAdminRepository) : ViewM
         }
     }
 
-    fun delete(id: Int) {
+    fun delete(id: Int, reason: String = "", notify: Boolean = false) {
         viewModelScope.launch {
             _isLoading.value = true
             _errorMessage.value = null
-            repository.deleteProduct(id)
+            repository.deleteProduct(id, reason, notify)
                 .onSuccess { message ->
                     _products.value = _products.value.filter { it.id != id }
                     _statusMessage.value = message
+                    refresh()
                 }
                 .onFailure { _errorMessage.value = it.message }
             _isLoading.value = false
         }
     }
+
+    fun hide(id: Int, reason: String = "", notify: Boolean = false) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            repository.hideProduct(id, reason, notify)
+                .onSuccess { message ->
+                    _statusMessage.value = message
+                    refresh()
+                }
+                .onFailure { _errorMessage.value = it.message }
+            _isLoading.value = false
+        }
+    }
+
+    fun restore(id: Int, notify: Boolean = false) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            repository.restoreProduct(id, notify)
+                .onSuccess { message ->
+                    _statusMessage.value = message
+                    refresh()
+                }
+                .onFailure { _errorMessage.value = it.message }
+            _isLoading.value = false
+        }
+    }
+
+    fun update(id: Int, request: com.mylaptopmarket.repository.AdminProductUpdateRequest) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _errorMessage.value = null
+            repository.updateProduct(id, request)
+                .onSuccess { message ->
+                    _statusMessage.value = message
+                    refresh()
+                }
+                .onFailure { _errorMessage.value = it.message }
+            _isLoading.value = false
+        }
+    }
+
+    suspend fun detail(id: Int) = repository.productDetail(id)
 
     fun clearStatus() {
         _statusMessage.value = null
@@ -522,6 +565,33 @@ class AdminRequirementsViewModel(private val repository: ApiAdminRepository) : V
                     if (_detail.value == null) _errorMessage.value = error.message
                 }
             _isLoading.value = false
+        }
+    }
+
+    fun hide(id: Int) {
+        viewModelScope.launch {
+            repository.hideRequirement(id, true)
+                .onSuccess { load(id); refresh() }
+                .onFailure { _errorMessage.value = it.message }
+        }
+    }
+
+    fun restoreRequirement(id: Int) {
+        viewModelScope.launch {
+            repository.restoreRequirement(id, true)
+                .onSuccess { load(id); refresh() }
+                .onFailure { _errorMessage.value = it.message }
+        }
+    }
+
+    fun deleteRequirement(id: Int, reason: String = "Other") {
+        viewModelScope.launch {
+            repository.deleteRequirement(id, reason, true)
+                .onSuccess {
+                    _detail.value = null
+                    refresh()
+                }
+                .onFailure { _errorMessage.value = it.message }
         }
     }
 

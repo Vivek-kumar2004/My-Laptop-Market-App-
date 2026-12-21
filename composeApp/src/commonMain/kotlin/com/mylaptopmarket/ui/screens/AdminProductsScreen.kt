@@ -11,7 +11,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -54,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.mylaptopmarket.repository.AdminProductData
+import com.mylaptopmarket.repository.AdminProductUpdateRequest
 import com.mylaptopmarket.ui.components.formatRupee
 import com.mylaptopmarket.ui.components.formatStockDate
 import com.mylaptopmarket.ui.components.showsCutPrice
@@ -78,6 +82,7 @@ fun AdminProductsScreen(
     val statusMessage by viewModel.statusMessage.collectAsState()
     var pendingDelete by remember { mutableStateOf<AdminProductData?>(null) }
     var editingDate by remember { mutableStateOf<AdminProductData?>(null) }
+    var editingListing by remember { mutableStateOf<AdminProductData?>(null) }
     var dateText by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) { viewModel.refresh() }
@@ -123,21 +128,141 @@ fun AdminProductsScreen(
         )
     }
 
+    editingListing?.let { product ->
+        var name by remember(product.id) { mutableStateOf(product.productName) }
+        var description by remember(product.id) { mutableStateOf("") }
+        var category by remember(product.id) { mutableStateOf(product.category.orEmpty()) }
+        var brand by remember(product.id) { mutableStateOf("") }
+        var processor by remember(product.id) { mutableStateOf("") }
+        var generation by remember(product.id) { mutableStateOf("") }
+        var ram by remember(product.id) { mutableStateOf("") }
+        var ssd by remember(product.id) { mutableStateOf("") }
+        var condition by remember(product.id) { mutableStateOf("") }
+        var stock by remember(product.id) { mutableStateOf(product.stock.toString()) }
+        var minOrder by remember(product.id) { mutableStateOf("0") }
+        var originalPrice by remember(product.id) { mutableStateOf(product.originalPrice.toString()) }
+        var price by remember(product.id) { mutableStateOf(product.price.toString()) }
+        var priceType by remember(product.id) { mutableStateOf("unit") }
+        var status by remember(product.id) { mutableStateOf(product.status.toString()) }
+        var notify by remember(product.id) { mutableStateOf(true) }
+        var loadError by remember(product.id) { mutableStateOf<String?>(null) }
+        LaunchedEffect(product.id) {
+            viewModel.detail(product.id)
+                .onSuccess { detail ->
+                    name = detail.productName
+                    description = detail.description.orEmpty()
+                    category = detail.category.orEmpty()
+                    brand = detail.brand.orEmpty()
+                    processor = detail.processor.orEmpty()
+                    generation = detail.generation.orEmpty()
+                    ram = detail.ram.orEmpty()
+                    ssd = detail.ssd.orEmpty()
+                    condition = detail.condition.orEmpty()
+                    stock = detail.stock.toString()
+                    minOrder = detail.minOrder.toString()
+                    originalPrice = detail.originalPrice.orEmpty()
+                    price = detail.price.orEmpty()
+                    priceType = detail.priceType ?: "unit"
+                    status = detail.status.toString()
+                }
+                .onFailure { loadError = it.message }
+        }
+        AlertDialog(
+            onDismissRequest = { editingListing = null },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.update(
+                        product.id,
+                        AdminProductUpdateRequest(
+                            productName = name.trim(),
+                            description = description.trim(),
+                            category = category.trim(),
+                            brand = brand.trim(),
+                            processor = processor.trim(),
+                            generation = generation.trim(),
+                            ram = ram.trim(),
+                            ssd = ssd.trim(),
+                            condition = condition.trim(),
+                            stock = stock.trim(),
+                            minOrder = minOrder.trim(),
+                            originalPrice = originalPrice.trim(),
+                            price = price.trim(),
+                            priceType = priceType,
+                            status = status,
+                            notify = notify
+                        )
+                    )
+                    editingListing = null
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editingListing = null }) { Text("Cancel") } },
+            title = { Text("Edit listing #${product.id}") },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    Text("Dealer: ${product.vendorName ?: "Vendor"} · ID stays ${product.id}")
+                    loadError?.let { Text(it, color = ErrorRed) }
+                    OutlinedTextField(name, { name = it }, label = { Text("Product name") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(description, { description = it }, label = { Text("Description") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(category, { category = it }, label = { Text("Category") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(brand, { brand = it }, label = { Text("Brand") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(processor, { processor = it }, label = { Text("Processor") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(generation, { generation = it }, label = { Text("Generation") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(ram, { ram = it }, label = { Text("RAM") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(ssd, { ssd = it }, label = { Text("SSD") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(condition, { condition = it }, label = { Text("Condition grade") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(stock, { stock = it.filter(Char::isDigit) }, label = { Text("Quantity") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(minOrder, { minOrder = it.filter(Char::isDigit) }, label = { Text("Minimum order quantity") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(originalPrice, { originalPrice = it }, label = { Text("Original price") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(price, { price = it }, label = { Text("Selling price") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(priceType, { priceType = it }, label = { Text("Price type") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(status, { status = it.filter(Char::isDigit).take(1) }, label = { Text("Listing status 1 or 0") }, modifier = Modifier.fillMaxWidth())
+                    TextButton(onClick = { notify = !notify }) {
+                        Text(if (notify) "Notify dealer about this action" else "Do not notify dealer")
+                    }
+                    Text("Images and stock sheets stay unless changed on the web admin.", color = TextMuted)
+                }
+            }
+        )
+    }
+
     pendingDelete?.let { product ->
+        var reason by remember { mutableStateOf("Incorrect product information") }
+        var notify by remember { mutableStateOf(true) }
+        val reasons = listOf(
+            "Incorrect product information",
+            "Duplicate listing",
+            "Invalid product images",
+            "Misleading pricing",
+            "Spam",
+            "Prohibited content",
+            "Sold or unavailable stock",
+            "Other"
+        )
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.delete(product.id)
+                    viewModel.delete(product.id, reason, notify)
                     pendingDelete = null
                 }) { Text("Delete", color = ErrorRed) }
             },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
-            title = { Text("Delete product?") },
+            title = { Text("Delete listing?") },
             text = {
-                Text(
-                    "\"${product.productName.ifBlank { "This product" }}\" from ${product.vendorName ?: "this vendor"} will be removed from the market."
-                )
+                Column {
+                    Text("\"${product.productName.ifBlank { "This listing" }}\"")
+                    Text("Dealer: ${product.vendorName ?: "this vendor"}")
+                    Text("Content ID: ${product.id}")
+                    Spacer(Modifier.height(8.dp))
+                    reasons.forEach { option ->
+                        TextButton(onClick = { reason = option }) {
+                            Text(if (reason == option) "✓ $option" else option)
+                        }
+                    }
+                    TextButton(onClick = { notify = !notify }) {
+                        Text(if (notify) "Notify dealer about this action" else "Do not notify dealer")
+                    }
+                }
             }
         )
     }
@@ -180,10 +305,13 @@ fun AdminProductsScreen(
                         AdminProductCard(
                             product,
                             onDelete = { pendingDelete = product },
+                            onHide = { viewModel.hide(product.id, "Other", true) },
+                            onRestore = { viewModel.restore(product.id, true) },
                             onEditDate = {
                                 dateText = product.stockDate
                                 editingDate = product
-                            }
+                            },
+                            onEdit = { editingListing = product }
                         )
                     }
                 }
@@ -196,7 +324,10 @@ fun AdminProductsScreen(
 private fun AdminProductCard(
     product: AdminProductData,
     onDelete: () -> Unit,
-    onEditDate: () -> Unit
+    onHide: () -> Unit,
+    onRestore: () -> Unit,
+    onEditDate: () -> Unit,
+    onEdit: () -> Unit
 ) {
     val active = product.status == 1
     Card(
@@ -259,6 +390,7 @@ private fun AdminProductCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMuted
                 )
+                TextButton(onClick = onEdit) { Text("Edit listing") }
                 TextButton(onClick = onEditDate) { Text("Change date") }
             }
             Column(horizontalAlignment = Alignment.End) {
@@ -270,6 +402,8 @@ private fun AdminProductCard(
                         labelColor = if (active) SuccessGreen else ErrorRed
                     )
                 )
+                TextButton(onClick = onHide) { Text("Hide") }
+                TextButton(onClick = onRestore) { Text("Restore") }
                 IconButton(onClick = onDelete) {
                     Icon(Icons.Default.Delete, contentDescription = "Delete", tint = ErrorRed)
                 }

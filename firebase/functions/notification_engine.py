@@ -435,8 +435,14 @@ def _ensure_eligible_at(vendor: dict) -> datetime:
 def run_scheduled_jobs(now: datetime | None = None) -> dict:
     moment = now or _now()
     local = _ist(moment)
-    sent = {"lot_reminders": 0, "requirement_reminders": 0, "unread": 0, "summary": 0, "queued": 0}
+    sent = {"lot_reminders": 0, "requirement_reminders": 0, "unread": 0, "summary": 0, "queued": 0, "official": 0}
     _flush_queue(moment, sent)
+    try:
+        from official_messages import process_due
+
+        sent["official"] = process_due()
+    except Exception:
+        sent["official"] = 0
     vendors = _active_vendors()
     if local.hour == 11:
         for vendor in vendors:

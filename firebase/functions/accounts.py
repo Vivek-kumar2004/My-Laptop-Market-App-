@@ -196,6 +196,10 @@ def _identity_keys(username, mobile, email, shop) -> list[tuple[str, str, str]]:
     keys = []
     if _text(username):
         keys.append(("username", _text(username).lower(), "The username has already been taken."))
+    from official_account import reserved_username
+
+    if reserved_username(username):
+        keys.append(("username", _text(username).lower(), "This username is reserved."))
     if _mobile_key(mobile):
         keys.append(("mobile", _mobile_key(mobile), "The mobile has already been taken."))
     if _text(email):
@@ -303,6 +307,10 @@ def username_available(username: str = "", shop: str = "") -> dict:
             "username": base,
             "message": "Use 4–20 letters, numbers, dots or underscores.",
         }
+    from official_account import reserved_username
+
+    if reserved_username(base) or reserved_username(requested):
+        return {"ok": False, "available": False, "username": base, "message": "This username is reserved."}
     if not _taken("username", base):
         return {"ok": True, "available": True, "username": base, "suggestion": base, "message": "Username is available."}
     for index in range(2, 100):
@@ -406,6 +414,10 @@ def _create_vendor_after_google(body: dict) -> dict:
         return {"success": False, "message": "Password must be at least 6 characters."}
     if _taken("email", email):
         return {"success": False, "message": "The email has already been taken."}
+    from official_account import reserved_username
+
+    if reserved_username(username):
+        return {"success": False, "message": "This username is reserved."}
     if _taken("username", username):
         return {"success": False, "message": "The username has already been taken."}
     if _taken("mobile", mobile):
@@ -650,6 +662,10 @@ def register(body: dict) -> dict:
         return {"success": False, "message": "Username must be 4–20 letters, numbers, dots or underscores."}
     if len(password) < 6:
         return {"success": False, "message": "Password must be at least 6 characters."}
+    from official_account import reserved_username
+
+    if reserved_username(username):
+        return {"success": False, "message": "This username is reserved."}
     if _taken("username", username):
         return {"success": False, "message": "The username has already been taken."}
     if _taken("mobile", mobile):

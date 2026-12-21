@@ -2452,7 +2452,9 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
     var draft by remember(dealerId) { mutableStateOf(store.messageDrafts[dealerId.orEmpty()].orEmpty()) }
     var conversationQuery by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
+    var openConversation by remember { mutableStateOf<Conversation?>(null) }
     val contactId = dealerId?.toIntOrNull()
+    val officialLogo = "https://storage.googleapis.com/mylaptopmarket-app-web/images/mylaptoplogo.png"
     val title = when {
         dealerId == null -> "Message"
         contactId == null -> store.dealer(dealerId).name
@@ -2473,6 +2475,10 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
             repo.getChat(vendorId, contactId)
                 .onSuccess { thread = it }
                 .onFailure { error = dealerSafeError(it.message) }
+            repo.getConversations(vendorId).onSuccess { rows ->
+                conversations = rows
+                openConversation = rows.firstOrNull { it.contact_id == contactId }
+            }
         }
         loading = false
     }
@@ -2484,13 +2490,14 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SheetHeader(if (contactId == null) "Messages" else header) { store.back() }
-                if (contactId != null && store.dealer(dealerId.orEmpty()).verified) GstBlueTick()
+                if (contactId != null && (openConversation?.is_official == 1 || openConversation?.official_verified == 1)) GstBlueTick()
+                else if (contactId != null && store.dealer(dealerId.orEmpty()).verified) GstBlueTick()
             }
         }
         val vendor = session
         val notices = remember { com.mylaptopmarket.repository.ApiNotificationRepository() }
         val scope = rememberCoroutineScope()
-        if (contactId != null && vendor != null) {
+        if (contactId != null && vendor != null && openConversation?.is_official != 1) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ChoiceChip("Mute", false) {
                     scope.launch {
@@ -2541,6 +2548,11 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
                     LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                         items(visible, key = { it.contact_id }) { conversation ->
                             val dealer = store.dealer(conversation.contact_id.toString())
+                            val official = conversation.is_official == 1 || conversation.official_verified == 1
+                            val logoDealer = dealer.copy(
+                                name = conversation.contact_name,
+                                logoUrl = conversation.contact_logo_url?.ifBlank { null } ?: if (official) officialLogo else dealer.logoUrl,
+                            )
                             Row(
                                 Modifier
                                     .fillMaxWidth()
@@ -2551,15 +2563,18 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                DealerLogo(dealer.copy(name = conversation.contact_name), 44.dp)
+                                DealerLogo(logoDealer, 44.dp)
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(conversation.contact_name, fontWeight = FontWeight.Bold, color = PreviewColor.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                        if (dealer.verified) {
+                                        if (official || dealer.verified) {
                                             Spacer(Modifier.width(4.dp))
                                             GstBlueTick()
                                         }
+                                    }
+                                    if (official) {
+                                        Text(conversation.account_label?.ifBlank { "Official Account" } ?: "Official Account", color = PreviewColor.Blue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                     Text(
                                         conversation.last_message.ifBlank { "No message yet" },
@@ -2653,11 +2668,22 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
                             message.message,
                             mine = message.sender_id == vendor.id,
                             time = message.created_at.replace('T', ' ').take(16),
+                            imageUrl = message.image_url,
+                            pdfUrl = message.pdf_url,
+                            appLink = message.app_link,
+                            productId = message.product_id,
                         )
                     }
                 }
                 if (error.isNotBlank()) Text(error, color = PreviewColor.Danger, modifier = Modifier.padding(horizontal = 16.dp))
-                Row(
+                val repliesAllowed = openConversation?.replies_allowed != false
+                if (!repliesAllowed) {
+                    Text(
+                        "This announcement is read-only.",
+                        color = PreviewColor.Muted,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                } else Row(
                     Modifier
                         .fillMaxWidth()
                         .padding(8.dp),
@@ -3012,7 +3038,15 @@ private fun InfoCard(title: String, body: String, action: String, onClick: () ->
 }
 
 @Composable
-private fun Bubble(text: String, mine: Boolean, time: String = "") {
+private fun Bubble(
+    text: String,
+    mine: Boolean,
+    time: String = "",
+    imageUrl: String? = null,
+    pdfUrl: String? = null,
+    appLink: String? = null,
+    productId: Int? = null,
+) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
         Text(
             text,
@@ -3030,6 +3064,22 @@ private fun Bubble(text: String, mine: Boolean, time: String = "") {
                 .background(if (mine) Color(0xFF1A73E8) else Color(0xFFF1F3F4))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         )
+        if (!imageUrl.isNullOrBlank()) {
+            coil3.compose.AsyncImage(
+                model = imageUrl,
+                contentDescription = "Message image",
+                modifier = Modifier.widthIn(max = 220.dp).padding(top = 6.dp).clip(RoundedCornerShape(12.dp)),
+            )
+        }
+        if (!pdfUrl.isNullOrBlank()) {
+            Text("Open PDF", color = PreviewColor.Blue, modifier = Modifier.padding(top = 4.dp).clickable { com.mylaptopmarket.util.openUrl(pdfUrl) })
+        }
+        if (!appLink.isNullOrBlank()) {
+            Text("Open link", color = PreviewColor.Blue, modifier = Modifier.padding(top = 4.dp).clickable { com.mylaptopmarket.util.openUrl(appLink) })
+        }
+        if (productId != null && productId > 0) {
+            Text("Listing #$productId", color = PreviewColor.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        }
         if (time.isNotBlank()) {
             Text(time, color = PreviewColor.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp, start = 4.dp, end = 4.dp))
         }

@@ -63,6 +63,8 @@ def feed(vendor_id: int) -> dict:
     mine = {}
     for row in _rows():
         status = _text(row.get("status")) or "active"
+        if status in {"hidden", "deleted"} or row.get("deleted_at"):
+            continue
         key, display = group_key(row)
         if status == "active" and int(row.get("vendor_id") or 0) == vendor_id and vendor_id:
             mine[key] = int(row.get("id") or 0)
