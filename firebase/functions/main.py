@@ -910,7 +910,11 @@ def api(req: Request) -> Response:
         return _json(payload, status)
 
     if req.method == "GET" and path == "/api/admin/products":
-        return _json(admin_products())
+        from admin_content_web import filter_admin_listings
+
+        payload = admin_products()
+        payload["data"] = filter_admin_listings(payload.get("data") or [], req.args.get("filter") or "all")
+        return _json(payload)
 
     product_detail_match = re.fullmatch(r"/api/admin/products/(\d+)", path)
     if req.method == "GET" and product_detail_match:

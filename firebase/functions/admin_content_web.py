@@ -45,26 +45,72 @@ def _reasons_select(name: str = "reason") -> str:
     return f'<select name="{name}">{options}</select>'
 
 
+def listing_preview(name: str, limit: int = 80) -> str:
+    text = " ".join(_text(name).split())
+    if len(text) <= limit:
+        return text
+    return text[: max(1, limit - 1)].rstrip() + "…"
+
+
+def _listing_status(row: dict) -> str:
+    status = _text(row.get("moderation_status")).lower()
+    if status:
+        return status
+    return "active" if int(row.get("status") or 0) == 1 else "hidden"
+
+
+def _is_deleted_listing(row: dict) -> bool:
+    return _listing_status(row) == "deleted" or bool(row.get("deleted_at"))
+
+
+def filter_admin_listings(rows, selected: str = "current") -> list:
+    chosen = _text(selected).lower() or "current"
+    visible = []
+    for row in rows or []:
+        status = _listing_status(row)
+        deleted = _is_deleted_listing(row)
+        if chosen == "all":
+            visible.append(row)
+        elif chosen == "deleted":
+            if deleted:
+                visible.append(row)
+        elif chosen == "hidden":
+            if status == "hidden" and not deleted:
+                visible.append(row)
+        elif not deleted:
+            visible.append(row)
+    return visible
+
+
+def delete_confirm_script(product_id: int) -> str:
+    return f"return confirm('Remove listing #{int(product_id)} from the marketplace?');"
+
+
+def delete_notice(product_id: int) -> str:
+    return f"Listing #{int(product_id)} was removed from the marketplace."
+
+
 def products_page(req) -> Response:
     guest = _need(req)
     if guest is not None:
         return guest
-    rows = admin_products().get("data") or []
+    selected = _text(req.args.get("filter") if req.args else "") or "current"
+    rows = filter_admin_listings(admin_products().get("data") or [], selected)
     body_rows = []
     for row in rows:
         product_id = int(row.get("id") or 0)
-        status = _text(row.get("moderation_status")) or ("active" if int(row.get("status") or 0) == 1 else "hidden")
+        status = _listing_status(row)
         actions = (
             f'<a class="btn" href="/api/admin/products/{product_id}">View</a>'
             f'<a class="btn" href="/api/admin/products/{product_id}/edit">Edit</a>'
             f'<form method="post" action="/api/admin/products/{product_id}/hide"><button type="submit">Hide</button></form>'
             f'<form method="post" action="/api/admin/products/{product_id}/restore"><button type="submit">Restore</button></form>'
-            f'<form method="post" action="/api/admin/products/{product_id}/delete" onsubmit="return confirm(\'Remove listing #{product_id} {html.escape(_text(row.get("product_name")))} from {html.escape(_text(row.get("vendor_name")))}?\');">{_reasons_select()}<button type="submit">Delete</button></form>'
+            f'<form method="post" action="/api/admin/products/{product_id}/delete" onsubmit="{html.escape(delete_confirm_script(product_id))}">{_reasons_select()}<button type="submit">Delete</button></form>'
         )
         body_rows.append(
             "<tr>"
             f"<td>{product_id}</td>"
-            f"<td>{html.escape(_text(row.get('product_name')))}</td>"
+            f"<td>{html.escape(listing_preview(row.get('product_name')))}</td>"
             f"<td>{html.escape(_text(row.get('vendor_name')))}</td>"
             f"<td>{html.escape(_text(row.get('category')))}</td>"
             f"<td>{html.escape(str(row.get('price') or ''))}</td>"
@@ -73,9 +119,18 @@ def products_page(req) -> Response:
             "</tr>"
         )
     empty = '<tr><td colspan="7">No dealer posts found</td></tr>' if not body_rows else ""
+    filters = (
+        '<p>'
+        '<a class="btn" href="/api/admin/products">Current posts</a> '
+        '<a class="btn" href="/api/admin/products?filter=hidden">Hidden</a> '
+        '<a class="btn" href="/api/admin/products?filter=deleted">Deleted</a> '
+        '<a class="btn" href="/api/admin/products?filter=all">All</a>'
+        "</p>"
+    )
     body = f"""
 <h2>Dealer posts</h2>
 {_notice(req)}
+{filters}
 <p class="muted">View, edit, hide, restore, or delete stock listings. Soft delete keeps the record for restore.</p>
 <table class="admin-table">
 <thead><tr><th>ID</th><th>Listing</th><th>Dealer</th><th>Category</th><th>Price</th><th>Status</th><th>Actions</th></tr></thead>
@@ -121,7 +176,7 @@ def product_view_page(req, product_id: int) -> Response:
 <label><input type="checkbox" name="notify" value="1"> Notify dealer about this action</label>
 <button type="submit">Restore</button>
 </form>
-<form method="post" action="/api/admin/products/{product_id}/delete" onsubmit="return confirm('Remove listing #{product_id} ({html.escape(_text(row.get("product_name")))}) from {html.escape(_text(row.get("vendor_name")))}?');">
+<form method="post" action="/api/admin/products/{product_id}/delete" onsubmit="{html.escape(delete_confirm_script(product_id))}">
 <label>Deletion reason</label>{_reasons_select()}
 <label><input type="checkbox" name="notify" value="1"> Notify dealer about this action</label>
 <button type="submit">Delete listing</button>
@@ -236,7 +291,8 @@ def product_delete(req, product_id: int) -> Response:
     notify = bool(req.form and req.form.get("notify"))
     payload, status = soft_delete_product(product_id, _admin(req), reason=reason, notify=notify)
     key = "notice" if status < 400 and payload.get("success") else "error"
-    return _redirect("/api/admin/products?" + key + "=" + urllib.parse.quote(payload.get("message") or "Done"))
+    message = delete_notice(product_id) if status < 400 and payload.get("success") else (payload.get("message") or "Done")
+    return _redirect("/api/admin/products?" + key + "=" + urllib.parse.quote(message))
 
 
 def product_permanent_delete(req, product_id: int) -> Response:
@@ -267,7 +323,7 @@ def requirements_page(req) -> Response:
             f'<td class="admin-actions">'
             f'<form method="post" action="/api/admin/requirements/{rid}/hide"><button type="submit">Hide</button></form>'
             f'<form method="post" action="/api/admin/requirements/{rid}/restore"><button type="submit">Restore</button></form>'
-            f'<form method="post" action="/api/admin/requirements/{rid}/delete" onsubmit="return confirm(\'Remove requirement #{rid} {html.escape(_text(row.get("title")))} from {html.escape(_text(row.get("vendor_name")))}?\');">'
+            f'<form method="post" action="/api/admin/requirements/{rid}/delete" onsubmit="return confirm(\'Remove requirement #{rid}?\');">'
             f'{_reasons_select()}<label><input type="checkbox" name="notify" value="1"> Notify dealer</label><button type="submit">Delete</button></form>'
             "</td></tr>"
         )
@@ -320,7 +376,7 @@ def shorts_page(req) -> Response:
             f'<td class="admin-actions">'
             f'<form method="post" action="/api/admin/shorts/{sid}/hide"><button type="submit">Hide</button></form>'
             f'<form method="post" action="/api/admin/shorts/{sid}/restore"><button type="submit">Restore</button></form>'
-            f'<form method="post" action="/api/admin/shorts/{sid}/delete" onsubmit="return confirm(\'Remove short {sid} {html.escape(title)} from {html.escape(_text(row.get("vendor_name")))}?\');">'
+            f'<form method="post" action="/api/admin/shorts/{sid}/delete" onsubmit="return confirm(\'Remove short {sid}?\');">'
             f'{_reasons_select()}<label><input type="checkbox" name="notify" value="1"> Notify dealer</label><button type="submit">Delete</button></form>'
             "</td></tr>"
         )

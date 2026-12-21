@@ -214,7 +214,7 @@ def soft_delete_product(product_id: int, admin: dict | None, reason: str = "", n
                 "reason": _reason(reason),
             },
         )
-    return {"success": True, "message": f'Listing "{name}" was removed from the marketplace.'}, 200
+    return {"success": True, "message": f"Listing #{product_id} was removed from the marketplace."}, 200
 
 
 def permanent_delete_product(product_id: int, admin: dict | None, confirm: str = "") -> tuple[dict, int]:
