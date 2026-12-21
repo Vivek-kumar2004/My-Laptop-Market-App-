@@ -2469,6 +2469,7 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
                 .onSuccess {
                     conversations = it
                     store.unreadMessages = it.sumOf { row -> row.unread_count.coerceAtLeast(0) }
+                    store.officialSupportId = it.firstOrNull { row -> row.is_official == 1 || row.official_verified == 1 }?.contact_id
                 }
                 .onFailure { error = dealerSafeError(it.message) }
         } else {
@@ -2532,13 +2533,16 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
                 } else if (conversations.isEmpty()) {
                     Page {
                         if (error.isNotBlank()) Note(error)
-                        EmptyState("No messages yet", "Chats with other dealers will show here.", "Refresh") {
-                            reload += 1
+                        EmptyState("No messages yet", "Contact My Laptop Market support or chat with other dealers.", "Contact Support") {
+                            store.openOfficialSupport()
                         }
                     }
                 } else {
                     Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                         SearchField(conversationQuery, store.t("Search conversations", "बातचीत खोजें")) { conversationQuery = it }
+                    }
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        ChoiceChip("Contact Support", false) { store.openOfficialSupport() }
                     }
                     val visible = conversations.filter {
                         conversationQuery.isBlank() ||

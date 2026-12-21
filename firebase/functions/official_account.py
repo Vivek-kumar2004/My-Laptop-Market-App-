@@ -181,10 +181,5 @@ def set_thread_settings(dealer_id: int, replies_allowed: bool, campaign_id: str 
 
 
 def replies_allowed_for(dealer_id: int, contact_id: int) -> bool:
-    official_id = official_vendor_id()
-    if official_id <= 0:
-        return True
-    if int(contact_id) != official_id and int(dealer_id) != official_id:
-        return True
-    dealer = int(dealer_id) if int(contact_id) == official_id else int(contact_id)
-    return bool(thread_settings(dealer).get("replies_allowed", True))
+    # Dealers can always contact official support. Announcement copy stays labelled official.
+    return True

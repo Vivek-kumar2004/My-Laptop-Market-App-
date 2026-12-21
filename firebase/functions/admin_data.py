@@ -1,0 +1,574 @@
+from __future__ import annotations
+
+import time
+from datetime import datetime, timedelta, timezone
+
+from firebase_admin import firestore
+
+IST = timezone(timedelta(hours=5, minutes=30))
+_CACHE: dict = {"at": 0.0, "payload": None}
+CACHE_SECONDS = 20
+
+
+def _text(value) -> str:
+    if value is None:
+        return ""
+    return str(value).strip()
+
+
+def _int(value) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _stamp(value) -> str:
+    text = _text(value).replace("Z", "").replace("T", " ")
+    return text[:19]
+
+
+def _parse(value) -> datetime | None:
+    text = _stamp(value)
+    if not text:
+        return None
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(text[:19] if fmt.endswith("%S") else text[:10], fmt).replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+    return None
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def ist_label(value) -> str:
+    parsed = _parse(value)
+    if parsed is None:
+        return _text(value) or "—"
+    return parsed.astimezone(IST).strftime("%d %b %Y, %I:%M %p IST")
+
+
+def date_window(preset: str, start: str = "", end: str = "") -> tuple[datetime | None, datetime | None]:
+    now = datetime.now(IST)
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    preset = _text(preset).lower() or "last_30"
+    if preset == "today":
+        return today.astimezone(timezone.utc), now.astimezone(timezone.utc)
+    if preset == "yesterday":
+        start_dt = today - timedelta(days=1)
+        return start_dt.astimezone(timezone.utc), today.astimezone(timezone.utc)
+    if preset == "last_7":
+        return (today - timedelta(days=6)).astimezone(timezone.utc), now.astimezone(timezone.utc)
+    if preset == "this_month":
+        return today.replace(day=1).astimezone(timezone.utc), now.astimezone(timezone.utc)
+    if preset == "custom":
+        start_dt = _parse(start)
+        end_dt = _parse(end)
+        if start_dt and end_dt:
+            return start_dt, end_dt + timedelta(days=1)
+    return (today - timedelta(days=29)).astimezone(timezone.utc), now.astimezone(timezone.utc)
+
+
+def _in_window(value, start: datetime | None, end: datetime | None) -> bool:
+    parsed = _parse(value)
+    if parsed is None or start is None or end is None:
+        return False
+    return start <= parsed < end
+
+
+def _logo(vendor: dict) -> str:
+    return _text(vendor.get("logo_url") or vendor.get("logo")) or "https://storage.googleapis.com/mylaptopmarket-app-web/images/refurbit-logo.jpg"
+
+
+def _official_id() -> int:
+    try:
+        from official_account import official_vendor_id
+
+        return official_vendor_id()
+    except Exception:
+        return 0
+
+
+def _load_snapshot() -> dict:
+    now = time.time()
+    if _CACHE["payload"] is not None and now - float(_CACHE["at"] or 0) < CACHE_SECONDS:
+        return _CACHE["payload"]
+    client = firestore.client()
+    official_id = _official_id()
+    vendors = []
+    for doc in client.collection("vendors").stream():
+        row = doc.to_dict() or {}
+        vendor_id = _int(row.get("id") or doc.id)
+        if vendor_id <= 0 or vendor_id == official_id or _int(row.get("is_official")) == 1:
+            continue
+        created = getattr(doc, "create_time", None)
+        created_at = _stamp(row.get("created_at"))
+        if not created_at and created is not None:
+            try:
+                created_at = created.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            except Exception:
+                created_at = _stamp(created)
+        row["id"] = vendor_id
+        row["_created_at"] = created_at
+        vendors.append(row)
+
+    products = [(doc.to_dict() or {}) for doc in client.collection("products").stream()]
+    requirements = [(doc.to_dict() or {}) for doc in client.collection("requirements").stream()]
+    shorts = [(doc.to_dict() or {}) for doc in client.collection("shorts").stream()]
+    invoices = [(doc.to_dict() or {}) for doc in client.collection("invoices").stream()]
+    messages = [(doc.to_dict() or {}) for doc in client.collection("messages").stream()]
+    tokens = [(doc.to_dict() or {}) for doc in client.collection("vendor_push_tokens").stream()]
+    warnings = [(doc.to_dict() or {}) for doc in client.collection("dealer_warnings").stream()]
+    inquiries = [(doc.to_dict() or {}) for doc in client.collection("inquiries").stream()]
+    threads = {}
+    for doc in client.collection("official_threads").stream():
+        threads[doc.id] = doc.to_dict() or {}
+
+    stock_count: dict[int, int] = {}
+    active_stock = 0
+    reported = 0
+    for row in products:
+        vendor_id = _int(row.get("vendor_id"))
+        deleted = _text(row.get("moderation_status")).lower() == "deleted" or bool(row.get("deleted_at"))
+        if not deleted:
+            stock_count[vendor_id] = stock_count.get(vendor_id, 0) + 1
+            if _int(row.get("status")) == 1 and _text(row.get("moderation_status")).lower() not in {"hidden", "deleted"}:
+                active_stock += 1
+        if _text(row.get("moderation_status")).lower() in {"reported", "flagged"} or row.get("reported"):
+            reported += 1
+
+    req_count: dict[int, int] = {}
+    active_requirements = 0
+    for row in requirements:
+        vendor_id = _int(row.get("vendor_id"))
+        req_count[vendor_id] = req_count.get(vendor_id, 0) + 1
+        if _text(row.get("status")).lower() in {"", "active"}:
+            active_requirements += 1
+
+    short_count: dict[int, int] = {}
+    for row in shorts:
+        short_count[_int(row.get("vendor_id"))] = short_count.get(_int(row.get("vendor_id")), 0) + 1
+
+    last_message: dict[int, str] = {}
+    unread_support = 0
+    open_support = 0
+    official_id = official_id or _official_id()
+    support_contacts = set()
+    for row in messages:
+        sender = _int(row.get("sender_id"))
+        receiver = _int(row.get("receiver_id"))
+        stamp = _stamp(row.get("created_at"))
+        for vendor_id in (sender, receiver):
+            if vendor_id and vendor_id != official_id and stamp > last_message.get(vendor_id, ""):
+                last_message[vendor_id] = stamp
+        if official_id and sender != official_id and receiver == official_id:
+            support_contacts.add(sender)
+            if _int(row.get("is_read")) == 0:
+                unread_support += 1
+    for dealer_id in support_contacts:
+        status = _text((threads.get(str(dealer_id)) or {}).get("status") or "open")
+        if status != "resolved":
+            open_support += 1
+
+    platforms: dict[int, set[str]] = {}
+    versions: dict[int, str] = {}
+    token_seen: dict[int, str] = {}
+    for row in tokens:
+        vendor_id = _int(row.get("vendor_id"))
+        platform = _text(row.get("platform")).lower() or "ios"
+        platforms.setdefault(vendor_id, set()).add(platform)
+        if _text(row.get("app_version")):
+            versions[vendor_id] = _text(row.get("app_version"))
+        seen = _stamp(row.get("updated_at") or row.get("created_at"))
+        if seen > token_seen.get(vendor_id, ""):
+            token_seen[vendor_id] = seen
+
+    warn_count: dict[int, int] = {}
+    for row in warnings:
+        warn_count[_int(row.get("dealer_id"))] = warn_count.get(_int(row.get("dealer_id")), 0) + 1
+
+    dealers = []
+    for vendor in vendors:
+        vendor_id = _int(vendor.get("id"))
+        last_active = max(
+            [stamp for stamp in (token_seen.get(vendor_id), last_message.get(vendor_id), _stamp(vendor.get("last_active"))) if stamp],
+            default="",
+        )
+        dealers.append(
+            {
+                "id": vendor_id,
+                "shop_name": _text(vendor.get("shop_name")),
+                "username": _text(vendor.get("username")),
+                "mobile": _text(vendor.get("mobile")),
+                "email": _text(vendor.get("email")),
+                "location": _text(vendor.get("location")),
+                "state": _text(vendor.get("state")),
+                "gstin": _text(vendor.get("gstin")),
+                "gst_verified": _int(vendor.get("gst_verified")),
+                "status": _int(vendor.get("status")),
+                "logo": _logo(vendor),
+                "cover": _text(vendor.get("shop_photo") or vendor.get("shop_photo_url")),
+                "contact_person": _text(vendor.get("contact_person")),
+                "created_at": vendor.get("_created_at") or "",
+                "last_active": last_active,
+                "stock_count": stock_count.get(vendor_id, 0),
+                "requirements_count": req_count.get(vendor_id, 0),
+                "shorts_count": short_count.get(vendor_id, 0),
+                "warning_count": warn_count.get(vendor_id, 0) or (1 if _text(vendor.get("admin_warning")) else 0),
+                "platforms": sorted(platforms.get(vendor_id) or []),
+                "app_version": versions.get(vendor_id, ""),
+                "admin_warning": _text(vendor.get("admin_warning")),
+                "subscription_end": _text(vendor.get("subscription_end")),
+            }
+        )
+
+    payload = {
+        "dealers": dealers,
+        "products": products,
+        "requirements": requirements,
+        "shorts": shorts,
+        "invoices": invoices,
+        "messages": messages,
+        "tokens": tokens,
+        "warnings": warnings,
+        "inquiries": inquiries,
+        "threads": threads,
+        "active_stock": active_stock,
+        "active_requirements": active_requirements,
+        "unread_support": unread_support,
+        "open_support": open_support,
+        "reported": reported,
+        "official_id": official_id,
+    }
+    _CACHE["at"] = now
+    _CACHE["payload"] = payload
+    return payload
+
+
+def invalidate() -> None:
+    _CACHE["payload"] = None
+    _CACHE["at"] = 0.0
+
+
+def sidebar_counts() -> dict:
+    data = _load_snapshot()
+    pending_gst = sum(1 for row in data["dealers"] if row["gstin"] and not row["gst_verified"])
+    new_inquiries = sum(1 for row in data["inquiries"] if _text(row.get("status")) == "new")
+    return {
+        "unread_support": data["unread_support"],
+        "pending_gst": pending_gst,
+        "new_inquiries": new_inquiries,
+        "open_warnings": sum(1 for row in data["warnings"] if _text(row.get("status") or "sent") != "acknowledged"),
+    }
+
+
+def dealer_by_id(dealer_id: int) -> dict | None:
+    for row in _load_snapshot()["dealers"]:
+        if row["id"] == int(dealer_id):
+            return row
+    return None
+
+
+def filter_dealers(args: dict | None = None) -> list[dict]:
+    args = args or {}
+    rows = list(_load_snapshot()["dealers"])
+    query = _text(args.get("q")).lower()
+    status = _text(args.get("status"))
+    gst = _text(args.get("gst"))
+    city = _text(args.get("city")).lower()
+    state = _text(args.get("state")).lower()
+    platform = _text(args.get("platform")).lower()
+    version = _text(args.get("version"))
+    flag = _text(args.get("filter"))
+    now = _now()
+
+    def inactive_for(row, days: int) -> bool:
+        parsed = _parse(row.get("last_active"))
+        if parsed is None:
+            return False
+        return parsed < now - timedelta(days=days)
+
+    filtered = []
+    for row in rows:
+        blob = " ".join(
+            [row["shop_name"], row["username"], str(row["id"]), row["mobile"], row["email"], row["gstin"], row["location"]]
+        ).lower()
+        if query and query not in blob:
+            continue
+        if status == "active" and row["status"] != 1:
+            continue
+        if status == "inactive" and row["status"] == 1:
+            continue
+        if gst == "verified" and not row["gst_verified"]:
+            continue
+        if gst == "unverified" and row["gst_verified"]:
+            continue
+        if city and city not in row["location"].lower():
+            continue
+        if state and state not in row["state"].lower():
+            continue
+        if platform and platform not in row["platforms"]:
+            continue
+        if version and version != row["app_version"]:
+            continue
+        if flag == "verified" and not row["gst_verified"]:
+            continue
+        if flag == "unverified" and row["gst_verified"]:
+            continue
+        if flag == "recent":
+            created = _parse(row.get("created_at"))
+            if created is None or created < now - timedelta(days=7):
+                continue
+        if flag == "no_stock" and row["stock_count"]:
+            continue
+        if flag == "no_requirements" and row["requirements_count"]:
+            continue
+        if flag == "inactive_7" and not inactive_for(row, 7):
+            continue
+        if flag == "inactive_30" and not inactive_for(row, 30):
+            continue
+        if flag == "warned" and not row["warning_count"]:
+            continue
+        if flag == "suspended" and row["status"] == 1:
+            continue
+        filtered.append(row)
+
+    sort = _text(args.get("sort") or "shop_name")
+    reverse = _text(args.get("dir")) == "desc"
+    filtered.sort(key=lambda row: _text(row.get(sort)).lower() if isinstance(row.get(sort), str) else row.get(sort) or 0, reverse=reverse)
+    return filtered
+
+
+def paginate(rows: list, page: int, size: int = 25) -> tuple[list, int, int]:
+    page = max(1, int(page or 1))
+    size = min(100, max(10, int(size or 25)))
+    total = len(rows)
+    start = (page - 1) * size
+    return rows[start : start + size], total, page
+
+
+def analytics(preset: str = "last_30", start: str = "", end: str = "") -> dict:
+    data = _load_snapshot()
+    window_start, window_end = date_window(preset, start, end)
+    dealers = data["dealers"]
+    enabled = sum(1 for row in dealers if row["status"] == 1)
+    disabled = len(dealers) - enabled
+    recently_active = 0
+    last_active_known = 0
+    for row in dealers:
+        if row.get("last_active"):
+            last_active_known += 1
+            parsed = _parse(row.get("last_active"))
+            if parsed and parsed >= _now() - timedelta(days=7):
+                recently_active += 1
+    new_today = 0
+    created_known = 0
+    today_start, today_end = date_window("today")
+    for row in dealers:
+        if row.get("created_at"):
+            created_known += 1
+            if _in_window(row.get("created_at"), today_start, today_end):
+                new_today += 1
+
+    def series(rows, field="created_at"):
+        buckets: dict[str, int] = {}
+        known = 0
+        for row in rows:
+            stamp = _stamp(row.get(field) or row.get("listed_on") or row.get("created"))
+            if not stamp:
+                continue
+            known += 1
+            if not _in_window(stamp, window_start, window_end):
+                continue
+            day = stamp[:10]
+            buckets[day] = buckets.get(day, 0) + 1
+        days = []
+        cursor = window_start.astimezone(IST).date() if window_start else datetime.now(IST).date()
+        last = (window_end or _now()).astimezone(IST).date()
+        while cursor <= last:
+            key = cursor.isoformat()
+            days.append({"date": key, "count": buckets.get(key, 0)})
+            cursor += timedelta(days=1)
+        return {"available": known > 0, "points": days[-31:]}
+
+    android = ios = 0
+    versions: dict[str, int] = {}
+    for row in data["tokens"]:
+        platform = _text(row.get("platform")).lower() or "ios"
+        if platform == "android":
+            android += 1
+        else:
+            ios += 1
+        version = _text(row.get("app_version")) or "Unknown"
+        versions[version] = versions.get(version, 0) + 1
+
+    support_volume = series(
+        [row for row in data["messages"] if data["official_id"] in {_int(row.get("sender_id")), _int(row.get("receiver_id"))}]
+    )
+    cards = {
+        "total_dealers": len(dealers),
+        "active_accounts": enabled,
+        "inactive_accounts": disabled,
+        "new_registrations_today": new_today if created_known else None,
+        "gst_verified": sum(1 for row in dealers if row["gst_verified"]),
+        "pending_verifications": sum(1 for row in dealers if row["gstin"] and not row["gst_verified"]),
+        "total_stock": sum(1 for row in data["products"] if _text(row.get("moderation_status")).lower() != "deleted"),
+        "active_stock": data["active_stock"],
+        "total_shorts": len(data["shorts"]),
+        "active_requirements": data["active_requirements"],
+        "unread_support": data["unread_support"],
+        "open_support": data["open_support"],
+        "reported_listings": data["reported"] if data["reported"] else None,
+        "total_invoices": len(data["invoices"]),
+        "recently_active_7d": recently_active if last_active_known else None,
+    }
+    return {
+        "success": True,
+        "cards": cards,
+        "charts": {
+            "registrations": series([{"created_at": row.get("created_at")} for row in dealers]),
+            "stock": series(data["products"]),
+            "requirements": series(data["requirements"]),
+            "marketplace": series(data["products"] + data["requirements"] + data["shorts"]),
+            "support": support_volume,
+            "platforms": {"available": bool(data["tokens"]), "android": android, "ios": ios},
+            "versions": {"available": bool(versions), "items": sorted(versions.items(), key=lambda item: item[1], reverse=True)[:8]},
+        },
+        "window": {"preset": preset, "start": _stamp(window_start), "end": _stamp(window_end)},
+    }
+
+
+def global_search(query: str, limit: int = 8) -> dict:
+    needle = _text(query).lower()
+    if len(needle) < 2:
+        return {"success": True, "groups": []}
+    data = _load_snapshot()
+    groups = []
+
+    dealers = []
+    for row in data["dealers"]:
+        blob = " ".join([row["shop_name"], row["username"], str(row["id"]), row["mobile"], row["email"], row["gstin"]]).lower()
+        if needle not in blob:
+            continue
+        dealers.append(
+            {
+                "title": row["shop_name"] or row["username"],
+                "subtitle": f"@{row['username']} · #{row['id']} · {row['location'] or 'India'} · {'Verified' if row['gst_verified'] else 'Unverified'} · {'Active' if row['status']==1 else 'Inactive'}",
+                "logo": row["logo"],
+                "url": f"/api/admin/dealers/{row['id']}",
+                "message_url": f"/api/admin/official?dealer={row['id']}",
+            }
+        )
+        if len(dealers) >= limit:
+            break
+    if dealers:
+        groups.append({"label": "Dealers", "items": dealers})
+
+    listings = []
+    for row in data["products"]:
+        blob = " ".join([_text(row.get("product_name")), str(row.get("id") or ""), _text(row.get("vendor_name"))]).lower()
+        if needle not in blob:
+            continue
+        listings.append(
+            {
+                "title": _text(row.get("product_name")) or f"Listing #{row.get('id')}",
+                "subtitle": f"Listing #{row.get('id')} · {_text(row.get('vendor_name'))}",
+                "url": f"/api/admin/products/{int(row.get('id') or 0)}",
+            }
+        )
+        if len(listings) >= limit:
+            break
+    if listings:
+        groups.append({"label": "Stock", "items": listings})
+
+    requirements = []
+    for row in data["requirements"]:
+        blob = " ".join([_text(row.get("title") or row.get("product_name") or row.get("requirement")), str(row.get("id") or "")]).lower()
+        if needle not in blob:
+            continue
+        requirements.append(
+            {
+                "title": _text(row.get("title") or row.get("product_name") or f"Requirement #{row.get('id')}"),
+                "subtitle": f"Requirement #{row.get('id')}",
+                "url": "/api/admin/requirements_list",
+            }
+        )
+        if len(requirements) >= limit:
+            break
+    if requirements:
+        groups.append({"label": "Requirements", "items": requirements})
+
+    invoices = []
+    for row in data["invoices"]:
+        blob = " ".join([_text(row.get("invoice_number")), str(row.get("id") or ""), _text(row.get("vendor_name"))]).lower()
+        if needle not in blob:
+            continue
+        invoices.append(
+            {
+                "title": _text(row.get("invoice_number")) or f"Invoice #{row.get('id')}",
+                "subtitle": _text(row.get("vendor_name")),
+                "url": f"/api/admin/invoice/{int(row.get('id') or 0)}",
+            }
+        )
+        if len(invoices) >= limit:
+            break
+    if invoices:
+        groups.append({"label": "Invoices", "items": invoices})
+
+    return {"success": True, "groups": groups, "query": query}
+
+
+def dealer_records(dealer_id: int) -> dict:
+    data = _load_snapshot()
+    dealer = dealer_by_id(dealer_id)
+    products = [row for row in data["products"] if _int(row.get("vendor_id")) == dealer_id]
+    requirements = [row for row in data["requirements"] if _int(row.get("vendor_id")) == dealer_id]
+    shorts = [row for row in data["shorts"] if _int(row.get("vendor_id")) == dealer_id]
+    invoices = [row for row in data["invoices"] if _int(row.get("vendor_id")) == dealer_id]
+    official_id = data["official_id"]
+    official = []
+    peer = []
+    for row in data["messages"]:
+        sender = _int(row.get("sender_id"))
+        receiver = _int(row.get("receiver_id"))
+        if dealer_id not in {sender, receiver}:
+            continue
+        if official_id in {sender, receiver}:
+            official.append(row)
+        else:
+            peer.append(row)
+    official.sort(key=lambda row: _stamp(row.get("created_at")))
+    warnings = [row for row in data["warnings"] if _int(row.get("dealer_id")) == dealer_id]
+    notes = []
+    for doc in firestore.client().collection("admin_notes").where("dealer_id", "==", int(dealer_id)).stream():
+        notes.append(doc.to_dict() or {})
+    notes.sort(key=lambda row: _stamp(row.get("created_at")), reverse=True)
+    timeline = []
+    if dealer and dealer.get("created_at"):
+        timeline.append({"at": dealer["created_at"], "label": "Dealer registered"})
+    for row in products:
+        timeline.append({"at": _stamp(row.get("created_at")), "label": f"Uploaded stock #{row.get('id')} {_text(row.get('product_name'))}"})
+    for row in requirements:
+        timeline.append({"at": _stamp(row.get("created_at")), "label": f"Posted requirement #{row.get('id')}"})
+    for row in warnings:
+        timeline.append({"at": _stamp(row.get("created_at")), "label": f"Warning: {_text(row.get('level'))} · {_text(row.get('category'))}"})
+    for row in official[-20:]:
+        who = "Official message" if _int(row.get("sender_id")) == official_id else "Dealer support message"
+        timeline.append({"at": _stamp(row.get("created_at")), "label": who})
+    timeline = [item for item in timeline if item.get("at")]
+    timeline.sort(key=lambda item: item["at"], reverse=True)
+    return {
+        "dealer": dealer,
+        "products": products,
+        "requirements": requirements,
+        "shorts": shorts,
+        "invoices": invoices,
+        "official": official,
+        "peer": peer,
+        "warnings": warnings,
+        "notes": notes,
+        "timeline": timeline[:80],
+    }

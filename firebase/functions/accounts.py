@@ -473,6 +473,7 @@ def _create_vendor_after_google(body: dict) -> dict:
         "firebase_uid": _text(signup.get("firebase_uid")),
         "auth_provider": "google",
         "profile_complete": True,
+        "created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
     }
     if password:
         vendor["password"] = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
@@ -537,6 +538,7 @@ def create_google_vendor(email: str, firebase_uid: str, display_name: str = "") 
         "firebase_uid": _text(firebase_uid),
         "auth_provider": "google",
         "profile_complete": False,
+        "created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
     }
     firestore.client().collection("vendors").document(str(vendor_id)).set(vendor)
     return {"success": True, "vendor_id": vendor_id, "vendor_row": vendor, "vendor": vendor_payload(vendor)}
@@ -731,6 +733,7 @@ def register(body: dict) -> dict:
         "admin_warning": "",
         "profile_complete": True,
         "auth_provider": "password",
+        "created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
     }
     firestore.client().collection("vendors").document(str(vendor_id)).set(vendor)
     try:

@@ -49,6 +49,56 @@ TEMPLATES = {
             "और भारत भर के डीलरों से जुड़ें।\n\nTeam My Laptop Market"
         ),
     },
+    "first_stock": {
+        "title": "Upload your first stock",
+        "body_en": "Hello {dealerName},\n\nUpload your first stock so other dealers can find {businessName} on My Laptop Market.\n\nTeam My Laptop Market",
+        "body_hi": "नमस्ते {dealerName},\n\nMy Laptop Market पर {businessName} दिखने के लिए अपना पहला स्टॉक अपलोड करें।\n\nTeam My Laptop Market",
+    },
+    "first_requirement": {
+        "title": "Post your first requirement",
+        "body_en": "Hello {dealerName},\n\nPost your first buying requirement so dealers can send matching stock.\n\nTeam My Laptop Market",
+        "body_hi": "नमस्ते {dealerName},\n\nअपनी पहली खरीद आवश्यकता पोस्ट करें ताकि डीलर मैचिंग स्टॉक भेज सकें।\n\nTeam My Laptop Market",
+    },
+    "complete_profile": {
+        "title": "Complete your profile",
+        "body_en": "Hello {dealerName},\n\nPlease complete the {businessName} profile so buyers can trust your shop.\n\nTeam My Laptop Market",
+        "body_hi": "नमस्ते {dealerName},\n\nकृपया {businessName} प्रोफ़ाइल पूरी करें ताकि खरीदार आपकी दुकान पर भरोसा कर सकें।\n\nTeam My Laptop Market",
+    },
+    "complete_gst": {
+        "title": "Complete GST verification",
+        "body_en": "Hello {dealerName},\n\nComplete GST verification for {businessName} to show the verified badge.\n\nTeam My Laptop Market",
+        "body_hi": "नमस्ते {dealerName},\n\nवेरिफाइड बैज के लिए {businessName} का GST सत्यापन पूरा करें।\n\nTeam My Laptop Market",
+    },
+    "first_warning": {
+        "title": "First warning",
+        "body_en": "Hello {dealerName},\n\nThis is a first warning regarding {reason}. Listing {listingId} {productName}.\n\nTeam My Laptop Market",
+        "body_hi": "नमस्ते {dealerName},\n\nयह {reason} के संबंध में पहली चेतावनी है। लिस्टिंग {listingId} {productName}।\n\nTeam My Laptop Market",
+    },
+    "final_warning": {
+        "title": "Final warning",
+        "body_en": "Hello {dealerName},\n\nThis is a final warning regarding {reason}. Please correct this immediately.\n\nTeam My Laptop Market",
+        "body_hi": "नमस्ते {dealerName},\n\nयह {reason} के संबंध में अंतिम चेतावनी है। कृपया इसे तुरंत ठीक करें।\n\nTeam My Laptop Market",
+    },
+    "new_feature": {
+        "title": "New application feature",
+        "body_en": "Hello {dealerName},\n\nA new feature is now available in My Laptop Market.\n\nTeam My Laptop Market",
+        "body_hi": "नमस्ते {dealerName},\n\nMy Laptop Market में एक नई सुविधा उपलब्ध है।\n\nTeam My Laptop Market",
+    },
+    "maintenance": {
+        "title": "Scheduled maintenance",
+        "body_en": "Hello {dealerName},\n\nMy Laptop Market will be under scheduled maintenance. Thank you for your patience.\n\nTeam My Laptop Market",
+        "body_hi": "नमस्ते {dealerName},\n\nMy Laptop Market निर्धारित रखरखाव में रहेगा। आपके धैर्य के लिए धन्यवाद।\n\nTeam My Laptop Market",
+    },
+    "support_ack": {
+        "title": "Support acknowledgement",
+        "body_en": "Hello {dealerName},\n\nWe received your message and our support team will reply shortly.\n\nTeam My Laptop Market",
+        "body_hi": "नमस्ते {dealerName},\n\nहमें आपका संदेश मिल गया है। हमारी सपोर्ट टीम जल्द जवाब देगी।\n\nTeam My Laptop Market",
+    },
+    "support_resolved": {
+        "title": "Support resolved",
+        "body_en": "Hello {dealerName},\n\nYour support conversation has been marked resolved. Reply anytime if you still need help.\n\nTeam My Laptop Market",
+        "body_hi": "नमस्ते {dealerName},\n\nआपकी सपोर्ट बातचीत हल चिह्नित की गई है। मदद चाहिए तो कभी भी जवाब दें।\n\nTeam My Laptop Market",
+    },
     "app_update": {
         "title": "App update",
         "body_en": (
@@ -164,6 +214,14 @@ def resolve_recipients(body: dict) -> list[dict]:
     state = _text(body.get("state")).lower()
     products = {}
     requirements = {}
+    outdated_ids = set()
+    if audience == "outdated":
+        try:
+            from app_update import collect_outdated_targets, load_config
+
+            outdated_ids = {int(item.get("vendor_id") or 0) for item in collect_outdated_targets(load_config(), True)}
+        except Exception:
+            outdated_ids = set()
     if audience in {"never_stock", "never_requirements", "inactive"}:
         for doc in firestore.client().collection("products").stream():
             row = doc.to_dict() or {}
@@ -197,6 +255,15 @@ def resolve_recipients(body: dict) -> list[dict]:
                 continue
         elif audience == "inactive":
             if status == 1:
+                continue
+        elif audience in {"android", "ios"}:
+            platforms = set()
+            for doc in firestore.client().collection("vendor_push_tokens").where("vendor_id", "==", vendor_id).stream():
+                platforms.add(_text((doc.to_dict() or {}).get("platform")).lower() or "ios")
+            if audience not in platforms:
+                continue
+        elif audience == "outdated":
+            if vendor_id not in outdated_ids:
                 continue
         elif audience == "city":
             place = _text(vendor.get("location")).lower()
@@ -282,7 +349,7 @@ def compose(req, admin: dict | None) -> tuple[dict, int]:
     body = _request_body(req)
     action = _text(body.get("action") or "send")
     audience = _text(body.get("audience") or "individual")
-    if audience in {"all", "gst_verified", "non_verified", "never_stock", "never_requirements", "inactive", "city"}:
+    if audience in {"all", "gst_verified", "non_verified", "never_stock", "never_requirements", "inactive", "city", "android", "ios", "outdated"}:
         if action == "send" and not body.get("confirm_broadcast"):
             return {"success": False, "message": "Confirm this broadcast before sending."}, 422
     recipients = resolve_recipients(body)

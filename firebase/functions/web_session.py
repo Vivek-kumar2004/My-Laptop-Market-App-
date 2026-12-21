@@ -199,6 +199,8 @@ def _request_path() -> str:
         path = path[len("/mylaptop") :]
     if host in {"mylaptopmarket.com", "www.mylaptopmarket.com"} and path.startswith("/api/"):
         path = path[len("/api") :]
+    elif path.startswith("/api/admin"):
+        path = path[len("/api") :]
     if not path.startswith("/"):
         path = "/" + path
     return path.rstrip("/") or "/"
@@ -346,6 +348,11 @@ def _page(
     document_html: str | None = None,
 ) -> Response:
     path = _request_path()
+    admin_path = path.startswith("/admin/") or path.startswith("/api/admin/") or path in {"/admin", "/api/admin"}
+    if admin_path and title != "Admin Login":
+        from admin_layout import admin_document
+
+        return admin_document(title, body, status)
     if document_html is not None or title in {
         "Vendor Login",
         "Vendor Register",

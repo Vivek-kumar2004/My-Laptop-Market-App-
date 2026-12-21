@@ -221,6 +221,7 @@ class PreviewStore {
     var notes by mutableStateOf(listOf<Pair<String, String>>())
     var messageNames by mutableStateOf(mapOf<String, String>())
     var unreadMessages by mutableStateOf(0)
+    var officialSupportId by mutableStateOf<Int?>(null)
     var toast by mutableStateOf<String?>(null)
     var menuOpen by mutableStateOf(false)
     var finishProfile by mutableStateOf<FinishProfile?>(null)
@@ -266,6 +267,16 @@ class PreviewStore {
 
     fun show(message: String) {
         toast = message
+    }
+
+    fun openOfficialSupport() {
+        val id = officialSupportId
+        if (id != null) {
+            messageNames = messageNames + (id.toString() to "My Laptop Market")
+            open(PreviewRoute.Messages(id.toString()))
+        } else {
+            tab(PreviewRoute.Messages(null))
+        }
     }
 
     fun retry() {

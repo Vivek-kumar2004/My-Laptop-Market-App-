@@ -47,6 +47,9 @@ def _save(
     version = _text(app_version)
     if version:
         payload["app_version"] = version[:32]
+    from datetime import datetime, timezone
+
+    payload["updated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     firestore.client().collection(collection).document(_doc_id(token)).set(payload, merge=True)
 
 

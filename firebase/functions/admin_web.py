@@ -81,7 +81,9 @@ def _login_form(error: str = "") -> str:
 
 
 def login_page(error: str = "") -> Response:
-    return _page("Admin Login", _login_form(error))
+    from admin_layout import login_document
+
+    return login_document(_login_form(error))
 
 
 def login_auth(req) -> Response:
@@ -98,48 +100,14 @@ def login_auth(req) -> Response:
         {"admin_id": int(admin.get("id") or 0), "username": admin.get("username") or username}
     )
     response = _redirect("dashboard")
-    response.set_cookie(COOKIE, token, max_age=120 * 60, httponly=True, secure=True, samesite="Lax", path="/")
+    response.set_cookie(COOKIE, token, max_age=120 * 60, httponly=True, secure=bool(getattr(req, "is_secure", True)), samesite="Lax", path="/")
     return response
 
 
 def dashboard_page(req) -> Response:
-    session = admin_session(req)
-    if session is None:
-        return _redirect("login")
-    data = (dashboard().get("data") or {})
-    cards = (
-        ("Active vendors", data.get("active_vendors")),
-        ("Inactive vendors", data.get("inactive_vendors")),
-        ("Total vendors", data.get("total_vendors")),
-        ("Products", data.get("total_products")),
-        ("Invoices", data.get("total_invoices")),
-        ("New inquiries", data.get("new_inquiries")),
-        ("Inquiries", data.get("total_inquiries")),
-        ("Active requirements", data.get("active_requirements")),
-        ("Requirements", data.get("total_requirements")),
-    )
-    stats = "".join(
-        f'<div class="stat"><b>{html.escape(str(value if value is not None else 0))}</b>{html.escape(label)}</div>'
-        for label, value in cards
-    )
-    body = f"""
-<h2>Admin Dashboard</h2>
-<p>Signed in as <b>{html.escape(_text(session.get("username")))}</b></p>
-<div class="stats">{stats}</div>
-<a class="btn" href="vendor_list">Vendor list</a>
-<a class="btn" href="products">Dealer posts</a>
-<a class="btn" href="requirements_list">Requirements</a>
-<a class="btn" href="shorts">Shorts</a>
-<a class="btn" href="official">Official Messages</a>
-<a class="btn" href="invoices">Invoices</a>
-<a class="btn" href="inquiries">Business inquiries</a>
-<a class="btn" href="chats">Vendor chats</a>
-<a class="btn" href="app_update">App Update Management</a>
-<a class="btn" href="logout">Logout</a>
-"""
-    from admin_layout import admin_nav, admin_nav_end
+    from admin_crm_web import dashboard_page as crm_dashboard
 
-    return _page("Admin Dashboard", admin_nav("dashboard") + body + admin_nav_end(), wide=True, width="1100px")
+    return crm_dashboard(req)
 
 
 def _need(req) -> Response | None:
@@ -169,13 +137,16 @@ def _notice(req) -> str:
     notice = _text(req.args.get("notice") if req.args else "")
     error = _text(req.args.get("error") if req.args else "")
     if notice:
-        return f'<div class="ok">{html.escape(notice)}</div>'
+        return f'<div class="notice">{html.escape(notice)}</div>'
     if error:
         return f'<div class="error">{html.escape(error)}</div>'
     return ""
 
 
 def vendor_list_page(req) -> Response:
+    from admin_crm_web import dealer_list_page
+
+    return dealer_list_page(req)
     guest = _need(req)
     if guest is not None:
         return guest
@@ -298,7 +269,9 @@ def _vendor_form(mode: str, values: dict, error: str = "", vendor_id: int = 0) -
 <button type="submit">{button}</button>
 </form>
 """
-    return _page(title, body, wide=True)
+    from admin_layout import admin_page
+
+    return admin_page(title, body, "vendor_list")
 
 
 def vendor_add_page(req) -> Response:
@@ -376,7 +349,9 @@ table.vendors a.act {{ display:inline-block; width:auto; margin:0; padding:6px 1
 <tbody>{table}</tbody>
 </table>
 """
-    return _page("Invoices", body, wide=True, width="1100px")
+    from admin_layout import admin_page
+
+    return admin_page("Invoices", "<div class='page-head'><div><h1>Invoices</h1></div></div>" + body, "invoices")
 
 
 def invoice_page(req, invoice_id: int) -> Response:
@@ -429,7 +404,9 @@ table.vendors a.act {{ display:inline-block; width:auto; margin:4px 4px 0 0; pad
 <tbody>{table}</tbody>
 </table>
 """
-    return _page("Vendor chats", body, wide=True, width="1100px")
+    from admin_layout import admin_page
+
+    return admin_page("Vendor chats", body, "chats")
 
 
 def chat_thread_page(req, left_id: int, right_id: int) -> Response:
@@ -465,7 +442,9 @@ def chat_thread_page(req, left_id: int, right_id: int) -> Response:
 <p><a href="/api/admin/chats">All vendor chats</a></p>
 {''.join(bubbles)}
 """
-    return _page("Vendor chat", body, wide=True, width="760px")
+    from admin_layout import admin_page
+
+    return admin_page("Vendor chat", body, "chats")
 
 
 def inquiry_list_page(req) -> Response:
@@ -516,7 +495,9 @@ table.vendors button.danger {{ background:#dc3545; color:#fff; border:0; }}
 <tbody>{table}</tbody>
 </table>
 """
-    return _page("Business Inquiries", body, wide=True, width="1100px")
+    from admin_layout import admin_page
+
+    return admin_page("Business Inquiries", body, "inquiries")
 
 
 def inquiry_detail_page(req, inquiry_id: int) -> Response:
@@ -544,7 +525,9 @@ def inquiry_detail_page(req, inquiry_id: int) -> Response:
 <button class="danger" type="submit" style="background:#dc3545;">Delete</button>
 </form>
 """
-    return _page("Business Inquiry", body, wide=True)
+    from admin_layout import admin_page
+
+    return admin_page("Business Inquiry", body, "inquiries")
 
 
 def inquiry_delete_page(req, inquiry_id: int) -> Response:
@@ -633,7 +616,9 @@ def app_update_page(req) -> Response:
 <p>Preview never sends. Production devices are skipped unless Include production devices is checked.</p>
 <p><a href="dashboard">Back to dashboard</a></p>
 """
-    return _page("App Update Management", body, wide=True)
+    from admin_layout import admin_page
+
+    return admin_page("App Update Management", body, "app_update")
 
 
 def app_update_save(req) -> Response:

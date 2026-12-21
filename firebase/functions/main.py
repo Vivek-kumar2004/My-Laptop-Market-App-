@@ -281,6 +281,11 @@ def _path(req: Request) -> str:
     host = (req.host or "").split(":")[0].lower()
     if host in {"mylaptopmarket.com", "www.mylaptopmarket.com"} and path.startswith("/api/"):
         path = path[len("/api") :]
+    elif path.startswith("/api/admin"):
+        accept = (req.headers.get("Accept") or "").lower()
+        auth = req.headers.get("Authorization") or req.headers.get("X-Admin-Token") or req.args.get("token")
+        if "text/html" in accept and not auth:
+            path = path[len("/api") :]
     if not path.startswith("/"):
         path = "/" + path
     return path.rstrip("/") or "/"
@@ -311,6 +316,58 @@ def api(req: Request) -> Response:
         return admin_login_auth(req)
     if req.method == "GET" and path == "/admin/dashboard":
         return admin_dashboard_page(req)
+    if req.method == "GET" and path == "/admin/analytics":
+        from admin_crm_web import analytics_page
+
+        return analytics_page(req)
+    if req.method == "GET" and path == "/admin/search":
+        from admin_crm_web import search_json
+
+        return search_json(req)
+    if req.method == "GET" and path == "/admin/gst":
+        from admin_crm_web import gst_page
+
+        return gst_page(req)
+    if req.method == "GET" and path == "/admin/activity":
+        from admin_crm_web import activity_page
+
+        return activity_page(req)
+    if req.method == "GET" and path == "/admin/warnings":
+        from admin_crm_web import warnings_page
+
+        return warnings_page(req)
+    if path == "/admin/warnings/new":
+        from admin_crm_web import warning_form_page, warning_send_page
+
+        if req.method == "POST":
+            return warning_send_page(req)
+        return warning_form_page(req)
+    if req.method == "GET" and path == "/admin/audit":
+        from admin_crm_web import audit_page
+
+        return audit_page(req)
+    if req.method == "GET" and path == "/admin/settings":
+        from admin_crm_web import settings_page
+
+        return settings_page(req)
+    if req.method == "GET" and path == "/admin/push":
+        from admin_crm_web import push_page
+
+        return push_page(req)
+    if req.method == "GET" and path == "/admin/dealers.csv":
+        from admin_crm_web import dealer_csv
+
+        return dealer_csv(req)
+    admin_dealer_match = re.fullmatch(r"/admin/dealers/(\d+)", path)
+    if req.method == "GET" and admin_dealer_match:
+        from admin_crm_web import dealer_profile_page
+
+        return dealer_profile_page(req, int(admin_dealer_match.group(1)))
+    admin_dealer_notes = re.fullmatch(r"/admin/dealers/(\d+)/notes", path)
+    if req.method == "POST" and admin_dealer_notes:
+        from admin_crm_web import dealer_note_save
+
+        return dealer_note_save(req, int(admin_dealer_notes.group(1)))
     if req.method == "GET" and path == "/admin/app_update":
         return admin_app_update_page(req)
     if req.method == "POST" and path == "/admin/app_update":
@@ -394,12 +451,23 @@ def api(req: Request) -> Response:
         action = admin_short_action.group(2)
         mapped = "permanent" if action == "permanent-delete" else action
         return short_action(req, admin_short_action.group(1), mapped)
-    if req.method == "GET" and path in {"/admin/official", "/admin/official/compose"}:
+    if req.method == "GET" and path in {"/admin/official", "/admin/official/compose", "/admin/official/inbox"}:
         return official_home(req, "compose")
+    if req.method == "GET" and path == "/admin/official/new":
+        from admin_official_web import new_conversation_page
+
+        return new_conversation_page(req)
+    if req.method == "GET" and path == "/admin/official/poll":
+        from admin_official_web import official_poll
+
+        return official_poll(req)
     if req.method == "GET" and path == "/admin/official/broadcast":
         return official_home(req, "broadcast")
-    if req.method == "GET" and path == "/admin/official/inbox":
-        return official_home(req, "inbox")
+    official_status_match = re.fullmatch(r"/admin/official/inbox/(\d+)/status", path)
+    if req.method == "POST" and official_status_match:
+        from admin_official_web import official_thread_status
+
+        return official_thread_status(req, int(official_status_match.group(1)))
     if req.method == "GET" and path == "/admin/official/scheduled":
         return official_home(req, "scheduled")
     if req.method == "GET" and path == "/admin/official/sent":
@@ -801,6 +869,17 @@ def api(req: Request) -> Response:
         payload, status = admin_login(body.get("username"), body.get("password"))
         return _json(payload, status)
 
+    if path in {"/api/admin/search", "/api/admin/official/poll"}:
+        from admin_web import admin_session
+
+        if admin_session(req) is not None:
+            if path.endswith("/search"):
+                from admin_crm_web import search_json
+
+                return search_json(req)
+            from admin_official_web import official_poll
+
+            return official_poll(req)
     if path.startswith("/api/admin/") and current_admin(req) is None:
         return _json({"success": False, "message": "Admin login required."}, 401)
 
@@ -1069,6 +1148,23 @@ def api(req: Request) -> Response:
     if req.method == "GET" and status_match:
         body, status = vendor_status(status_match.group(1))
         return _json(body, status)
+
+    if req.method == "GET" and path == "/api/support/official":
+        from official_account import official_public_fields, official_vendor, official_vendor_id
+
+        vendor = official_vendor() or {}
+        extra = official_public_fields(vendor)
+        return _json(
+            {
+                "success": True,
+                "id": official_vendor_id(),
+                "shop_name": vendor.get("shop_name") or "My Laptop Market",
+                "username": vendor.get("username") or "mylaptopmarket",
+                "logo_url": extra.get("contact_logo_url"),
+                "is_official": 1,
+                "account_label": "Official Account",
+            }
+        )
 
     conv_match = re.fullmatch(r"/api/messages/conversations/(\d+)", path)
     if req.method == "GET" and conv_match:

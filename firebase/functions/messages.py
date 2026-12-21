@@ -110,6 +110,34 @@ def conversations(vendor_id: int) -> dict:
             }
         )
     items.sort(key=lambda row: row["last_message_time"], reverse=True)
+    try:
+        from official_account import official_public_fields, official_vendor, official_vendor_id
+
+        official_id = official_vendor_id()
+        if official_id and vendor_id != official_id and not any(int(item.get("contact_id") or 0) == official_id for item in items):
+            official = official_vendor() or {}
+            extra = official_public_fields(official)
+            items.insert(
+                0,
+                {
+                    "contact_id": official_id,
+                    "contact_name": official.get("shop_name") or "My Laptop Market",
+                    "last_message": "Contact support",
+                    "last_message_time": "",
+                    "unread_count": 0,
+                    "contact_logo_url": extra.get("contact_logo_url"),
+                    "is_official": 1,
+                    "official_verified": 1,
+                    "account_type": "official",
+                    "account_label": "Official Account",
+                    "replies_allowed": True,
+                },
+            )
+        for item in items:
+            if int(item.get("is_official") or 0) == 1:
+                item["replies_allowed"] = True
+    except Exception:
+        pass
     return {"success": True, "conversations": items}
 
 
@@ -253,10 +281,13 @@ def send_message(sender_id, receiver_id, text) -> tuple[dict, int]:
     receiver = _vendor(client, receiver_id) or {}
     if is_official_vendor(sender):
         return {"success": False, "message": "Official messages can only be sent by administrators."}, 403
-    if is_official_vendor(receiver) and not replies_allowed_for(sender_id, receiver_id):
-        return {"success": False, "message": "This announcement is read-only."}, 403
-    if int(receiver_id) == official_vendor_id() or int(sender_id) == official_vendor_id():
-        pass
+    if is_official_vendor(receiver):
+        try:
+            from admin_warnings import reopen_thread
+
+            reopen_thread(sender_id)
+        except Exception:
+            pass
 
     now = _now_stamp()
     message_id = _next_id()

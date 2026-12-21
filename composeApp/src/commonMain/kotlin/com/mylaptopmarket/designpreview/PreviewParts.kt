@@ -214,6 +214,10 @@ fun AppMenu(store: PreviewStore) {
             MenuRow(Icons.Outlined.CheckCircle, "Partner Verification") { store.openFromMenu(PreviewRoute.PartnerVerification) }
             MenuRow(Icons.Outlined.Favorite, "Fav dealer") { store.openFromMenu(PreviewRoute.FavDealers) }
             MenuRow(Icons.Outlined.Notifications, "Notification settings") { store.openFromMenu(PreviewRoute.NotificationSettings) }
+            MenuRow(Icons.Outlined.ChatBubbleOutline, "Contact Support") {
+                store.menuOpen = false
+                store.openOfficialSupport()
+            }
             Spacer(Modifier.weight(1f))
             if (session != null) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(PreviewColor.Line))

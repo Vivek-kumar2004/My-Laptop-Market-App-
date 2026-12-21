@@ -132,6 +132,9 @@ fun OwnerProfileScreen(store: PreviewStore, session: VendorSession) {
                     ChoiceChip("Settings", false) { store.open(PreviewRoute.Settings) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChoiceChip("Contact Support", false) { store.openOfficialSupport() }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Stock", "Shorts", "Requirements").forEach { name ->
                         ChoiceChip(name, tab == name) { tab = name }
                     }
@@ -415,6 +418,7 @@ fun SettingsScreen(store: PreviewStore) {
             if (updateState.manualMessage.isNotBlank()) {
                 Text(updateState.manualMessage, color = PreviewColor.Muted, fontSize = 13.sp)
             }
+            OutlineButton("Contact Support") { store.openOfficialSupport() }
             OutlineButton("Notification preferences") { store.open(PreviewRoute.NotificationSettings) }
             OutlineButton(if (store.hindi) "Language: हिंदी" else "Language: English") {
                 store.hindi = !store.hindi

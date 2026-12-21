@@ -222,6 +222,7 @@ private fun DesignPreviewContent(
         while (true) {
             messages.getConversations(vendorId).getOrNull()?.let { rows ->
                 store.unreadMessages = rows.sumOf { it.unread_count.coerceAtLeast(0) }
+                store.officialSupportId = rows.firstOrNull { it.is_official == 1 || it.official_verified == 1 }?.contact_id
                 alertIncomingMessages(rows)
             }
             delay(15_000)

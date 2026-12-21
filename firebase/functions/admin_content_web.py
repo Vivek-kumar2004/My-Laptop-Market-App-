@@ -5,7 +5,7 @@ import urllib.parse
 
 from flask import Response
 
-from admin_layout import admin_nav, admin_nav_end
+from admin_layout import admin_page
 from admin_web import _need, _notice, _redirect, _text, admin_session
 from moderation import (
     DELETE_REASONS,
@@ -37,7 +37,7 @@ def _admin(req):
 
 
 def _page_wrap(title: str, body: str, active: str) -> Response:
-    return _page(title, admin_nav(active) + body + admin_nav_end(), wide=True, width="1180px")
+    return admin_page(title, body, active)
 
 
 def _reasons_select(name: str = "reason") -> str:
