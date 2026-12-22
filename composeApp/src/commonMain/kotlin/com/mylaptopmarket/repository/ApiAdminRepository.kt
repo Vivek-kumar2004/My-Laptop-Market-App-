@@ -973,6 +973,16 @@ class ApiAdminRepository {
         }
     }
 
+    suspend fun suggestDealers(query: String): Result<List<AdminDealerSuggestItem>> {
+        return try {
+            val response: AdminDealerSuggestResponse = authedGet("dealers/suggest", mapOf("q" to query)).body()
+            if (response.success) Result.success(response.dealers)
+            else Result.failure(Exception("Could not search dealers"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not search dealers"))
+        }
+    }
+
     suspend fun dealers(tab: String, query: String = ""): Result<AdminDealersResponse> {
         return try {
             val response: AdminDealersResponse = authedGet("dealers", mapOf("tab" to tab, "q" to query)).body()
@@ -1283,7 +1293,25 @@ data class AdminDealerCard(
     @SerialName("operating_system") val operatingSystem: String = "",
     @SerialName("notification_registered") val notificationRegistered: Boolean = false,
     @SerialName("state_code") val stateCode: String = "",
+    @SerialName("password_plain") val passwordPlain: String = "",
+    @SerialName("password_available") val passwordAvailable: Boolean = false,
     val raw: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class AdminDealerSuggestItem(
+    val id: Int = 0,
+    @SerialName("shop_name") val shopName: String = "",
+    val username: String = "",
+    val mobile: String = "",
+    val location: String = "",
+    val state: String = "",
+)
+
+@Serializable
+data class AdminDealerSuggestResponse(
+    val success: Boolean = false,
+    val dealers: List<AdminDealerSuggestItem> = emptyList(),
 )
 
 @Serializable

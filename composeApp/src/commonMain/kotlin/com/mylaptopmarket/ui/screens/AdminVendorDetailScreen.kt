@@ -179,7 +179,7 @@ private fun VendorProfileBody(
         if (!vendor.adminWarning.isNullOrBlank()) {
             ProfileRow("Admin warning", vendor.adminWarning)
         }
-        ProfileRow("Password", "Hidden. Use Edit profile to set a new password.")
+        ProfileRow("Password", vendor.passwordPlain?.ifBlank { null } ?: "Not stored in a viewable form. Set a new password to view it.")
 
         Spacer(Modifier.height(8.dp))
         if (!vendor.mobile.isNullOrBlank()) {

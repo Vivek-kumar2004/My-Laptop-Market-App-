@@ -93,6 +93,15 @@ def _form_body(req) -> dict:
     return body
 
 
+def _password_block(dealer: dict) -> str:
+    password = _text(dealer.get("password_plain"))
+    if not password:
+        return '<p><b>Dealer password</b><br>Not stored in a viewable form. Set a new password to view it.</p>'
+    return f'''<p><b>Dealer password</b><br>
+<span class="dealer-password" data-password="{_e(password)}">••••••••</span>
+<button type="button" class="btn ghost" onclick="const el=this.previousElementSibling; const show=el.textContent==='••••••••'; el.textContent=show?el.dataset.password:'••••••••'; this.textContent=show?'Hide':'Show';">Show</button></p>'''
+
+
 def _info(dealer: dict, fields: list[tuple[str, str]]) -> str:
     rows = []
     for key, label in fields:
@@ -169,6 +178,7 @@ def dealer_profile_page(req, dealer_id: int) -> Response:
       <h1>{_e(dealer.get("shop_name"))}</h1>
       <p>@{_e(dealer.get("username"))} · Dealer #{dealer_id} · <span class="badge blue">{gst_badge}</span> · <span class="badge">{_e(status_label)}</span></p>
       <p class="muted">Registered {_e(dealer.get("created_label"))} · Last active {_e(dealer.get("last_active_label"))}</p>
+      {_password_block(dealer)}
     </div>
   </div>
 </div>
@@ -187,7 +197,7 @@ def dealer_profile_page(req, dealer_id: int) -> Response:
 
 def _tab_content(tab: str, dealer_id: int, dealer: dict, records: dict, api_records: dict) -> str:
     if tab == "personal":
-        return _info(dealer, PERSONAL)
+        return _info(dealer, PERSONAL) + f'<div class="card">{_password_block(dealer)}</div>'
     if tab == "business":
         logo = f'<p><img class="logo" src="{_e(dealer.get("logo_url"))}" alt="Business logo"></p>' if dealer.get("logo_url") else "<p>Business logo: Not recorded</p>"
         photo = f'<p><img src="{_e(dealer.get("shop_photo"))}" alt="Shop photograph" style="max-width:280px;border-radius:12px"></p>' if dealer.get("shop_photo") else "<p>Shop photograph: Not recorded</p>"
@@ -350,8 +360,10 @@ def dealer_edit_page(req, dealer_id: int, error: str = "", preview: dict | None 
   </form>
 </div>
 <div class="card">
+  <h3>Dealer password</h3>
+  {_password_block(dealer)}
   <h3>Set a new password</h3>
-  <p class="muted">The current password is never displayed. Enter a new password to replace it.</p>
+  <p class="muted">Enter a new password to replace the current one.</p>
   <form method="post" action="/api/admin/dealers/{dealer_id}/password">
     <label>New password</label>
     <input type="password" name="password" minlength="6" required>

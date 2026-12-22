@@ -335,6 +335,9 @@ table th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-
 .profile-body { display:flex; gap:16px; padding:18px; align-items:flex-start; }
 .profile-body img.logo { width:72px; height:72px; border-radius:18px; object-fit:cover; background:var(--blue-soft); }
 .quick-actions { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0; }
+.dealer-picker { position:relative; margin:12px 0; }
+.dealer-suggest { position:absolute; left:0; right:0; top:72px; background:#fff; border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow); max-height:280px; overflow:auto; z-index:20; }
+.dealer-selected { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
 .dealer-edit-grid { display:grid; grid-template-columns:minmax(240px,320px) minmax(0,1fr); gap:16px; align-items:start; }
 .field-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:8px 14px; }
 .info-list p { margin:0 0 8px; }

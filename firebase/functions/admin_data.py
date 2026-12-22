@@ -781,6 +781,7 @@ def _search_dealers() -> list[dict]:
                 "mobile": _text(vendor.get("mobile")),
                 "email": _text(vendor.get("email")),
                 "location": _text(vendor.get("location")),
+                "state": _text(vendor.get("state")),
                 "gstin": _text(vendor.get("gstin")),
                 "gst_verified": _int(vendor.get("gst_verified")),
                 "status": _int(vendor.get("status")),
@@ -790,6 +791,40 @@ def _search_dealers() -> list[dict]:
     _SEARCH_CACHE["dealers"] = rows
     _SEARCH_CACHE["at"] = now
     return rows
+
+
+def dealer_suggest(query: str, limit: int = 80) -> dict:
+    needle = _text(query).lower()
+    if needle == "":
+        return {"success": True, "dealers": []}
+    rows = []
+    for row in _search_dealers():
+        blob = " ".join(
+            [
+                row.get("shop_name") or "",
+                row.get("username") or "",
+                str(row.get("id") or ""),
+                row.get("mobile") or "",
+                row.get("email") or "",
+                row.get("location") or "",
+                row.get("state") or "",
+            ]
+        ).lower()
+        if needle not in blob:
+            continue
+        rows.append(
+            {
+                "id": row["id"],
+                "shop_name": row.get("shop_name") or row.get("username") or f"Dealer #{row['id']}",
+                "username": row.get("username") or "",
+                "mobile": row.get("mobile") or "",
+                "location": row.get("location") or "",
+                "state": row.get("state") or "",
+            }
+        )
+        if len(rows) >= limit:
+            break
+    return {"success": True, "dealers": rows, "total": len(rows)}
 
 
 def global_search(query: str, limit: int = 8) -> dict:

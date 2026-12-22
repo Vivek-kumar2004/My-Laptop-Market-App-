@@ -109,6 +109,7 @@ fun AdminDealerProfileScreen(
     var actionText by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun load() {
@@ -170,6 +171,7 @@ fun AdminDealerProfileScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                item { PasswordInfo(row.passwordPlain, showPassword) { showPassword = !showPassword } }
                 item {
                     OutlinedTextField(newPassword, { newPassword = it }, label = { Text("Set new password") }, modifier = Modifier.fillMaxWidth())
                 }
@@ -207,6 +209,7 @@ fun AdminDealerProfileScreen(
                         item { Info("WhatsApp", row.whatsapp) }
                         item { Info("Email", row.email) }
                         item { Info("Preferred language", row.appLanguage) }
+                        item { PasswordInfo(row.passwordPlain, showPassword) { showPassword = !showPassword } }
                     }
                     "business" -> {
                         item { Info("Business name", row.shopName) }
@@ -268,6 +271,7 @@ fun AdminDealerProfileScreen(
                         item { Info("App version", row.appVersion) }
                         item { Info("Operating system", row.operatingSystem) }
                         item { Info("Notifications", if (row.notificationRegistered) "Registered" else "Not recorded") }
+                        item { PasswordInfo(row.passwordPlain, showPassword) { showPassword = !showPassword } }
                         item {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { onMessage(row.id) }) { Text("Message") }
@@ -387,6 +391,24 @@ fun AdminDealerProfileScreen(
             },
             dismissButton = { TextButton(onClick = { action = "" }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+private fun PasswordInfo(password: String, visible: Boolean, onToggle: () -> Unit) {
+    Column(Modifier.fillMaxWidth().background(Color(0xFFF4F7FB), RoundedCornerShape(12.dp)).padding(12.dp)) {
+        Text("Dealer password", color = Color(0xFF5B6B7C), fontSize = 12.sp)
+        Text(
+            when {
+                password.isBlank() -> "Not stored in a viewable form. Set a new password to view it."
+                visible -> password
+                else -> "••••••••"
+            },
+            fontWeight = FontWeight.SemiBold,
+        )
+        if (password.isNotBlank()) {
+            TextButton(onClick = onToggle) { Text(if (visible) "Hide password" else "Show password") }
+        }
     }
 }
 

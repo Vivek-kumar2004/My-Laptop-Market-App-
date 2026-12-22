@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mylaptopmarket.repository.AdminDealerSuggestItem
 import com.mylaptopmarket.repository.ApiAdminRepository
 import com.mylaptopmarket.repository.OfficialCampaignData
 import com.mylaptopmarket.ui.theme.PrimaryBlue
@@ -179,7 +180,9 @@ fun AdminCampaignComposerScreen(
     var campaignType by remember { mutableStateOf("general") }
     var delivery by remember { mutableStateOf("both") }
     var audience by remember { mutableStateOf("all") }
-    var dealerIds by remember { mutableStateOf("") }
+    var dealerQuery by remember { mutableStateOf("") }
+    var dealerSuggestions by remember { mutableStateOf<List<AdminDealerSuggestItem>>(emptyList()) }
+    var selectedDealers by remember { mutableStateOf<List<AdminDealerSuggestItem>>(emptyList()) }
     var city by remember { mutableStateOf("") }
     var state by remember { mutableStateOf("") }
     var internalName by remember { mutableStateOf("") }
@@ -202,7 +205,7 @@ fun AdminCampaignComposerScreen(
     val scope = rememberCoroutineScope()
 
     fun payload(action: String): String {
-        val ids = dealerIds.split(",").mapNotNull { it.trim().toIntOrNull() }.joinToString(",")
+        val ids = selectedDealers.joinToString(",") { it.id.toString() }
         val sendPush = delivery != "in_app"
         return """{"action":"$action","campaign_type":"$campaignType","delivery_method":"$delivery","audience":"$audience","filters":["$audience"],"dealer_ids":[$ids],"city":${json(city)},"state":${json(state)},"internal_name":${json(internalName)},"title":${json(title)},"body_en":${json(bodyEn)},"body_hi":${json(bodyHi)},"banner_url":${json(banner)},"image_url":${json(imageUrl)},"pdf_url":${json(pdfUrl)},"website_link":${json(website)},"app_link":${json(appLink)},"cta":${json(cta)},"allow_replies":$allowReplies,"send_push":$sendPush,"schedule_at":${json(scheduleAt)},"confirm_broadcast":$confirmBroadcast}"""
     }
@@ -233,7 +236,37 @@ fun AdminCampaignComposerScreen(
                     audiences.forEach { (key, label) ->
                         Text(label, modifier = Modifier.fillMaxWidth().background(if (audience == key) Color(0xFFE8F1FC) else Color(0xFFF4F7FB), RoundedCornerShape(12.dp)).clickable { audience = key }.padding(12.dp))
                     }
-                    OutlinedTextField(dealerIds, { dealerIds = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Dealer IDs") })
+                    OutlinedTextField(
+                        dealerQuery,
+                        { dealerQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Search dealer name, number or city") },
+                    )
+                    LaunchedEffect(dealerQuery) {
+                        if (dealerQuery.isBlank()) {
+                            dealerSuggestions = emptyList()
+                        } else {
+                            repository.suggestDealers(dealerQuery).onSuccess { dealerSuggestions = it }
+                        }
+                    }
+                    dealerSuggestions.forEach { row ->
+                        Text(
+                            "${row.shopName.ifBlank { row.username }} · ${row.mobile} · ${row.location}",
+                            modifier = Modifier.fillMaxWidth().background(Color(0xFFF4F7FB), RoundedCornerShape(12.dp)).clickable {
+                                if (selectedDealers.none { it.id == row.id }) selectedDealers = selectedDealers + row
+                                dealerQuery = ""
+                                dealerSuggestions = emptyList()
+                            }.padding(12.dp),
+                        )
+                    }
+                    selectedDealers.forEach { row ->
+                        Text(
+                            "${row.shopName.ifBlank { row.username }} ×",
+                            modifier = Modifier.fillMaxWidth().background(Color(0xFFE8F1FC), RoundedCornerShape(12.dp)).clickable {
+                                selectedDealers = selectedDealers.filterNot { it.id == row.id }
+                            }.padding(12.dp),
+                        )
+                    }
                     OutlinedTextField(city, { city = it }, modifier = Modifier.fillMaxWidth(), label = { Text("City") })
                     OutlinedTextField(state, { state = it }, modifier = Modifier.fillMaxWidth(), label = { Text("State") })
                     Button(onClick = {

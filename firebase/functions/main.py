@@ -423,6 +423,16 @@ def api(req: Request) -> Response:
         from admin_campaign_web import duplicate_page
 
         return duplicate_page(req, campaign_dup_html.group(1))
+    if req.method == "GET" and path == "/admin/dealers/suggest":
+        from admin_web import _need
+        from admin_data import dealer_suggest
+
+        guest = _need(req)
+        if guest is not None:
+            return guest
+        from flask import jsonify
+
+        return jsonify(dealer_suggest(req.args.get("q") or ""))
     if req.method == "GET" and path == "/admin/dealers.csv":
         from admin_crm_web import dealer_csv
 
@@ -1013,6 +1023,11 @@ def api(req: Request) -> Response:
         from admin_mobile import dealers_payload
 
         return _json(dealers_payload(req.args.to_dict()))
+
+    if req.method == "GET" and path == "/api/admin/dealers/suggest":
+        from admin_data import dealer_suggest
+
+        return _json(dealer_suggest(req.args.get("q") or ""))
 
     dealer_profile_match = re.fullmatch(r"/api/admin/dealers/(\d+)", path)
     if req.method == "GET" and dealer_profile_match:

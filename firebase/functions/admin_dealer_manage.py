@@ -191,6 +191,8 @@ def complete_profile(dealer_id: int) -> tuple[dict, int]:
         "notification_registered": bool(tokens),
         "subscription_end": _shown(vendor.get("subscription_end")),
         "admin_warning": _text(vendor.get("admin_warning")),
+        "password_plain": _text(vendor.get("password_plain")),
+        "password_available": bool(_text(vendor.get("password_plain"))),
         "raw": {
             key: _text(vendor.get(key))
             for key in EDITABLE
@@ -396,7 +398,7 @@ def set_password(dealer_id: int, body: dict, admin: dict | None) -> tuple[dict, 
     if not _admin_reauth(admin, _text(body.get("admin_password"))):
         return {"success": False, "message": "Re-enter your administrator password to change a dealer password."}, 403
     hashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
-    vendor["_ref"].set({"password": hashed, "password_plain": ""}, merge=True)
+    vendor["_ref"].set({"password": hashed, "password_plain": password}, merge=True)
     notified = False
     try:
         from admin_mobile import _send_status_message
@@ -411,7 +413,7 @@ def set_password(dealer_id: int, body: dict, admin: dict | None) -> tuple[dict, 
     except Exception:
         notified = False
     audit(admin, "set_password", "dealer", dealer_id, {"reason": _text(body.get("reason")), "notified": notified})
-    return {"success": True, "message": "Dealer password updated. The previous password is never displayed."}, 200
+    return {"success": True, "message": "Dealer password updated."}, 200
 
 
 def send_password_reset(dealer_id: int, admin: dict | None) -> tuple[dict, int]:

@@ -2,11 +2,12 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from admin_api import _vendor_row
+from admin_data import dealer_suggest
 from admin_dealer_manage import SECRET_KEYS, _safe_vendor, complete_profile, preview_update
 
 
 class AdminDealerManageTest(unittest.TestCase):
-    def test_vendor_row_never_returns_password_fields(self):
+    def test_vendor_row_returns_viewable_password_and_hides_hash(self):
         row = _vendor_row(
             {
                 "id": 9,
@@ -18,16 +19,16 @@ class AdminDealerManageTest(unittest.TestCase):
             }
         )
         self.assertNotIn("password", row)
-        self.assertNotIn("password_plain", row)
+        self.assertEqual(row["password_plain"], "secret")
         self.assertNotIn("pwd", row)
 
     def test_safe_vendor_strips_secrets(self):
         cleaned = _safe_vendor({"id": 9, "shop_name": "City", "password": "x", "password_plain": "y", "token": "z"})
-        for key in SECRET_KEYS:
-            self.assertNotIn(key, cleaned)
+        self.assertNotIn("password", cleaned)
+        self.assertNotIn("token", cleaned)
         self.assertEqual(cleaned["shop_name"], "City")
 
-    def test_complete_profile_marks_missing_fields_and_hides_secrets(self):
+    def test_complete_profile_marks_missing_fields_and_returns_viewable_password(self):
         vendor = {
             "id": 44,
             "shop_name": "Test Shop",
@@ -55,8 +56,8 @@ class AdminDealerManageTest(unittest.TestCase):
         self.assertEqual(dealer["email"], "Not recorded")
         self.assertEqual(dealer["whatsapp"], "Not recorded")
         self.assertNotIn("password", dealer)
-        self.assertNotIn("password_plain", dealer)
-        self.assertNotIn("secret", str(payload))
+        self.assertEqual(dealer["password_plain"], "secret")
+        self.assertTrue(dealer["password_available"])
 
     def test_preview_update_only_lists_changed_fields(self):
         vendor = {"id": 44, "shop_name": "Old Name", "mobile": "9000000000", "username": "old"}
@@ -72,6 +73,21 @@ class AdminDealerManageTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(payload["changes"], [{"field": "shop_name", "previous": "Old Name", "updated": "New Name"}])
         self.assertFalse(payload["sensitive"])
+
+    def test_dealer_suggest_matches_name_number_and_city(self):
+        rows = [
+            {"id": 1, "shop_name": "Ayush Computer", "username": "ayush", "mobile": "9937790432", "email": "", "location": "Bhubaneswar", "state": "Odisha"},
+            {"id": 2, "shop_name": "City Laptops", "username": "city", "mobile": "9000000000", "email": "", "location": "Surat", "state": "Gujarat"},
+        ]
+        with patch("admin_data._search_dealers", return_value=rows):
+            by_letter = dealer_suggest("a")
+            by_city = dealer_suggest("surat")
+            by_mobile = dealer_suggest("99377")
+        names = [row["shop_name"] for row in by_letter["dealers"]]
+        self.assertIn("Ayush Computer", names)
+        self.assertIn("City Laptops", names)
+        self.assertEqual([row["id"] for row in by_city["dealers"]], [2])
+        self.assertEqual([row["id"] for row in by_mobile["dealers"]], [1])
 
 
 if __name__ == "__main__":

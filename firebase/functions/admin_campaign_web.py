@@ -60,7 +60,13 @@ def composer_page(req) -> Response:
   </div>
   <h3>3. Target audience</h3>
   {audiences}
-  <input name="dealer_ids" placeholder="Dealer IDs, comma separated">
+  <div class="dealer-picker">
+    <label>Search dealers by name, mobile number or city</label>
+    <input type="hidden" name="dealer_ids" id="campaignDealerIds">
+    <input id="campaignDealerSearch" type="search" placeholder="Type a name, number or city" autocomplete="off">
+    <div id="campaignDealerSuggest" class="dealer-suggest" hidden></div>
+    <div id="campaignDealerSelected" class="dealer-selected"></div>
+  </div>
   <input name="city" placeholder="City">
   <input name="state" placeholder="State">
   <input name="category" placeholder="Product category">
@@ -96,6 +102,61 @@ def composer_page(req) -> Response:
     <button name="save_template" value="1" type="submit">Save as Template</button>
   </div>
 </form>
+<script>
+(function () {{
+  const search = document.getElementById('campaignDealerSearch');
+  const panel = document.getElementById('campaignDealerSuggest');
+  const selectedBox = document.getElementById('campaignDealerSelected');
+  const hidden = document.getElementById('campaignDealerIds');
+  if (!search || !panel || !selectedBox || !hidden) return;
+  const selected = new Map();
+  function sync() {{
+    hidden.value = Array.from(selected.keys()).join(',');
+    selectedBox.innerHTML = Array.from(selected.values()).map(function (row) {{
+      return '<button type="button" class="btn ghost" data-id="' + row.id + '">' + row.label + ' ×</button>';
+    }}).join('');
+  }}
+  function render(rows) {{
+    if (!rows.length) {{
+      panel.hidden = false;
+      panel.innerHTML = '<div class="search-item">No matching dealers</div>';
+      return;
+    }}
+    panel.hidden = false;
+    panel.innerHTML = rows.map(function (row) {{
+      const label = (row.shop_name || row.username || ('Dealer #' + row.id));
+      const meta = [row.mobile, row.location, row.state].filter(Boolean).join(' · ');
+      return '<button type="button" class="search-item" data-id="' + row.id + '" data-label="' + label.replace(/"/g, '') + '"><span class="search-meta"><strong>' + label + '</strong><span>' + meta + '</span></span></button>';
+    }}).join('');
+  }}
+  let timer = 0;
+  search.addEventListener('input', function () {{
+    const q = search.value.trim();
+    clearTimeout(timer);
+    if (!q) {{ panel.hidden = true; panel.innerHTML = ''; return; }}
+    timer = setTimeout(function () {{
+      fetch('/api/admin/dealers/suggest?q=' + encodeURIComponent(q), {{ headers: {{ 'Accept': 'application/json' }} }})
+        .then(function (res) {{ return res.json(); }})
+        .then(function (payload) {{ render(payload.dealers || []); }})
+        .catch(function () {{ panel.hidden = false; panel.innerHTML = '<div class="search-item">Could not search dealers</div>'; }});
+    }}, 120);
+  }});
+  panel.addEventListener('click', function (event) {{
+    const button = event.target.closest('[data-id]');
+    if (!button) return;
+    selected.set(String(button.dataset.id), {{ id: button.dataset.id, label: button.dataset.label || ('Dealer #' + button.dataset.id) }});
+    search.value = '';
+    panel.hidden = true;
+    sync();
+  }});
+  selectedBox.addEventListener('click', function (event) {{
+    const button = event.target.closest('[data-id]');
+    if (!button) return;
+    selected.delete(String(button.dataset.id));
+    sync();
+  }});
+}})();
+</script>
 """
     return admin_page("Create Campaign", body, "campaigns/new")
 
