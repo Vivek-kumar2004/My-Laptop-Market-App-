@@ -303,10 +303,7 @@ def vendor_edit_page(req, vendor_id: int) -> Response:
     guest = _need(req)
     if guest is not None:
         return guest
-    payload, status = vendor_show(vendor_id)
-    if status >= 400 or not payload.get("success"):
-        return _redirect("/api/admin/vendor_list?" + urllib.parse.urlencode({"error": payload.get("message") or "Vendor not found"}))
-    return _vendor_form("edit", _values(req, payload.get("data") or {}), vendor_id=vendor_id)
+    return _redirect(f"/api/admin/dealers/{int(vendor_id)}/edit")
 
 
 def vendor_update_page(req, vendor_id: int) -> Response:

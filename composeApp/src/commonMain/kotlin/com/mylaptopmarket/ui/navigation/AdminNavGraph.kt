@@ -34,7 +34,7 @@ import com.mylaptopmarket.ui.screens.AdminInquiryDetailScreen
 import com.mylaptopmarket.ui.screens.AdminInvoiceDetailScreen
 import com.mylaptopmarket.ui.screens.AdminInvoicesScreen
 import com.mylaptopmarket.ui.screens.AdminAnalyticsDashboardScreen
-import com.mylaptopmarket.ui.screens.AdminDealerCrmScreen
+import com.mylaptopmarket.ui.screens.AdminDealerProfileScreen
 import com.mylaptopmarket.ui.screens.AdminDealersInboxScreen
 import com.mylaptopmarket.ui.screens.AdminLoginScreen
 import com.mylaptopmarket.ui.screens.AdminManageHubScreen
@@ -305,7 +305,7 @@ fun AdminNavGraph(
             arguments = listOf(navArgument("vendorId") { type = NavType.IntType }),
         ) { backStackEntry ->
             val vendorId = backStackEntry.arguments?.getInt("vendorId") ?: return@composable
-            AdminDealerCrmScreen(
+            AdminDealerProfileScreen(
                 dealerId = vendorId,
                 repository = repository,
                 onBack = { navController.popBackStack() },

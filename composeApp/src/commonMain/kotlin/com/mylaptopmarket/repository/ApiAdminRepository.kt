@@ -993,6 +993,68 @@ class ApiAdminRepository {
         }
     }
 
+    suspend fun updateDealerProfile(
+        id: Int,
+        fields: Map<String, String>,
+        confirm: Boolean,
+        adminPassword: String = "",
+        reason: String = "",
+        preview: Boolean = false,
+    ): Result<AdminDealerProfileResponse> {
+        return try {
+            val parts = fields.entries.joinToString(",") { "${jsonString(it.key)}:${jsonString(it.value)}" }
+            val payload = "{$parts,\"confirm\":$confirm,\"preview\":$preview,\"admin_password\":${jsonString(adminPassword)},\"reason\":${jsonString(reason)}}"
+            val response: AdminDealerProfileResponse = authedPostBody("dealers/$id", payload).body()
+            if (response.success || preview) Result.success(response)
+            else Result.failure(Exception(response.message ?: "Could not update dealer"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not update dealer"))
+        }
+    }
+
+    suspend fun setDealerPassword(id: Int, password: String, adminPassword: String, reason: String = ""): Result<String> {
+        return dealerJsonAction(
+            "dealers/$id/password",
+            """{"password":${jsonString(password)},"admin_password":${jsonString(adminPassword)},"reason":${jsonString(reason)},"confirm":true}""",
+            "Could not update password",
+        )
+    }
+
+    suspend fun sendDealerPasswordReset(id: Int): Result<String> =
+        dealerJsonAction("dealers/$id/password-reset", "{}", "Could not send password reset")
+
+    suspend fun dealerGstAction(id: Int, action: String, gstin: String = "", reason: String = ""): Result<String> =
+        dealerJsonAction(
+            "dealers/$id/gst",
+            """{"action":${jsonString(action)},"gstin":${jsonString(gstin)},"reason":${jsonString(reason)}}""",
+            "Could not update GST",
+        )
+
+    suspend fun dealerAccountAction(
+        id: Int,
+        action: String,
+        reason: String = "",
+        adminPassword: String = "",
+        confirmText: String = "",
+    ): Result<String> = dealerJsonAction(
+        "dealers/$id/account",
+        """{"action":${jsonString(action)},"reason":${jsonString(reason)},"admin_password":${jsonString(adminPassword)},"confirm":true,"confirm_text":${jsonString(confirmText)}}""",
+        "Could not update account",
+    )
+
+    suspend fun saveDealerNote(id: Int, note: String): Result<String> =
+        dealerJsonAction("dealers/$id/notes", """{"note":${jsonString(note)}}""", "Could not save note")
+
+    private suspend fun dealerJsonAction(path: String, payload: String, fallback: String): Result<String> {
+        return try {
+            val response: AdminMessageResponse = authedPostBody(path, payload).body()
+            if (response.success) Result.success(response.message ?: "Done")
+            else Result.failure(Exception(response.message ?: fallback))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, fallback))
+        }
+    }
+
     suspend fun approveDealer(id: Int): Result<String> = vendorAction("dealers/$id/approve")
 
     suspend fun rejectDealer(id: Int, reason: String): Result<String> {
@@ -1198,6 +1260,58 @@ data class AdminDealerCard(
     val status: Int = 0,
     @SerialName("application_status") val applicationStatus: String = "",
     @SerialName("created_label") val createdLabel: String = "",
+    @SerialName("alt_mobile") val altMobile: String = "",
+    val whatsapp: String = "",
+    @SerialName("app_language") val appLanguage: String = "",
+    val description: String = "",
+    @SerialName("business_type") val businessType: String = "",
+    @SerialName("pin_code") val pinCode: String = "",
+    val website: String = "",
+    val categories: String = "",
+    @SerialName("social_links") val socialLinks: String = "",
+    @SerialName("shop_photo") val shopPhoto: String = "",
+    @SerialName("gst_legal_name") val gstLegalName: String = "",
+    @SerialName("gst_status") val gstStatus: String = "",
+    @SerialName("gst_verified_at") val gstVerifiedAt: String = "",
+    @SerialName("gst_rejection_reason") val gstRejectionReason: String = "",
+    @SerialName("gst_pending") val gstPending: Boolean = false,
+    @SerialName("last_login_label") val lastLoginLabel: String = "",
+    @SerialName("last_active_label") val lastActiveLabel: String = "",
+    @SerialName("account_status") val accountStatus: String = "",
+    @SerialName("suspension_status") val suspensionStatus: String = "",
+    @SerialName("app_version") val appVersion: String = "",
+    @SerialName("operating_system") val operatingSystem: String = "",
+    @SerialName("notification_registered") val notificationRegistered: Boolean = false,
+    @SerialName("state_code") val stateCode: String = "",
+    val raw: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class AdminDealerRecordItem(
+    val id: String = "",
+    val title: String = "",
+    val status: String = "",
+    val extra: String = "",
+    val label: String = "",
+    val at: String = "",
+    val body: String = "",
+    @SerialName("admin_username") val adminUsername: String = "",
+    val action: String = "",
+    @SerialName("created_label") val createdLabel: String = "",
+)
+
+@Serializable
+data class AdminDealerRecords(
+    val products: List<AdminDealerRecordItem> = emptyList(),
+    val requirements: List<AdminDealerRecordItem> = emptyList(),
+    val shorts: List<AdminDealerRecordItem> = emptyList(),
+    val invoices: List<AdminDealerRecordItem> = emptyList(),
+    val warnings: List<AdminDealerRecordItem> = emptyList(),
+    val corrections: List<AdminDealerRecordItem> = emptyList(),
+    val timeline: List<AdminDealerRecordItem> = emptyList(),
+    val official: List<AdminDealerRecordItem> = emptyList(),
+    val notes: List<AdminDealerRecordItem> = emptyList(),
+    val history: List<AdminDealerRecordItem> = emptyList(),
 )
 
 @Serializable
@@ -1225,6 +1339,8 @@ data class AdminDealerProfileResponse(
     val success: Boolean = false,
     val message: String? = null,
     val dealer: AdminDealerCard? = null,
+    val records: AdminDealerRecords = AdminDealerRecords(),
+    val notes: List<AdminDealerRecordItem> = emptyList(),
 )
 
 @Serializable

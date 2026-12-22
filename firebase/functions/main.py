@@ -432,6 +432,36 @@ def api(req: Request) -> Response:
         from admin_crm_web import dealer_profile_page
 
         return dealer_profile_page(req, int(admin_dealer_match.group(1)))
+    admin_dealer_edit = re.fullmatch(r"/admin/dealers/(\d+)/edit", path)
+    if req.method == "GET" and admin_dealer_edit:
+        from admin_dealer_web import dealer_edit_page
+
+        return dealer_edit_page(req, int(admin_dealer_edit.group(1)))
+    admin_dealer_update = re.fullmatch(r"/admin/dealers/(\d+)/update", path)
+    if req.method == "POST" and admin_dealer_update:
+        from admin_dealer_web import dealer_update_page
+
+        return dealer_update_page(req, int(admin_dealer_update.group(1)))
+    admin_dealer_password = re.fullmatch(r"/admin/dealers/(\d+)/password", path)
+    if req.method == "POST" and admin_dealer_password:
+        from admin_dealer_web import dealer_password_page
+
+        return dealer_password_page(req, int(admin_dealer_password.group(1)))
+    admin_dealer_reset = re.fullmatch(r"/admin/dealers/(\d+)/password-reset", path)
+    if req.method == "POST" and admin_dealer_reset:
+        from admin_dealer_web import dealer_password_reset_page
+
+        return dealer_password_reset_page(req, int(admin_dealer_reset.group(1)))
+    admin_dealer_gst = re.fullmatch(r"/admin/dealers/(\d+)/gst", path)
+    if req.method == "POST" and admin_dealer_gst:
+        from admin_dealer_web import dealer_gst_page
+
+        return dealer_gst_page(req, int(admin_dealer_gst.group(1)))
+    admin_dealer_account = re.fullmatch(r"/admin/dealers/(\d+)/account", path)
+    if req.method == "POST" and admin_dealer_account:
+        from admin_dealer_web import dealer_account_page
+
+        return dealer_account_page(req, int(admin_dealer_account.group(1)))
     admin_dealer_notes = re.fullmatch(r"/admin/dealers/(\d+)/notes", path)
     if req.method == "POST" and admin_dealer_notes:
         from admin_crm_web import dealer_note_save
@@ -989,6 +1019,45 @@ def api(req: Request) -> Response:
         from admin_mobile import dealer_profile
 
         payload, status = dealer_profile(int(dealer_profile_match.group(1)))
+        return _json(payload, status)
+    if req.method == "POST" and dealer_profile_match:
+        from admin_dealer_manage import preview_update, update_profile
+
+        body = req.get_json(silent=True) or {}
+        if body.get("preview"):
+            payload, status = preview_update(int(dealer_profile_match.group(1)), body)
+        else:
+            payload, status = update_profile(int(dealer_profile_match.group(1)), body, admin_session_row)
+        return _json(payload, status)
+
+    dealer_password_match = re.fullmatch(r"/api/admin/dealers/(\d+)/password", path)
+    if req.method == "POST" and dealer_password_match:
+        from admin_dealer_manage import set_password
+
+        payload, status = set_password(int(dealer_password_match.group(1)), req.get_json(silent=True) or {}, admin_session_row)
+        return _json(payload, status)
+
+    dealer_reset_match = re.fullmatch(r"/api/admin/dealers/(\d+)/password-reset", path)
+    if req.method == "POST" and dealer_reset_match:
+        from admin_dealer_manage import send_password_reset
+
+        payload, status = send_password_reset(int(dealer_reset_match.group(1)), admin_session_row)
+        return _json(payload, status)
+
+    dealer_gst_match = re.fullmatch(r"/api/admin/dealers/(\d+)/gst", path)
+    if req.method == "POST" and dealer_gst_match:
+        from admin_dealer_manage import gst_action
+
+        body = req.get_json(silent=True) or {}
+        payload, status = gst_action(int(dealer_gst_match.group(1)), str(body.get("action") or ""), body, admin_session_row)
+        return _json(payload, status)
+
+    dealer_account_match = re.fullmatch(r"/api/admin/dealers/(\d+)/account", path)
+    if req.method == "POST" and dealer_account_match:
+        from admin_dealer_manage import account_action
+
+        body = req.get_json(silent=True) or {}
+        payload, status = account_action(int(dealer_account_match.group(1)), str(body.get("action") or ""), body, admin_session_row)
         return _json(payload, status)
 
     dealer_approve = re.fullmatch(r"/api/admin/dealers/(\d+)/approve", path)

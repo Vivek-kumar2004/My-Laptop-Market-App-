@@ -335,6 +335,11 @@ table th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-
 .profile-body { display:flex; gap:16px; padding:18px; align-items:flex-start; }
 .profile-body img.logo { width:72px; height:72px; border-radius:18px; object-fit:cover; background:var(--blue-soft); }
 .quick-actions { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0; }
+.dealer-edit-grid { display:grid; grid-template-columns:minmax(240px,320px) minmax(0,1fr); gap:16px; align-items:start; }
+.field-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:8px 14px; }
+.info-list p { margin:0 0 8px; }
+.more-actions { display:grid; gap:8px; }
+@media (max-width:860px) { .dealer-edit-grid { grid-template-columns:1fr; } }
 .chat-shell { display:grid; grid-template-columns:320px minmax(0,1fr) 300px; gap:0; height:calc(100vh - 168px); min-height:480px; background:#fff; border:1px solid var(--line); border-radius:16px; overflow:hidden; }
 .chat-shell .composer { position:sticky; bottom:0; }
 .chat-shell.no-right { grid-template-columns:320px minmax(0,1fr); }

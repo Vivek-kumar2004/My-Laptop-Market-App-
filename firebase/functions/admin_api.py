@@ -113,7 +113,6 @@ def _vendor_row(vendor: dict) -> dict:
         "contact_person": vendor.get("contact_person"),
         "logo_url": logo,
         "admin_warning": _text(vendor.get("admin_warning")),
-        "password_plain": _text(vendor.get("password_plain")) or None,
     }
 
 
@@ -223,7 +222,7 @@ def _vendor_input(body: dict, creating: bool) -> tuple[dict, str]:
     fields = {"shop_name": shop, "username": username, "mobile": mobile}
     if password.strip() != "":
         fields["password"] = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
-        fields["password_plain"] = password
+        fields["password_plain"] = ""
     for key in ("location", "gstin", "state", "state_code", "billing_address", "contact_person"):
         if key in body:
             value = body.get(key)

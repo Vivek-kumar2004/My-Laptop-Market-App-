@@ -90,28 +90,18 @@ def dealers_payload(args: dict | None = None) -> dict:
 
 
 def dealer_profile(dealer_id: int) -> tuple[dict, int]:
-    dealer = dealer_by_id(dealer_id)
-    if dealer is None:
-        return {"success": False, "message": "Dealer not found."}, 404
-    records = dealer_records(dealer_id)
-    notes = []
-    for doc in firestore.client().collection("admin_notes").where("dealer_id", "==", int(dealer_id)).stream():
-        row = doc.to_dict() or {}
-        notes.append({"id": doc.id, "note": _text(row.get("note")), "created_at": _text(row.get("created_at"))})
-    return {
-        "success": True,
-        "dealer": _public_dealer(dealer),
-        "records": {
-            "products": records.get("products") or [],
-            "requirements": records.get("requirements") or [],
-            "shorts": records.get("shorts") or [],
-            "invoices": records.get("invoices") or [],
-            "warnings": records.get("warnings") or [],
-            "timeline": records.get("timeline") or [],
-            "official": records.get("official") or [],
-        },
-        "notes": notes,
-    }, 200
+    from admin_dealer_manage import complete_profile
+
+    payload, status = complete_profile(dealer_id)
+    if status >= 400:
+        return payload, status
+    dealer = dealer_by_id(dealer_id) or {}
+    public = _public_dealer(dealer) if dealer else {}
+    public.update(payload.get("dealer") or {})
+    payload["dealer"] = public
+    payload["notes"] = (payload.get("records") or {}).get("notes") or []
+    payload.pop("full_records", None)
+    return payload, 200
 
 
 def search_payload(query: str) -> dict:

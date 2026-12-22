@@ -24,8 +24,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -100,7 +98,6 @@ fun AdminVendorsScreen(
     var warnText by remember { mutableStateOf("") }
     var warnError by remember { mutableStateOf<String?>(null) }
     var warnReady by remember { mutableStateOf(false) }
-    var showPasswordId by remember { mutableStateOf<Int?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { viewModel.refresh() }
@@ -257,11 +254,7 @@ fun AdminVendorsScreen(
                     items(vendors, key = { it.id }) { vendor ->
                         AdminVendorCard(
                             vendor = vendor,
-                            showPassword = showPasswordId == vendor.id,
                             onOpen = { onVendorClick(vendor.id) },
-                            onTogglePassword = {
-                                showPasswordId = if (showPasswordId == vendor.id) null else vendor.id
-                            },
                             onActivate = { viewModel.activate(vendor.id) },
                             onDeactivate = { viewModel.deactivate(vendor.id) },
                             onEdit = { onEditClick(vendor.id) },
@@ -283,9 +276,7 @@ fun AdminVendorsScreen(
 @Composable
 private fun AdminVendorCard(
     vendor: AdminVendorData,
-    showPassword: Boolean,
     onOpen: () -> Unit,
-    onTogglePassword: () -> Unit,
     onActivate: () -> Unit,
     onDeactivate: () -> Unit,
     onEdit: () -> Unit,
@@ -323,28 +314,11 @@ private fun AdminVendorCard(
             Spacer(Modifier.height(8.dp))
             Text("Mobile: ${vendor.mobile ?: "-"}", style = MaterialTheme.typography.bodySmall)
             Text("Sub: ${vendor.subscriptionEnd ?: "—"}", style = MaterialTheme.typography.bodySmall, color = TextMuted)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!vendor.passwordPlain.isNullOrBlank()) {
-                    Text(
-                        "Password: ${if (showPassword) vendor.passwordPlain else "••••••••"}",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = onTogglePassword) {
-                        Icon(
-                            if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                            contentDescription = "Toggle password"
-                        )
-                    }
-                } else {
-                    Text(
-                        "Password: not saved — tap Edit to set",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
+            Text(
+                "Password: hidden — tap Edit to set a new password",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextMuted,
+            )
             Spacer(Modifier.height(8.dp))
             Row {
                 if (active) {

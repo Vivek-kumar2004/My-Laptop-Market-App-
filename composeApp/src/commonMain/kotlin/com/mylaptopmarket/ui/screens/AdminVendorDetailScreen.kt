@@ -20,8 +20,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Storefront
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
@@ -38,9 +36,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,8 +66,6 @@ fun AdminVendorDetailScreen(
     val vendor by viewModel.vendor.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
-    var showPassword by remember { mutableStateOf(false) }
-
     LaunchedEffect(vendorId) {
         viewModel.load(vendorId)
     }
@@ -111,8 +104,6 @@ fun AdminVendorDetailScreen(
             else -> {
                 VendorProfileBody(
                     vendor = vendor!!,
-                    showPassword = showPassword,
-                    onTogglePassword = { showPassword = !showPassword },
                     onEditClick = onEditClick,
                     modifier = Modifier
                         .fillMaxSize()
@@ -126,8 +117,6 @@ fun AdminVendorDetailScreen(
 @Composable
 private fun VendorProfileBody(
     vendor: AdminVendorData,
-    showPassword: Boolean,
-    onTogglePassword: () -> Unit,
     onEditClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -190,19 +179,7 @@ private fun VendorProfileBody(
         if (!vendor.adminWarning.isNullOrBlank()) {
             ProfileRow("Admin warning", vendor.adminWarning)
         }
-        if (!vendor.passwordPlain.isNullOrBlank()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    ProfileRow("Password", if (showPassword) vendor.passwordPlain else "••••••••")
-                }
-                IconButton(onClick = onTogglePassword) {
-                    Icon(
-                        if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = "Toggle password"
-                    )
-                }
-            }
-        }
+        ProfileRow("Password", "Hidden. Use Edit profile to set a new password.")
 
         Spacer(Modifier.height(8.dp))
         if (!vendor.mobile.isNullOrBlank()) {
