@@ -91,17 +91,23 @@ class MainActivity : ComponentActivity() {
     private fun registerPushToken() {
         FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
             VendorPushEvents.onToken(token, "production", "android")
+            com.mylaptopmarket.network.AdminPushEvents.onToken(token, "production")
         }
     }
 
     private fun openFromPush(intent: Intent?) {
         val type = intent?.getStringExtra("type").orEmpty()
         if (type.isBlank()) return
-        VendorPushEvents.onOpen(
-            type,
-            intent?.getStringExtra("target_id").orEmpty(),
-            intent?.getStringExtra("target_name").orEmpty()
-        )
+        val adminTypes = setOf("vendor_register", "gst_review", "support_message", "listing_report", "correction", "new_stock", "new_requirement", "new_short", "daily_summary", "security", "pending_reminder")
+        if (type in adminTypes) {
+            com.mylaptopmarket.network.AdminPushEvents.onOpen(type)
+        } else {
+            VendorPushEvents.onOpen(
+                type,
+                intent?.getStringExtra("target_id").orEmpty(),
+                intent?.getStringExtra("target_name").orEmpty()
+            )
+        }
     }
 
     override fun onStart() {

@@ -104,7 +104,11 @@ def save_admin(req, admin: dict) -> tuple[dict, int]:
         int(admin.get("admin_id") or 0),
         platform,
         _environment(body.get("environment")),
+        _text(body.get("app_version")),
     )
+    bundle = _text(body.get("bundle_id"))
+    if bundle:
+        firestore.client().collection("admin_push_tokens").document(_doc_id(token)).set({"bundle_id": bundle[:80]}, merge=True)
     return {"success": True, "message": "Push token saved."}, 200
 
 

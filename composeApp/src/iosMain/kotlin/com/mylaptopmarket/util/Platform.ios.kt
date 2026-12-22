@@ -1,5 +1,6 @@
 package com.mylaptopmarket.util
 
+import kotlinx.coroutines.suspendCancellableCoroutine
 import platform.Foundation.NSCalendar
 import platform.Foundation.NSCalendarUnitHour
 import platform.Foundation.NSDate
@@ -56,3 +57,18 @@ actual fun currentTimeMillis(): Long =
 
 actual fun currentHourOfDay(): Int =
     NSCalendar.currentCalendar.component(NSCalendarUnitHour, fromDate = NSDate()).toInt()
+
+actual fun currentAppBundleId(): String =
+    platform.Foundation.NSBundle.mainBundle.bundleIdentifier ?: "com.mylaptopmarket.app"
+
+@OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+actual suspend fun confirmAdminBiometric(): Boolean {
+    val context = platform.LocalAuthentication.LAContext()
+    val policy = platform.LocalAuthentication.LAPolicyDeviceOwnerAuthenticationWithBiometrics
+    if (!context.canEvaluatePolicy(policy, error = null)) return true
+    return kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+        context.evaluatePolicy(policy, localizedReason = "Unlock Admin Mode") { success, _ ->
+            if (continuation.isActive) continuation.resume(success) {}
+        }
+    }
+}

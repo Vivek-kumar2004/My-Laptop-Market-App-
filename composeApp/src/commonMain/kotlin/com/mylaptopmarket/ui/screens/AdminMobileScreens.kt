@@ -1,0 +1,378 @@
+package com.mylaptopmarket.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mylaptopmarket.repository.AdminDealerCard
+import com.mylaptopmarket.repository.AdminNotifyPrefs
+import com.mylaptopmarket.repository.ApiAdminRepository
+import com.mylaptopmarket.ui.theme.PrimaryBlue
+import com.mylaptopmarket.util.makeCall
+import kotlinx.coroutines.launch
+
+private val ranges = listOf(
+    "today" to "Today",
+    "yesterday" to "Yesterday",
+    "last_7" to "Last 7 days",
+    "last_15" to "Last 15 days",
+    "last_30" to "Last 30 days",
+    "this_month" to "This month",
+    "last_month" to "Last month",
+    "this_year" to "This year",
+    "all_time" to "All time",
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AdminAnalyticsDashboardScreen(
+    repository: ApiAdminRepository,
+    onPendingClick: () -> Unit,
+    onDealersClick: () -> Unit,
+    onStockClick: () -> Unit,
+    onSupportClick: () -> Unit,
+    onLogout: () -> Unit,
+    bottomBar: @Composable () -> Unit,
+) {
+    var range by remember { mutableStateOf("last_30") }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    var cards by remember { mutableStateOf(com.mylaptopmarket.repository.AdminAnalyticsCards()) }
+    var pending by remember { mutableStateOf(listOf<AdminDealerCard>()) }
+    val scope = rememberCoroutineScope()
+    fun load() {
+        scope.launch {
+            loading = true
+            repository.analytics(range)
+                .onSuccess {
+                    cards = it.cards
+                    pending = it.pendingDealers
+                    error = ""
+                }
+                .onFailure { error = it.message ?: "Could not load dashboard" }
+            loading = false
+        }
+    }
+    LaunchedEffect(range) { load() }
+    Scaffold(
+        topBar = { TopAppBar(title = { Text("Dashboard") }, actions = { TextButton(onClick = onLogout) { Text("Dealer Mode") } }) },
+        bottomBar = bottomBar,
+        containerColor = Color.White,
+    ) { padding ->
+        PullToRefreshBox(isRefreshing = loading, onRefresh = { load() }, modifier = Modifier.padding(padding)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    Text("Pending approvals", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("${cards.pendingApprovals} dealers waiting", color = Color(0xFF5B6775), fontSize = 13.sp)
+                }
+                items(pending, key = { it.id }) { dealer ->
+                    DealerCard(dealer, onClick = onPendingClick)
+                }
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(ranges) { (key, label) ->
+                            FilterChip(selected = range == key, onClick = { range = key }, label = { Text(label) })
+                        }
+                    }
+                }
+                item { Text("Overall", fontWeight = FontWeight.Bold) }
+                item { StatGrid(cards, onDealersClick, onStockClick, onSupportClick, onPendingClick) }
+                if (error.isNotBlank()) item { Text(error, color = Color(0xFFB42318)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatGrid(
+    cards: com.mylaptopmarket.repository.AdminAnalyticsCards,
+    onDealersClick: () -> Unit,
+    onStockClick: () -> Unit,
+    onSupportClick: () -> Unit,
+    onPendingClick: () -> Unit,
+) {
+    val items = listOf(
+        "Registered dealers" to "${cards.totalDealers}" to onDealersClick,
+        "New today" to "${cards.newRegistrationsToday ?: 0}" to onPendingClick,
+        "Pending approvals" to "${cards.pendingApprovals}" to onPendingClick,
+        "Enabled" to "${cards.activeAccounts}" to onDealersClick,
+        "Disabled" to "${cards.inactiveAccounts}" to onDealersClick,
+        "Recently active" to "${cards.recentlyActive ?: 0}" to onDealersClick,
+        "GST verified" to "${cards.gstVerified}" to onDealersClick,
+        "Pending GST" to "${cards.pendingVerifications}" to onDealersClick,
+        "Stock listings" to "${cards.totalStock}" to onStockClick,
+        "Requirements" to "${cards.activeRequirements}" to onStockClick,
+        "Shorts" to "${cards.totalShorts}" to onStockClick,
+        "Unread support" to "${cards.unreadSupport}" to onSupportClick,
+        "Corrections" to "${cards.pendingCorrections}" to onStockClick,
+        "Reported listings" to "${cards.reportedListings ?: 0}" to onStockClick,
+        "Invoices" to "${cards.totalInvoices}" to onDealersClick,
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { (pair, click) ->
+                    Column(
+                        Modifier.weight(1f).background(Color(0xFFF4F7FB), RoundedCornerShape(14.dp)).clickable(onClick = click).padding(12.dp)
+                    ) {
+                        Text(pair.second, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = PrimaryBlue)
+                        Text(pair.first, fontSize = 12.sp, color = Color(0xFF5B6775))
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AdminDealersInboxScreen(
+    repository: ApiAdminRepository,
+    onDealerClick: (Int) -> Unit,
+    onBackToDealerMode: () -> Unit,
+    bottomBar: @Composable () -> Unit,
+) {
+    val tabs = listOf("pending" to "Pending Approval", "approved" to "Approved", "rejected" to "Rejected", "information_requested" to "Information Requested", "suspended" to "Suspended", "all" to "All Dealers")
+    var tab by remember { mutableStateOf("pending") }
+    var query by remember { mutableStateOf("") }
+    var rows by remember { mutableStateOf(listOf<AdminDealerCard>()) }
+    var loading by remember { mutableStateOf(true) }
+    val scope = rememberCoroutineScope()
+    fun load() {
+        scope.launch {
+            loading = true
+            repository.dealers(tab, query).onSuccess { rows = it.dealers }
+            loading = false
+        }
+    }
+    LaunchedEffect(tab, query) { load() }
+    Scaffold(topBar = { TopAppBar(title = { Text("Dealers") }) }, bottomBar = bottomBar, containerColor = Color.White) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), placeholder = { Text("Search dealers") }, singleLine = true)
+            LazyRow(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(tabs) { (key, label) -> FilterChip(selected = tab == key, onClick = { tab = key }, label = { Text(label) }) }
+            }
+            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(rows, key = { it.id }) { dealer -> DealerCard(dealer) { onDealerClick(dealer.id) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DealerCard(dealer: AdminDealerCard, onClick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().background(Color(0xFFF4F7FB), RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(12.dp)
+    ) {
+        Text(dealer.shopName.ifBlank { dealer.username }, fontWeight = FontWeight.Bold)
+        Text(listOf(dealer.contactPerson, dealer.location, dealer.state).filter { it.isNotBlank() }.joinToString(" · "), color = Color(0xFF5B6775), fontSize = 13.sp)
+        Text(dealer.createdLabel.ifBlank { "Registration time unavailable" }, color = Color(0xFF5B6775), fontSize = 12.sp)
+        Text(if (dealer.gstVerified) "GST verified" else "GST not verified", color = PrimaryBlue, fontSize = 12.sp)
+        Text(dealer.applicationStatus.ifBlank { if (dealer.status == 1) "approved" else "pending" }, fontSize = 12.sp)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AdminDealerCrmScreen(
+    dealerId: Int,
+    repository: ApiAdminRepository,
+    onBack: () -> Unit,
+    onMessage: (Int) -> Unit,
+    bottomBar: @Composable () -> Unit,
+) {
+    var dealer by remember { mutableStateOf<AdminDealerCard?>(null) }
+    var error by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    fun load() {
+        scope.launch {
+            repository.dealerProfile(dealerId).onSuccess { dealer = it.dealer }.onFailure { error = it.message ?: "Could not load dealer" }
+        }
+    }
+    LaunchedEffect(dealerId) { load() }
+    Scaffold(topBar = { TopAppBar(title = { Text(dealer?.shopName ?: "Dealer") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }) }, bottomBar = bottomBar, containerColor = Color.White) { padding ->
+        val row = dealer
+        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (row == null) item { Text(error.ifBlank { "Loading dealer" }) }
+            else {
+                item { Text(row.contactPerson.ifBlank { row.username }, fontWeight = FontWeight.Bold, fontSize = 20.sp) }
+                item { Text("${row.mobile} · ${row.email}") }
+                item { Text(row.billingAddress.ifBlank { "${row.location}, ${row.state}" }) }
+                item { Text("GSTIN ${row.gstin.ifBlank { "—" }} · ${if (row.gstVerified) "Verified" else "Not verified"}") }
+                item { Text("Status ${row.applicationStatus.ifBlank { if (row.status == 1) "approved" else "pending" }}") }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { confirm = "approve" }) { Text("Approve") }
+                        Button(onClick = { confirm = "reject" }) { Text("Reject") }
+                    }
+                }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { onMessage(row.id) }) { Text("Message") }
+                        Button(onClick = { if (row.mobile.isNotBlank()) makeCall(row.mobile) }) { Text("Call") }
+                    }
+                }
+                item { Button(onClick = { confirm = "info" }) { Text("Request more information") } }
+            }
+        }
+    }
+    if (confirm.isNotBlank()) {
+        AlertDialog(
+            onDismissRequest = { confirm = "" },
+            title = { Text(if (confirm == "approve") "Approve dealer?" else if (confirm == "reject") "Reject application?" else "Request information") },
+            text = {
+                if (confirm == "approve") Text("This enables the dealer account.")
+                else OutlinedTextField(reason, { reason = it }, label = { Text(if (confirm == "reject") "Rejection reason" else "Instructions") })
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        when (confirm) {
+                            "approve" -> repository.approveDealer(dealerId)
+                            "reject" -> repository.rejectDealer(dealerId, reason)
+                            else -> repository.requestDealerInfo(dealerId, reason)
+                        }
+                        confirm = ""
+                        reason = ""
+                        load()
+                    }
+                }) { Text("Confirm") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = "" }) { Text("Cancel") } },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AdminManageHubScreen(
+    onStock: () -> Unit,
+    onRequirements: () -> Unit,
+    onShorts: () -> Unit,
+    onWarnings: () -> Unit,
+    bottomBar: @Composable () -> Unit,
+) {
+    Scaffold(topBar = { TopAppBar(title = { Text("Manage") }) }, bottomBar = bottomBar, containerColor = Color.White) { padding ->
+        Column(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            HubRow("Stock Management", onStock)
+            HubRow("Buyer Requirements", onRequirements)
+            HubRow("Shorts Management", onShorts)
+            HubRow("Correction Requests", onStock)
+            HubRow("Warnings and Reports", onWarnings)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AdminMoreHubScreen(
+    onInvoices: () -> Unit,
+    onInquiries: () -> Unit,
+    onGst: () -> Unit,
+    onAudit: () -> Unit,
+    onNotify: () -> Unit,
+    onBroadcast: () -> Unit,
+    onAppUpdate: () -> Unit,
+    onDealerMode: () -> Unit,
+    bottomBar: @Composable () -> Unit,
+) {
+    Scaffold(topBar = { TopAppBar(title = { Text("More") }) }, bottomBar = bottomBar, containerColor = Color.White) { padding ->
+        Column(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            HubRow("Invoices", onInvoices)
+            HubRow("Business inquiries", onInquiries)
+            HubRow("GST verification", onGst)
+            HubRow("Audit logs", onAudit)
+            HubRow("Broadcasts and templates", onBroadcast)
+            HubRow("App update management", onAppUpdate)
+            HubRow("Administrator notifications", onNotify)
+            HubRow("Switch to Dealer Mode", onDealerMode)
+        }
+    }
+}
+
+@Composable
+private fun HubRow(label: String, onClick: () -> Unit) {
+    Text(label, modifier = Modifier.fillMaxWidth().background(Color(0xFFF4F7FB), RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(16.dp), fontWeight = FontWeight.SemiBold)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AdminNotifySettingsScreen(repository: ApiAdminRepository, onBack: () -> Unit, bottomBar: @Composable () -> Unit) {
+    var prefs by remember { mutableStateOf(AdminNotifyPrefs()) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { repository.notificationPrefs().onSuccess { prefs = it } }
+    Scaffold(topBar = { TopAppBar(title = { Text("Admin notifications") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }) }, bottomBar = bottomBar, containerColor = Color.White) { padding ->
+        LazyColumn(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { Pref("New dealer registration", prefs.newRegistration) { prefs = prefs.copy(newRegistration = it) } }
+            item { Pref("Pending approval reminders", prefs.pendingApprovalReminders) { prefs = prefs.copy(pendingApprovalReminders = it) } }
+            item { Pref("GST verification requests", prefs.gstVerification) { prefs = prefs.copy(gstVerification = it) } }
+            item { Pref("Support messages", prefs.supportMessages) { prefs = prefs.copy(supportMessages = it) } }
+            item { Pref("Reported products", prefs.reportedProducts) { prefs = prefs.copy(reportedProducts = it) } }
+            item { Pref("Correction submissions", prefs.correctionSubmissions) { prefs = prefs.copy(correctionSubmissions = it) } }
+            item { Pref("New stock uploads", prefs.newStock) { prefs = prefs.copy(newStock = it) } }
+            item { Pref("New requirements", prefs.newRequirements) { prefs = prefs.copy(newRequirements = it) } }
+            item { Pref("New Shorts", prefs.newShorts) { prefs = prefs.copy(newShorts = it) } }
+            item { Pref("Daily marketplace summary", prefs.dailySummary) { prefs = prefs.copy(dailySummary = it) } }
+            item { Pref("Security alerts", prefs.securityAlerts) { prefs = prefs.copy(securityAlerts = it) } }
+            item { Pref("Quiet hours", prefs.quietHoursEnabled) { prefs = prefs.copy(quietHoursEnabled = it) } }
+            item { Button(onClick = { scope.launch { repository.saveNotificationPrefs(prefs).onSuccess { prefs = it } } }) { Text("Save") } }
+        }
+    }
+}
+
+@Composable
+private fun Pref(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, modifier = Modifier.weight(1f))
+        Switch(checked, onChange)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AdminSimpleListScreen(title: String, lines: List<String>, onBack: () -> Unit, bottomBar: @Composable () -> Unit) {
+    Scaffold(topBar = { TopAppBar(title = { Text(title) }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }) }, bottomBar = bottomBar, containerColor = Color.White) { padding ->
+        LazyColumn(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(lines) { Text(it) }
+        }
+    }
+}

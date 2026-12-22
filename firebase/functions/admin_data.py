@@ -66,8 +66,19 @@ def date_window(preset: str, start: str = "", end: str = "") -> tuple[datetime |
         return start_dt.astimezone(timezone.utc), today.astimezone(timezone.utc)
     if preset == "last_7":
         return (today - timedelta(days=6)).astimezone(timezone.utc), now.astimezone(timezone.utc)
+    if preset == "last_15":
+        return (today - timedelta(days=14)).astimezone(timezone.utc), now.astimezone(timezone.utc)
     if preset == "this_month":
         return today.replace(day=1).astimezone(timezone.utc), now.astimezone(timezone.utc)
+    if preset == "last_month":
+        first_this = today.replace(day=1)
+        last_month_end = first_this
+        last_month_start = (first_this - timedelta(days=1)).replace(day=1)
+        return last_month_start.astimezone(timezone.utc), last_month_end.astimezone(timezone.utc)
+    if preset == "this_year":
+        return today.replace(month=1, day=1).astimezone(timezone.utc), now.astimezone(timezone.utc)
+    if preset == "all_time":
+        return None, None
     if preset == "custom":
         start_dt = _parse(start)
         end_dt = _parse(end)
@@ -78,7 +89,11 @@ def date_window(preset: str, start: str = "", end: str = "") -> tuple[datetime |
 
 def _in_window(value, start: datetime | None, end: datetime | None) -> bool:
     parsed = _parse(value)
-    if parsed is None or start is None or end is None:
+    if parsed is None:
+        return False
+    if start is None and end is None:
+        return True
+    if start is None or end is None:
         return False
     return start <= parsed < end
 
@@ -240,6 +255,11 @@ def _load_snapshot() -> dict:
                 "app_version": versions.get(vendor_id, ""),
                 "admin_warning": _text(vendor.get("admin_warning")),
                 "subscription_end": _text(vendor.get("subscription_end")),
+                "application_status": _text(vendor.get("application_status")),
+                "logo_url": _logo(vendor),
+                "shop_photo_url": _text(vendor.get("shop_photo") or vendor.get("shop_photo_url")),
+                "billing_address": _text(vendor.get("billing_address")),
+                "gst_details": vendor.get("gst_details") or {},
             }
         )
 
@@ -373,6 +393,12 @@ def dealer_by_id(dealer_id: int) -> dict | None:
         "app_version": _text(vendor.get("app_version")),
         "admin_warning": _text(vendor.get("admin_warning")),
         "subscription_end": _text(vendor.get("subscription_end")),
+        "application_status": _text(vendor.get("application_status")),
+        "logo_url": _logo(vendor),
+        "shop_photo_url": _text(vendor.get("shop_photo") or vendor.get("shop_photo_url")),
+        "billing_address": _text(vendor.get("billing_address")),
+        "gst_details": vendor.get("gst_details") or {},
+        "email": _text(vendor.get("email")),
     }
 
 
@@ -490,8 +516,12 @@ def analytics(preset: str = "last_30", start: str = "", end: str = "") -> dict:
             day = stamp[:10]
             buckets[day] = buckets.get(day, 0) + 1
         days = []
-        cursor = window_start.astimezone(IST).date() if window_start else datetime.now(IST).date()
-        last = (window_end or _now()).astimezone(IST).date()
+        chart_start = window_start
+        chart_end = window_end
+        if chart_start is None or chart_end is None:
+            chart_start, chart_end = date_window("last_30")
+        cursor = chart_start.astimezone(IST).date()
+        last = chart_end.astimezone(IST).date()
         while cursor <= last:
             key = cursor.isoformat()
             days.append({"date": key, "count": buckets.get(key, 0)})

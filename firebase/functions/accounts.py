@@ -481,13 +481,9 @@ def _create_vendor_after_google(body: dict) -> dict:
     firestore.client().collection("vendors").document(str(vendor_id)).set(vendor)
     signup["_ref"].delete()
     try:
-        from push_apns import notify_admins
+        from admin_notify import notify_registration
 
-        notify_admins(
-            "New vendor registered",
-            f"{shop} just signed up with Google and is waiting for approval.",
-            "vendor_register",
-        )
+        notify_registration(vendor_id, shop, city)
     except Exception:
         pass
     return {
@@ -626,13 +622,9 @@ def complete_google_profile(vendor_id: int, body: dict) -> dict:
         vendor["password_plain"] = password
     _save_vendor(vendor)
     try:
-        from push_apns import notify_admins
+        from admin_notify import notify_registration
 
-        notify_admins(
-            "New vendor registered",
-            f"{shop} just signed up with Google and is waiting for approval.",
-            "vendor_register",
-        )
+        notify_registration(vendor_id, shop, city)
     except Exception:
         pass
     return {
@@ -737,13 +729,9 @@ def register(body: dict) -> dict:
     }
     firestore.client().collection("vendors").document(str(vendor_id)).set(vendor)
     try:
-        from push_apns import notify_admins
+        from admin_notify import notify_registration
 
-        notify_admins(
-            "New vendor registered",
-            f"{shop} just signed up and is waiting for approval.",
-            "vendor_register",
-        )
+        notify_registration(vendor_id, shop, city)
     except Exception:
         pass
     return {

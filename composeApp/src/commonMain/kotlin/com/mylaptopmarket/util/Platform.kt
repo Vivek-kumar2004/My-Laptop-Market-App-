@@ -27,6 +27,10 @@ expect fun currentTimeMillis(): Long
 
 expect fun currentHourOfDay(): Int
 
+expect fun currentAppBundleId(): String
+
+expect suspend fun confirmAdminBiometric(): Boolean
+
 @Composable
 fun YoutubeVideoPlayer(videoUrl: String, modifier: Modifier) {
     val videoId = extractYoutubeVideoId(videoUrl)

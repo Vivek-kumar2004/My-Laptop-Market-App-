@@ -48,3 +48,8 @@ actual fun currentTimeMillis(): Long = System.currentTimeMillis()
 
 actual fun currentHourOfDay(): Int =
     java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+
+actual fun currentAppBundleId(): String =
+    applicationContextOrNull()?.packageName ?: "com.mylaptopmarket"
+
+actual suspend fun confirmAdminBiometric(): Boolean = true

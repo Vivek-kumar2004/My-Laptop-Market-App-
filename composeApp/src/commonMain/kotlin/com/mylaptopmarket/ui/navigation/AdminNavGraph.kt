@@ -2,7 +2,8 @@ package com.mylaptopmarket.ui.navigation
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.Store
 import androidx.compose.material3.Icon
@@ -13,7 +14,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -31,8 +34,15 @@ import com.mylaptopmarket.ui.screens.AdminInquiriesScreen
 import com.mylaptopmarket.ui.screens.AdminInquiryDetailScreen
 import com.mylaptopmarket.ui.screens.AdminInvoiceDetailScreen
 import com.mylaptopmarket.ui.screens.AdminInvoicesScreen
+import com.mylaptopmarket.ui.screens.AdminAnalyticsDashboardScreen
+import com.mylaptopmarket.ui.screens.AdminDealerCrmScreen
+import com.mylaptopmarket.ui.screens.AdminDealersInboxScreen
 import com.mylaptopmarket.ui.screens.AdminLoginScreen
+import com.mylaptopmarket.ui.screens.AdminManageHubScreen
+import com.mylaptopmarket.ui.screens.AdminMoreHubScreen
+import com.mylaptopmarket.ui.screens.AdminNotifySettingsScreen
 import com.mylaptopmarket.ui.screens.AdminOfficialMessagesScreen
+import com.mylaptopmarket.ui.screens.AdminSimpleListScreen
 import com.mylaptopmarket.ui.screens.AdminProductsScreen
 import com.mylaptopmarket.ui.screens.AdminRequirementDetailScreen
 import com.mylaptopmarket.ui.screens.AdminRequirementsScreen
@@ -77,6 +87,15 @@ sealed class AdminScreen(val route: String) {
     data object Products : AdminScreen("admin_products")
     data object OfficialMessages : AdminScreen("admin_official")
     data object AppUpdate : AdminScreen("admin_app_update")
+    data object Manage : AdminScreen("admin_manage")
+    data object More : AdminScreen("admin_more")
+    data object NotifySettings : AdminScreen("admin_notify")
+    data object Gst : AdminScreen("admin_gst")
+    data object Audit : AdminScreen("admin_audit")
+    data object Shorts : AdminScreen("admin_shorts")
+    data object DealerCrm : AdminScreen("admin_dealer/{vendorId}") {
+        fun createRoute(id: Int) = "admin_dealer/$id"
+    }
     data object Requirements : AdminScreen("admin_requirements")
     data object RequirementDetail : AdminScreen("admin_requirement/{requirementId}") {
         fun createRoute(id: Int) = "admin_requirement/$id"
@@ -84,10 +103,11 @@ sealed class AdminScreen(val route: String) {
 }
 
 private val adminTabs = listOf(
-    AdminScreen.Dashboard.route to ("Home" to Icons.Default.Dashboard),
-    AdminScreen.Vendors.route to ("Vendors" to Icons.Default.Store),
-    AdminScreen.Inquiries.route to ("Inquiries" to Icons.Default.Mail),
-    AdminScreen.Invoices.route to ("Invoices" to Icons.Default.Description)
+    AdminScreen.Dashboard.route to ("Dashboard" to Icons.Default.Dashboard),
+    AdminScreen.Vendors.route to ("Dealers" to Icons.Default.Store),
+    AdminScreen.Manage.route to ("Manage" to Icons.Default.Settings),
+    AdminScreen.OfficialMessages.route to ("Messages" to Icons.Default.Mail),
+    AdminScreen.More.route to ("More" to Icons.Default.MoreHoriz),
 )
 
 @Composable
@@ -130,23 +150,29 @@ fun AdminNavGraph(
 
     fun isTabSelected(route: String, current: String?): Boolean {
         return when (route) {
-            AdminScreen.Dashboard.route ->
-                current == route ||
-                    current == AdminScreen.Products.route ||
-                    current == AdminScreen.Requirements.route ||
-                    current?.startsWith("admin_requirement/") == true ||
-                    current == AdminScreen.Chats.route ||
-                    current?.startsWith("admin_chat/") == true ||
-                    current == AdminScreen.AppUpdate.route ||
-                    current == AdminScreen.OfficialMessages.route
-            AdminScreen.Inquiries.route ->
-                current == route || current?.startsWith("admin_inquiry/") == true
-            AdminScreen.Invoices.route ->
-                current == route || current?.startsWith("admin_invoice/") == true
+            AdminScreen.Dashboard.route -> current == route
             AdminScreen.Vendors.route ->
                 current == route ||
                     current?.startsWith("admin_vendor/") == true ||
+                    current?.startsWith("admin_dealer/") == true ||
                     current?.startsWith("admin_vendor_form") == true
+            AdminScreen.Manage.route ->
+                current == route ||
+                    current == AdminScreen.Products.route ||
+                    current == AdminScreen.Requirements.route ||
+                    current == AdminScreen.Shorts.route ||
+                    current?.startsWith("admin_requirement/") == true
+            AdminScreen.OfficialMessages.route -> current == route
+            AdminScreen.More.route ->
+                current == route ||
+                    current == AdminScreen.Inquiries.route ||
+                    current == AdminScreen.Invoices.route ||
+                    current == AdminScreen.AppUpdate.route ||
+                    current == AdminScreen.NotifySettings.route ||
+                    current == AdminScreen.Gst.route ||
+                    current == AdminScreen.Audit.route ||
+                    current?.startsWith("admin_inquiry/") == true ||
+                    current?.startsWith("admin_invoice/") == true
             else -> current == route
         }
     }
@@ -231,37 +257,90 @@ fun AdminNavGraph(
         }
 
         composable(AdminScreen.Dashboard.route) {
-            AdminDashboardScreen(
-                viewModel = dashboardViewModel,
-                onActiveVendorsClick = {
-                    vendorsViewModel.setFilter(AdminVendorFilter.ACTIVE)
-                    navigateToTab(AdminScreen.Vendors.route)
+            AdminAnalyticsDashboardScreen(
+                repository = repository,
+                onPendingClick = { navigateToTab(AdminScreen.Vendors.route) },
+                onDealersClick = { navigateToTab(AdminScreen.Vendors.route) },
+                onStockClick = { navigateToTab(AdminScreen.Manage.route) },
+                onSupportClick = { navigateToTab(AdminScreen.OfficialMessages.route) },
+                onLogout = {
+                    if (standalone) goLogin() else onExit?.invoke()
                 },
-                onInactiveVendorsClick = {
-                    vendorsViewModel.setFilter(AdminVendorFilter.INACTIVE)
-                    navigateToTab(AdminScreen.Vendors.route)
-                },
-                onInquiriesClick = { navigateToTab(AdminScreen.Inquiries.route) },
-                onInvoicesClick = { navigateToTab(AdminScreen.Invoices.route) },
-                onProductsClick = { navController.navigate(AdminScreen.Products.route) },
-                onRequirementsClick = { navController.navigate(AdminScreen.Requirements.route) },
-                onChatsClick = { navController.navigate(AdminScreen.Chats.route) },
-                onAppUpdateClick = { navController.navigate(AdminScreen.AppUpdate.route) },
-                onOfficialMessagesClick = { navController.navigate(AdminScreen.OfficialMessages.route) },
-                onLogout = { goLogin() },
-                bottomBar = { BottomBar() }
+                bottomBar = { BottomBar() },
             )
         }
 
         composable(AdminScreen.Vendors.route) {
-            AdminVendorsScreen(
-                viewModel = vendorsViewModel,
-                onAddClick = { navController.navigate(AdminScreen.VendorForm.createRoute()) },
-                onVendorClick = { id -> navController.navigate(AdminScreen.VendorDetail.createRoute(id)) },
-                onEditClick = { id -> navController.navigate(AdminScreen.VendorForm.createRoute(id)) },
-                onBackClick = { navigateToTab(AdminScreen.Dashboard.route) },
-                bottomBar = { BottomBar() }
+            AdminDealersInboxScreen(
+                repository = repository,
+                onDealerClick = { id -> navController.navigate(AdminScreen.DealerCrm.createRoute(id)) },
+                onBackToDealerMode = { onExit?.invoke() },
+                bottomBar = { BottomBar() },
             )
+        }
+
+        composable(
+            route = AdminScreen.DealerCrm.route,
+            arguments = listOf(navArgument("vendorId") { type = NavType.IntType }),
+        ) { backStackEntry ->
+            val vendorId = backStackEntry.arguments?.getInt("vendorId") ?: return@composable
+            AdminDealerCrmScreen(
+                dealerId = vendorId,
+                repository = repository,
+                onBack = { navController.popBackStack() },
+                onMessage = { navController.navigate(AdminScreen.OfficialMessages.route) },
+                bottomBar = { BottomBar() },
+            )
+        }
+
+        composable(AdminScreen.Manage.route) {
+            AdminManageHubScreen(
+                onStock = { navController.navigate(AdminScreen.Products.route) },
+                onRequirements = { navController.navigate(AdminScreen.Requirements.route) },
+                onShorts = { navController.navigate(AdminScreen.Products.route) },
+                onWarnings = { navController.navigate(AdminScreen.Audit.route) },
+                bottomBar = { BottomBar() },
+            )
+        }
+
+        composable(AdminScreen.More.route) {
+            AdminMoreHubScreen(
+                onInvoices = { navController.navigate(AdminScreen.Invoices.route) },
+                onInquiries = { navController.navigate(AdminScreen.Inquiries.route) },
+                onGst = { navController.navigate(AdminScreen.Gst.route) },
+                onAudit = { navController.navigate(AdminScreen.Audit.route) },
+                onNotify = { navController.navigate(AdminScreen.NotifySettings.route) },
+                onBroadcast = { navController.navigate(AdminScreen.OfficialMessages.route) },
+                onAppUpdate = { navController.navigate(AdminScreen.AppUpdate.route) },
+                onDealerMode = {
+                    if (standalone) goLogin() else onExit?.invoke()
+                },
+                bottomBar = { BottomBar() },
+            )
+        }
+
+        composable(AdminScreen.NotifySettings.route) {
+            AdminNotifySettingsScreen(repository, onBack = { navController.popBackStack() }, bottomBar = { BottomBar() })
+        }
+
+        composable(AdminScreen.Gst.route) {
+            var lines by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(listOf("Loading GST queue")) }
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                repository.gstQueue().onSuccess { queue ->
+                    lines = (queue.pending.map { "Pending · ${it.shopName} · ${it.gstin}" } + queue.verified.map { "Verified · ${it.shopName}" }).ifEmpty { listOf("No GST records") }
+                }
+            }
+            AdminSimpleListScreen("GST verification", lines, onBack = { navController.popBackStack() }, bottomBar = { BottomBar() })
+        }
+
+        composable(AdminScreen.Audit.route) {
+            var lines by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(listOf("Loading audit log")) }
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                repository.auditLog().onSuccess { events ->
+                    lines = events.map { "${it.createdAt} · ${it.admin} · ${it.action} ${it.target} ${it.targetId}" }.ifEmpty { listOf("No audit events") }
+                }
+            }
+            AdminSimpleListScreen("Audit logs", lines, onBack = { navController.popBackStack() }, bottomBar = { BottomBar() })
         }
 
         composable(

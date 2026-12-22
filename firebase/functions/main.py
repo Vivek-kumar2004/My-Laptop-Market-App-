@@ -869,19 +869,139 @@ def api(req: Request) -> Response:
         payload, status = admin_login(body.get("username"), body.get("password"))
         return _json(payload, status)
 
+    if req.method == "POST" and path == "/api/vendor/admin-access":
+        from admin_access import vendor_admin_access
+
+        body = req.get_json(silent=True) or {}
+        payload, status = vendor_admin_access(body.get("vendor_id"), body.get("username") or "")
+        return _json(payload, status)
+
     if path in {"/api/admin/search", "/api/admin/official/poll"}:
         from admin_web import admin_session
 
-        if admin_session(req) is not None:
+        if admin_session(req) is not None or current_admin(req) is not None:
             if path.endswith("/search"):
-                from admin_crm_web import search_json
+                from admin_mobile import search_payload
 
-                return search_json(req)
+                return _json(search_payload(req.args.get("q") or ""))
             from admin_official_web import official_poll
 
             return official_poll(req)
     if path.startswith("/api/admin/") and current_admin(req) is None:
         return _json({"success": False, "message": "Admin login required."}, 401)
+
+    admin_session_row = current_admin(req) if path.startswith("/api/admin/") else None
+
+    if req.method == "GET" and path == "/api/admin/analytics":
+        from admin_mobile import analytics_payload
+
+        return _json(
+            analytics_payload(
+                req.args.get("range") or req.args.get("preset") or "last_30",
+                req.args.get("start") or "",
+                req.args.get("end") or "",
+            )
+        )
+
+    if req.method == "GET" and path == "/api/admin/dealers":
+        from admin_mobile import dealers_payload
+
+        return _json(dealers_payload(req.args.to_dict()))
+
+    dealer_profile_match = re.fullmatch(r"/api/admin/dealers/(\d+)", path)
+    if req.method == "GET" and dealer_profile_match:
+        from admin_mobile import dealer_profile
+
+        payload, status = dealer_profile(int(dealer_profile_match.group(1)))
+        return _json(payload, status)
+
+    dealer_approve = re.fullmatch(r"/api/admin/dealers/(\d+)/approve", path)
+    if req.method == "POST" and dealer_approve:
+        from admin_mobile import approve_dealer
+
+        payload, status = approve_dealer(int(dealer_approve.group(1)), admin_session_row)
+        return _json(payload, status)
+
+    dealer_reject = re.fullmatch(r"/api/admin/dealers/(\d+)/reject", path)
+    if req.method == "POST" and dealer_reject:
+        from admin_mobile import reject_dealer
+
+        body = req.get_json(silent=True) or {}
+        payload, status = reject_dealer(int(dealer_reject.group(1)), body.get("reason") or "", admin_session_row)
+        return _json(payload, status)
+
+    dealer_info = re.fullmatch(r"/api/admin/dealers/(\d+)/request-info", path)
+    if req.method == "POST" and dealer_info:
+        from admin_mobile import request_information
+
+        body = req.get_json(silent=True) or {}
+        payload, status = request_information(int(dealer_info.group(1)), body.get("instructions") or "", admin_session_row)
+        return _json(payload, status)
+
+    dealer_note = re.fullmatch(r"/api/admin/dealers/(\d+)/notes", path)
+    if req.method == "POST" and dealer_note:
+        from admin_warnings import save_note
+
+        body = req.get_json(silent=True) or {}
+        payload, status = save_note(int(dealer_note.group(1)), body.get("note") or "", admin_session_row)
+        return _json(payload, status)
+
+    if req.method == "GET" and path == "/api/admin/gst":
+        from admin_mobile import gst_queue
+
+        return _json(gst_queue())
+
+    if req.method == "GET" and path == "/api/admin/audit":
+        from admin_mobile import audit_payload
+
+        return _json(audit_payload())
+
+    if req.method == "GET" and path == "/api/admin/warnings":
+        from admin_mobile import warnings_payload
+
+        return _json(warnings_payload())
+
+    if req.method == "POST" and path == "/api/admin/warnings":
+        from admin_warnings import send_warning
+
+        payload, status = send_warning(req.get_json(silent=True) or {}, admin_session_row)
+        return _json(payload, status)
+
+    if req.method == "GET" and path == "/api/admin/access":
+        from admin_access import list_access
+
+        return _json(list_access())
+
+    if req.method == "POST" and path == "/api/admin/access":
+        from admin_access import save_access
+
+        payload, status = save_access(req.get_json(silent=True) or {}, admin_session_row)
+        return _json(payload, status)
+
+    if req.method == "GET" and path == "/api/admin/notification-prefs":
+        from admin_notify import load_prefs
+
+        admin_id = int((admin_session_row or {}).get("admin_id") or 0)
+        return _json({"success": True, "prefs": load_prefs(admin_id)})
+
+    if req.method == "POST" and path == "/api/admin/notification-prefs":
+        from admin_notify import save_prefs
+
+        admin_id = int((admin_session_row or {}).get("admin_id") or 0)
+        payload, status = save_prefs(admin_id, req.get_json(silent=True) or {})
+        return _json(payload, status)
+
+    if req.method == "POST" and path == "/api/admin/logout":
+        token = ""
+        header = req.headers.get("Authorization") or ""
+        if header.lower().startswith("bearer "):
+            token = header[7:].strip()
+        token = token or (req.headers.get("X-Admin-Token") or "")
+        if token:
+            from firebase_admin import firestore
+
+            firestore.client().collection("admin_tokens").document(token).delete()
+        return _json({"success": True})
 
     if req.method == "GET" and path == "/api/admin/dashboard":
         return _json(dashboard())

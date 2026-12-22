@@ -146,6 +146,7 @@ def _dispatch(
             if _ready():
                 failed += 1
                 continue
+            token_bundle = _text(row.get("bundle_id")) or bundle
             preferred = "production" if _text(row.get("environment")) == "production" else "sandbox"
             hosts = (
                 [("production", "https://api.push.apple.com"), ("sandbox", "https://api.sandbox.push.apple.com")]
@@ -157,7 +158,7 @@ def _dispatch(
             delivered = False
             for env, base in hosts:
                 try:
-                    last_status, last_body = _post(http, f"{base}/3/device/{token}", bundle, payload)
+                    last_status, last_body = _post(http, f"{base}/3/device/{token}", token_bundle, payload)
                 except Exception:
                     last_status = 0
                     last_body = ""
@@ -198,12 +199,23 @@ def notify(vendor_ids, title: str, body: str, push_type: str, extra: dict | None
     )
 
 
-def notify_admins(title: str, body: str, push_type: str) -> None:
-    if _ready():
+def notify_admins(title: str, body: str, push_type: str, extra: dict | None = None, admin_ids=None) -> None:
+    if _ready() and not title:
         return
     bundle = _text(os.environ.get("APNS_BUNDLE_ID")) or "com.mylaptopmarket.admin"
+    wanted = None if admin_ids is None else {int(item) for item in admin_ids}
     try:
-        _dispatch("admin_push_tokens", "admin_id", None, bundle, _payload(title, body, push_type))
+        _dispatch(
+            "admin_push_tokens",
+            "admin_id",
+            wanted,
+            bundle,
+            _payload(title, body, push_type, extra),
+            title,
+            body,
+            push_type,
+            extra,
+        )
     except Exception:
         return
 

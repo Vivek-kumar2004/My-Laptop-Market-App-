@@ -391,7 +391,9 @@ data class AdminVendorWriteRequest(
 data class AdminPushTokenRequest(
     val token: String,
     val platform: String = "ios",
-    val environment: String = "sandbox"
+    val environment: String = "sandbox",
+    @SerialName("bundle_id") val bundleId: String = "",
+    @SerialName("app_version") val appVersion: String = "",
 )
 
 class ApiAdminRepository {
@@ -444,8 +446,9 @@ class ApiAdminRepository {
                 setBody(
                     AdminPushTokenRequest(
                         token = token,
-                        platform = "ios",
-                        environment = environment
+                        platform = if (com.mylaptopmarket.ui.adaptive.isIosPlatform()) "ios" else "android",
+                        environment = environment,
+                        bundleId = com.mylaptopmarket.util.currentAppBundleId(),
                     )
                 )
             }.body()
@@ -907,6 +910,206 @@ class ApiAdminRepository {
         }
         return Exception(e.message ?: fallback)
     }
+
+    suspend fun analytics(range: String, start: String = "", end: String = ""): Result<AdminAnalyticsResponse> {
+        return try {
+            val response: AdminAnalyticsResponse = authedGet(
+                "analytics",
+                mapOf("range" to range, "start" to start, "end" to end),
+            ).body()
+            if (response.success) Result.success(response)
+            else Result.failure(Exception(response.message ?: "Could not load analytics"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not load analytics"))
+        }
+    }
+
+    suspend fun dealers(tab: String, query: String = ""): Result<AdminDealersResponse> {
+        return try {
+            val response: AdminDealersResponse = authedGet("dealers", mapOf("tab" to tab, "q" to query)).body()
+            if (response.success) Result.success(response)
+            else Result.failure(Exception("Could not load dealers"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not load dealers"))
+        }
+    }
+
+    suspend fun dealerProfile(id: Int): Result<AdminDealerProfileResponse> {
+        return try {
+            val response: AdminDealerProfileResponse = authedGet("dealers/$id").body()
+            if (response.success) Result.success(response)
+            else Result.failure(Exception(response.message ?: "Dealer not found"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not load dealer"))
+        }
+    }
+
+    suspend fun approveDealer(id: Int): Result<String> = vendorAction("dealers/$id/approve")
+
+    suspend fun rejectDealer(id: Int, reason: String): Result<String> {
+        return try {
+            val response: AdminMessageResponse = authedPostBody("dealers/$id/reject", """{"reason":${jsonString(reason)}}""").body()
+            if (response.success) Result.success(response.message ?: "Rejected")
+            else Result.failure(Exception(response.message ?: "Could not reject"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not reject"))
+        }
+    }
+
+    suspend fun requestDealerInfo(id: Int, instructions: String): Result<String> {
+        return try {
+            val response: AdminMessageResponse = authedPostBody("dealers/$id/request-info", """{"instructions":${jsonString(instructions)}}""").body()
+            if (response.success) Result.success(response.message ?: "Requested")
+            else Result.failure(Exception(response.message ?: "Could not request information"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not request information"))
+        }
+    }
+
+    suspend fun searchAdmin(query: String): Result<String> {
+        return try {
+            authedGet("search", mapOf("q" to query)).bodyAsText().let { Result.success(it) }
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Search failed"))
+        }
+    }
+
+    suspend fun notificationPrefs(): Result<AdminNotifyPrefs> {
+        return try {
+            val response: AdminNotifyPrefsResponse = authedGet("notification-prefs").body()
+            Result.success(response.prefs)
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not load notification settings"))
+        }
+    }
+
+    suspend fun saveNotificationPrefs(prefs: AdminNotifyPrefs): Result<AdminNotifyPrefs> {
+        return try {
+            val payload = com.mylaptopmarket.network.AppJson.encodeToString(AdminNotifyPrefs.serializer(), prefs)
+            val response: AdminNotifyPrefsResponse = authedPostBody("notification-prefs", payload).body()
+            Result.success(response.prefs)
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not save notification settings"))
+        }
+    }
+
+    suspend fun auditLog(): Result<List<AdminAuditEvent>> {
+        return try {
+            val response: AdminAuditResponse = authedGet("audit").body()
+            Result.success(response.events)
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not load audit log"))
+        }
+    }
+
+    suspend fun gstQueue(): Result<AdminGstQueueResponse> {
+        return try {
+            Result.success(authedGet("gst").body())
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not load GST queue"))
+        }
+    }
+
 }
+
+@Serializable
+data class AdminAnalyticsCards(
+    @SerialName("total_dealers") val totalDealers: Int = 0,
+    @SerialName("active_accounts") val activeAccounts: Int = 0,
+    @SerialName("inactive_accounts") val inactiveAccounts: Int = 0,
+    @SerialName("pending_approvals") val pendingApprovals: Int = 0,
+    @SerialName("gst_verified") val gstVerified: Int = 0,
+    @SerialName("pending_verifications") val pendingVerifications: Int = 0,
+    @SerialName("total_stock") val totalStock: Int = 0,
+    @SerialName("active_requirements") val activeRequirements: Int = 0,
+    @SerialName("total_shorts") val totalShorts: Int = 0,
+    @SerialName("unread_support") val unreadSupport: Int = 0,
+    @SerialName("reported_listings") val reportedListings: Int? = 0,
+    @SerialName("total_invoices") val totalInvoices: Int = 0,
+    @SerialName("recently_active_7d") val recentlyActive: Int? = 0,
+    @SerialName("new_registrations_today") val newRegistrationsToday: Int? = 0,
+    @SerialName("pending_corrections") val pendingCorrections: Int = 0,
+)
+
+@Serializable
+data class AdminDealerCard(
+    val id: Int = 0,
+    @SerialName("shop_name") val shopName: String = "",
+    val username: String = "",
+    @SerialName("contact_person") val contactPerson: String = "",
+    val mobile: String = "",
+    val email: String = "",
+    val location: String = "",
+    val state: String = "",
+    val gstin: String = "",
+    @SerialName("gst_verified") val gstVerified: Boolean = false,
+    @SerialName("logo_url") val logoUrl: String = "",
+    @SerialName("shop_photo_url") val shopPhotoUrl: String = "",
+    @SerialName("billing_address") val billingAddress: String = "",
+    val status: Int = 0,
+    @SerialName("application_status") val applicationStatus: String = "",
+    @SerialName("created_label") val createdLabel: String = "",
+)
+
+@Serializable
+data class AdminAnalyticsResponse(
+    val success: Boolean = false,
+    val message: String? = null,
+    val cards: AdminAnalyticsCards = AdminAnalyticsCards(),
+    @SerialName("pending_dealers") val pendingDealers: List<AdminDealerCard> = emptyList(),
+)
+
+@Serializable
+data class AdminDealersResponse(
+    val success: Boolean = false,
+    val dealers: List<AdminDealerCard> = emptyList(),
+    val total: Int = 0,
+)
+
+@Serializable
+data class AdminDealerProfileResponse(
+    val success: Boolean = false,
+    val message: String? = null,
+    val dealer: AdminDealerCard? = null,
+)
+
+@Serializable
+data class AdminNotifyPrefs(
+    @SerialName("new_registration") val newRegistration: Boolean = true,
+    @SerialName("pending_approval_reminders") val pendingApprovalReminders: Boolean = true,
+    @SerialName("gst_verification") val gstVerification: Boolean = true,
+    @SerialName("support_messages") val supportMessages: Boolean = true,
+    @SerialName("reported_products") val reportedProducts: Boolean = true,
+    @SerialName("correction_submissions") val correctionSubmissions: Boolean = true,
+    @SerialName("new_stock") val newStock: Boolean = false,
+    @SerialName("new_requirements") val newRequirements: Boolean = false,
+    @SerialName("new_shorts") val newShorts: Boolean = false,
+    @SerialName("daily_summary") val dailySummary: Boolean = true,
+    @SerialName("security_alerts") val securityAlerts: Boolean = true,
+    @SerialName("quiet_hours_enabled") val quietHoursEnabled: Boolean = false,
+)
+
+@Serializable
+data class AdminNotifyPrefsResponse(val success: Boolean = false, val prefs: AdminNotifyPrefs = AdminNotifyPrefs())
+
+@Serializable
+data class AdminAuditEvent(
+    val id: String = "",
+    val action: String = "",
+    val target: String = "",
+    @SerialName("target_id") val targetId: String = "",
+    val admin: String = "",
+    @SerialName("created_at") val createdAt: String = "",
+)
+
+@Serializable
+data class AdminAuditResponse(val success: Boolean = false, val events: List<AdminAuditEvent> = emptyList())
+
+@Serializable
+data class AdminGstQueueResponse(
+    val success: Boolean = false,
+    val pending: List<AdminDealerCard> = emptyList(),
+    val verified: List<AdminDealerCard> = emptyList(),
+)
 
 class UnauthorizedAdminException : Exception("Admin login required")
