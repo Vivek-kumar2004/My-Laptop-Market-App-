@@ -41,7 +41,9 @@ import com.mylaptopmarket.ui.screens.AdminLoginScreen
 import com.mylaptopmarket.ui.screens.AdminManageHubScreen
 import com.mylaptopmarket.ui.screens.AdminMoreHubScreen
 import com.mylaptopmarket.ui.screens.AdminNotifySettingsScreen
+import com.mylaptopmarket.ui.screens.AdminDailySummaryScreen
 import com.mylaptopmarket.ui.screens.AdminOfficialMessagesScreen
+import com.mylaptopmarket.ui.screens.AdminShortsScreen
 import com.mylaptopmarket.ui.screens.AdminSimpleListScreen
 import com.mylaptopmarket.ui.screens.AdminProductsScreen
 import com.mylaptopmarket.ui.screens.AdminRequirementDetailScreen
@@ -90,6 +92,7 @@ sealed class AdminScreen(val route: String) {
     data object Manage : AdminScreen("admin_manage")
     data object More : AdminScreen("admin_more")
     data object NotifySettings : AdminScreen("admin_notify")
+    data object DailySummary : AdminScreen("admin_daily_summary")
     data object Gst : AdminScreen("admin_gst")
     data object Audit : AdminScreen("admin_audit")
     data object Shorts : AdminScreen("admin_shorts")
@@ -297,7 +300,7 @@ fun AdminNavGraph(
             AdminManageHubScreen(
                 onStock = { navController.navigate(AdminScreen.Products.route) },
                 onRequirements = { navController.navigate(AdminScreen.Requirements.route) },
-                onShorts = { navController.navigate(AdminScreen.Products.route) },
+                onShorts = { navController.navigate(AdminScreen.Shorts.route) },
                 onWarnings = { navController.navigate(AdminScreen.Audit.route) },
                 bottomBar = { BottomBar() },
             )
@@ -310,6 +313,7 @@ fun AdminNavGraph(
                 onGst = { navController.navigate(AdminScreen.Gst.route) },
                 onAudit = { navController.navigate(AdminScreen.Audit.route) },
                 onNotify = { navController.navigate(AdminScreen.NotifySettings.route) },
+                onDailySummary = { navController.navigate(AdminScreen.DailySummary.route) },
                 onBroadcast = { navController.navigate(AdminScreen.OfficialMessages.route) },
                 onAppUpdate = { navController.navigate(AdminScreen.AppUpdate.route) },
                 onDealerMode = {
@@ -321,6 +325,14 @@ fun AdminNavGraph(
 
         composable(AdminScreen.NotifySettings.route) {
             AdminNotifySettingsScreen(repository, onBack = { navController.popBackStack() }, bottomBar = { BottomBar() })
+        }
+
+        composable(AdminScreen.DailySummary.route) {
+            AdminDailySummaryScreen(repository, onBack = { navController.popBackStack() }, bottomBar = { BottomBar() })
+        }
+
+        composable(AdminScreen.Shorts.route) {
+            AdminShortsScreen(repository, onBack = { navController.popBackStack() }, bottomBar = { BottomBar() })
         }
 
         composable(AdminScreen.Gst.route) {

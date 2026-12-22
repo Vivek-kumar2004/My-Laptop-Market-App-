@@ -274,6 +274,25 @@ def _json(body: dict, status: int = 200) -> Response:
         return response
 
 
+def _scheduler_ok(req: Request) -> bool:
+    header = req.headers.get("Authorization") or ""
+    if not header.lower().startswith("bearer "):
+        return False
+    token = header[7:].strip()
+    if token == "":
+        return False
+    try:
+        from google.auth.transport import requests as google_requests
+        from google.oauth2 import id_token
+
+        audience = (req.url or "").split("?", 1)[0]
+        info = id_token.verify_oauth2_token(token, google_requests.Request(), audience=audience)
+        email = str(info.get("email") or "")
+        return email.endswith(".gserviceaccount.com")
+    except Exception:
+        return False
+
+
 def _path(req: Request) -> str:
     path = (req.path or "/").split("?", 1)[0]
     if path.startswith("/mylaptop/"):
@@ -346,10 +365,14 @@ def api(req: Request) -> Response:
         from admin_crm_web import audit_page
 
         return audit_page(req)
-    if req.method == "GET" and path == "/admin/settings":
+    if path == "/admin/settings":
         from admin_crm_web import settings_page
 
         return settings_page(req)
+    if path == "/admin/access":
+        from admin_crm_web import access_page
+
+        return access_page(req)
     if req.method == "GET" and path == "/admin/push":
         from admin_crm_web import push_page
 
@@ -876,6 +899,13 @@ def api(req: Request) -> Response:
         payload, status = vendor_admin_access(body.get("vendor_id"), body.get("username") or "")
         return _json(payload, status)
 
+    if req.method == "POST" and path == "/api/internal/daily-summary":
+        if not _scheduler_ok(req):
+            return _json({"success": False, "message": "Scheduler authentication required."}, 401)
+        from admin_notify import maybe_run_daily_summary
+
+        return _json(maybe_run_daily_summary())
+
     if path in {"/api/admin/search", "/api/admin/official/poll"}:
         from admin_web import admin_session
 
@@ -989,6 +1019,17 @@ def api(req: Request) -> Response:
 
         admin_id = int((admin_session_row or {}).get("admin_id") or 0)
         payload, status = save_prefs(admin_id, req.get_json(silent=True) or {})
+        return _json(payload, status)
+
+    if req.method == "GET" and path == "/api/admin/daily-summary":
+        from admin_notify import load_summary_config
+
+        return _json({"success": True, "config": load_summary_config()})
+
+    if req.method == "POST" and path == "/api/admin/daily-summary":
+        from admin_notify import save_summary_config
+
+        payload, status = save_summary_config(req.get_json(silent=True) or {}, admin_session_row)
         return _json(payload, status)
 
     if req.method == "POST" and path == "/api/admin/logout":

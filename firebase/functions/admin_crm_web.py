@@ -468,16 +468,139 @@ def settings_page(req) -> Response:
     guest = _need(req)
     if guest is not None:
         return guest
+    from admin_notify import load_summary_config, save_summary_config
+
+    if req.method == "POST":
+        enabled = _text(req.form.get("enabled") if req.form else "") == "1"
+        hour = req.form.get("hour_ist") if req.form else 21
+        payload, status = save_summary_config({"enabled": enabled, "hour_ist": hour}, _admin(req))
+        if status != 200:
+            return _redirect("/api/admin/settings?error=" + urllib.parse.quote(payload.get("message") or "Could not save schedule"))
+        return _redirect("/api/admin/settings?notice=" + urllib.parse.quote("Daily summary schedule saved"))
+    config = load_summary_config()
+    hours = "".join(
+        f'<option value="{hour}"{" selected" if hour == int(config["hour_ist"]) else ""}>{hour:02d}:00 IST</option>'
+        for hour in range(24)
+    )
     body = f"""
+{_notice(req)}
 <div class="page-head"><div><h1>Settings</h1><p>Official identity and support defaults.</p></div></div>
 <div class="card">
 <p><img src="{html.escape(OFFICIAL_LOGO)}" alt="" style="width:48px;height:48px;border-radius:12px;vertical-align:middle"> <b>{html.escape(OFFICIAL_SHOP_NAME)}</b> · @{html.escape(OFFICIAL_USERNAME)} · Official Account</p>
 <p class="muted">This protected account is reused for every administrator reply. Duplicate official accounts are blocked by the backend.</p>
 <p>Times in this console are shown in Indian Standard Time.</p>
-<p><a class="btn ghost" href="/api/admin/official/reports">Delivery reports and test accounts</a></p>
+<p><a class="btn ghost" href="/api/admin/official/reports">Delivery reports and test accounts</a>
+<a class="btn ghost" href="/api/admin/access">Mobile administrator access</a></p>
+</div>
+<div class="card">
+<h2>Daily summary schedule</h2>
+<p class="muted">Sends one administrator summary each day at the selected India time. Dealer accounts are not notified.</p>
+<form method="post" action="/api/admin/settings">
+<label><input type="checkbox" name="enabled" value="1"{" checked" if config.get("enabled") else ""}> Enable daily administrator summary</label>
+<label>Send at</label>
+<select name="hour_ist">{hours}</select>
+<button type="submit">Save schedule</button>
+</form>
 </div>
 """
     return admin_page("Settings", body, "settings")
+
+
+def access_page(req) -> Response:
+    guest = _need(req)
+    if guest is not None:
+        return guest
+    from admin_access import list_access, lookup_vendor, save_access
+
+    admin = _admin(req)
+    if req.method == "POST":
+        action = _text(req.form.get("action") if req.form else "") or "lookup"
+        vendor_id = _text(req.form.get("vendor_id") if req.form else "")
+        query = _text(req.form.get("q") if req.form else "")
+        if action == "lookup":
+            return _redirect("/api/admin/access?vendor_id=" + urllib.parse.quote(vendor_id) + "&q=" + urllib.parse.quote(query))
+        if action == "grant":
+            confirmed = _text(req.form.get("confirm") if req.form else "") == "1"
+            if not confirmed:
+                return _redirect("/api/admin/access?vendor_id=" + urllib.parse.quote(vendor_id) + "&error=" + urllib.parse.quote("Confirm the dealer name and vendor ID before granting access."))
+            payload, status = save_access({"vendor_id": vendor_id, "action": "grant"}, admin)
+            if status != 200:
+                return _redirect("/api/admin/access?error=" + urllib.parse.quote(payload.get("message") or "Could not grant access"))
+            return _redirect("/api/admin/access?notice=" + urllib.parse.quote("Administrator access granted"))
+        if action == "revoke":
+            payload, status = save_access({"vendor_id": vendor_id, "action": "revoke"}, admin)
+            if status != 200:
+                return _redirect("/api/admin/access?error=" + urllib.parse.quote(payload.get("message") or "Could not revoke access"))
+            return _redirect("/api/admin/access?notice=" + urllib.parse.quote("Administrator access revoked"))
+        return _redirect("/api/admin/access?error=" + urllib.parse.quote("Unknown action"))
+
+    vendor_id = _text(req.args.get("vendor_id") if req.args else "")
+    query = _text(req.args.get("q") if req.args else "")
+    lookup = lookup_vendor(vendor_id, query) if vendor_id or query else {"matches": []}
+    matches = lookup.get("matches") or []
+    match_html = ""
+    if vendor_id or query:
+        if not matches:
+            match_html = '<div class="empty-state">No matching dealer account.</div>'
+        else:
+            rows = []
+            for item in matches:
+                rows.append(
+                    f"""
+<div class="card">
+<p><b>{_e(item.get("shop_name"))}</b></p>
+<p>Vendor ID {_e(item.get("vendor_id"))} · @{_e(item.get("username"))} · {_e(item.get("contact_person"))} · {_e(item.get("city"))}</p>
+<form method="post" action="/api/admin/access">
+<input type="hidden" name="action" value="grant">
+<input type="hidden" name="vendor_id" value="{_e(item.get("vendor_id"))}">
+<label><input type="checkbox" name="confirm" value="1" required> I confirm this dealer name and vendor ID</label>
+<button type="submit">Grant mobile administrator access</button>
+</form>
+</div>
+"""
+                )
+            match_html = "".join(rows)
+    grants = list_access().get("grants") or []
+    grant_rows = "".join(
+        f"""
+<tr>
+<td>{_e(item.get("shop_name"))}</td>
+<td>{_e(item.get("vendor_id"))}</td>
+<td>@{_e(item.get("username"))}</td>
+<td>
+<form method="post" action="/api/admin/access">
+<input type="hidden" name="action" value="revoke">
+<input type="hidden" name="vendor_id" value="{_e(item.get("vendor_id"))}">
+<button type="submit" class="btn ghost">Revoke</button>
+</form>
+</td>
+</tr>
+"""
+        for item in grants
+    ) or '<tr><td colspan="4">No mobile administrators are authorised yet.</td></tr>'
+    body = f"""
+{_notice(req)}
+<div class="page-head"><div><h1>Mobile administrator access</h1><p>Grant Switch to Admin Mode only after you confirm the dealer name and vendor ID. Access is stored on the server.</p></div></div>
+<div class="card">
+<form method="post" action="/api/admin/access">
+<input type="hidden" name="action" value="lookup">
+<label>Vendor ID</label>
+<input type="text" name="vendor_id" value="{_e(vendor_id)}" inputmode="numeric">
+<label>Dealer name or username</label>
+<input type="text" name="q" value="{_e(query)}">
+<button type="submit">Find dealer</button>
+</form>
+</div>
+{match_html}
+<div class="card">
+<h2>Authorised mobile administrators</h2>
+<table>
+<thead><tr><th>Dealer</th><th>Vendor ID</th><th>Username</th><th></th></tr></thead>
+<tbody>{grant_rows}</tbody>
+</table>
+</div>
+"""
+    return admin_page("Mobile Admin Access", body, "access")
 
 
 def push_page(req) -> Response:

@@ -581,11 +581,60 @@ class ApiAdminRepository {
         confirmBroadcast: Boolean,
         sendPush: Boolean,
         allowReplies: Boolean,
-        action: String = "send"
+        action: String = "send",
+        imageUrl: String = "",
+        pdfUrl: String = ""
     ): Result<String> {
-        val ids = dealerIds.joinToString(",")
-        val payload = """{"action":"$action","audience":"$audience","dealer_ids":[${dealerIds.joinToString(",")}],"title":${jsonString(title)},"body_en":${jsonString(body)},"body_hi":${jsonString(bodyHi)},"confirm_broadcast":$confirmBroadcast,"send_push":$sendPush,"allow_replies":$allowReplies}"""
+        val payload = """{"action":"$action","audience":"$audience","dealer_ids":[${dealerIds.joinToString(",")}],"title":${jsonString(title)},"body_en":${jsonString(body)},"body_hi":${jsonString(bodyHi)},"confirm_broadcast":$confirmBroadcast,"send_push":$sendPush,"allow_replies":$allowReplies,"image_url":${jsonString(imageUrl)},"pdf_url":${jsonString(pdfUrl)}}"""
         return productAction("official/send", payload, "Could not send official message")
+    }
+
+    suspend fun officialTemplates(): Result<List<OfficialTemplateData>> {
+        return try {
+            val response: OfficialTemplatesResponse = authedGet("official/templates").body()
+            if (response.success) Result.success(response.data)
+            else Result.failure(Exception("Could not load templates"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not load templates"))
+        }
+    }
+
+    suspend fun shorts(): Result<List<AdminShortData>> {
+        return try {
+            val response: AdminShortsResponse = authedGet("shorts").body()
+            if (response.success) Result.success(response.data)
+            else Result.failure(Exception("Could not load Shorts"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not load Shorts"))
+        }
+    }
+
+    suspend fun hideShort(id: String, reason: String = ""): Result<String> {
+        return productAction("shorts/$id/hide", """{"notify":false,"reason":${jsonString(reason)}}""", "Could not hide Short")
+    }
+
+    suspend fun restoreShort(id: String): Result<String> {
+        return productAction("shorts/$id/restore", """{"notify":false}""", "Could not restore Short")
+    }
+
+    suspend fun dailySummaryConfig(): Result<AdminDailySummaryConfig> {
+        return try {
+            val response: AdminDailySummaryResponse = authedGet("daily-summary").body()
+            Result.success(response.config)
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not load daily summary schedule"))
+        }
+    }
+
+    suspend fun saveDailySummaryConfig(config: AdminDailySummaryConfig): Result<AdminDailySummaryConfig> {
+        return try {
+            val payload = """{"enabled":${config.enabled},"hour_ist":${config.hourIst}}"""
+            val response: AdminDailySummaryResponse = authedPostBody("daily-summary", payload).body()
+            if (response.success) Result.success(response.config)
+            else Result.failure(Exception(response.message ?: "Could not save daily summary schedule"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not save daily summary schedule"))
+        }
     }
 
     suspend fun officialInbox(): Result<List<OfficialConversationData>> {
@@ -1110,6 +1159,45 @@ data class AdminGstQueueResponse(
     val success: Boolean = false,
     val pending: List<AdminDealerCard> = emptyList(),
     val verified: List<AdminDealerCard> = emptyList(),
+)
+
+@Serializable
+data class OfficialTemplateData(
+    val id: String = "",
+    val title: String = "",
+    @SerialName("body_en") val bodyEn: String = "",
+    @SerialName("body_hi") val bodyHi: String = "",
+)
+
+@Serializable
+data class OfficialTemplatesResponse(val success: Boolean = false, val data: List<OfficialTemplateData> = emptyList())
+
+@Serializable
+data class AdminShortData(
+    val id: String = "",
+    @SerialName("vendor_id") val vendorId: Int = 0,
+    @SerialName("vendor_name") val vendorName: String = "",
+    val caption: String = "",
+    @SerialName("product_name") val productName: String = "",
+    val url: String = "",
+    val status: String = "active",
+)
+
+@Serializable
+data class AdminShortsResponse(val success: Boolean = false, val data: List<AdminShortData> = emptyList())
+
+@Serializable
+data class AdminDailySummaryConfig(
+    val enabled: Boolean = false,
+    @SerialName("hour_ist") val hourIst: Int = 21,
+    val timezone: String = "Asia/Kolkata",
+)
+
+@Serializable
+data class AdminDailySummaryResponse(
+    val success: Boolean = false,
+    val message: String? = null,
+    val config: AdminDailySummaryConfig = AdminDailySummaryConfig(),
 )
 
 class UnauthorizedAdminException : Exception("Admin login required")

@@ -40,8 +40,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mylaptopmarket.repository.AdminDailySummaryConfig
 import com.mylaptopmarket.repository.AdminDealerCard
 import com.mylaptopmarket.repository.AdminNotifyPrefs
+import com.mylaptopmarket.repository.AdminShortData
 import com.mylaptopmarket.repository.ApiAdminRepository
 import com.mylaptopmarket.ui.theme.PrimaryBlue
 import com.mylaptopmarket.util.makeCall
@@ -310,6 +312,7 @@ fun AdminMoreHubScreen(
     onGst: () -> Unit,
     onAudit: () -> Unit,
     onNotify: () -> Unit,
+    onDailySummary: () -> Unit,
     onBroadcast: () -> Unit,
     onAppUpdate: () -> Unit,
     onDealerMode: () -> Unit,
@@ -324,6 +327,7 @@ fun AdminMoreHubScreen(
             HubRow("Broadcasts and templates", onBroadcast)
             HubRow("App update management", onAppUpdate)
             HubRow("Administrator notifications", onNotify)
+            HubRow("Daily summary schedule", onDailySummary)
             HubRow("Switch to Dealer Mode", onDealerMode)
         }
     }
@@ -364,6 +368,76 @@ private fun Pref(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, modifier = Modifier.weight(1f))
         Switch(checked, onChange)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AdminShortsScreen(repository: ApiAdminRepository, onBack: () -> Unit, bottomBar: @Composable () -> Unit) {
+    var rows by remember { mutableStateOf<List<AdminShortData>>(emptyList()) }
+    var status by remember { mutableStateOf("Loading Shorts") }
+    val scope = rememberCoroutineScope()
+    fun load() {
+        scope.launch {
+            repository.shorts()
+                .onSuccess {
+                    rows = it
+                    status = if (it.isEmpty()) "No Shorts" else ""
+                }
+                .onFailure { status = it.message ?: "Could not load Shorts" }
+        }
+    }
+    LaunchedEffect(Unit) { load() }
+    Scaffold(topBar = { TopAppBar(title = { Text("Shorts") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }) }, bottomBar = bottomBar, containerColor = Color.White) { padding ->
+        LazyColumn(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (status.isNotBlank()) item { Text(status) }
+            items(rows, key = { it.id }) { row ->
+                Column(Modifier.fillMaxWidth().background(Color(0xFFF4F7FB), RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(row.vendorName.ifBlank { "Dealer #${row.vendorId}" }, fontWeight = FontWeight.Bold)
+                    Text(row.caption.ifBlank { row.productName.ifBlank { "Short ${row.id}" } })
+                    Text(row.status, color = PrimaryBlue)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (row.status == "hidden" || row.status == "deleted") {
+                            TextButton(onClick = { scope.launch { repository.restoreShort(row.id).onSuccess { load() }.onFailure { status = it.message ?: "Could not restore" } } }) { Text("Restore") }
+                        } else {
+                            TextButton(onClick = { scope.launch { repository.hideShort(row.id).onSuccess { load() }.onFailure { status = it.message ?: "Could not hide" } } }) { Text("Hide") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AdminDailySummaryScreen(repository: ApiAdminRepository, onBack: () -> Unit, bottomBar: @Composable () -> Unit) {
+    var config by remember { mutableStateOf(AdminDailySummaryConfig()) }
+    var status by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { repository.dailySummaryConfig().onSuccess { config = it }.onFailure { status = it.message } }
+    Scaffold(topBar = { TopAppBar(title = { Text("Daily summary") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }) }, bottomBar = bottomBar, containerColor = Color.White) { padding ->
+        Column(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Sends one administrator summary at the selected India time. Dealers are not notified.")
+            Pref("Enable daily summary", config.enabled) { config = config.copy(enabled = it) }
+            OutlinedTextField(
+                value = config.hourIst.toString(),
+                onValueChange = { value -> config = config.copy(hourIst = value.filter(Char::isDigit).toIntOrNull()?.coerceIn(0, 23) ?: 0) },
+                label = { Text("Hour in IST (0-23)") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(onClick = {
+                scope.launch {
+                    repository.saveDailySummaryConfig(config)
+                        .onSuccess {
+                            config = it
+                            status = "Schedule saved"
+                        }
+                        .onFailure { status = it.message }
+                }
+            }) { Text("Save schedule") }
+            status?.let { Text(it) }
+        }
     }
 }
 

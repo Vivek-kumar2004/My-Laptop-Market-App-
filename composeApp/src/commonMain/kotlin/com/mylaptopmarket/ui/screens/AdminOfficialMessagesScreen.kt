@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.mylaptopmarket.repository.ApiAdminRepository
 import com.mylaptopmarket.repository.OfficialCampaignData
 import com.mylaptopmarket.repository.OfficialConversationData
+import com.mylaptopmarket.repository.OfficialTemplateData
 import com.mylaptopmarket.ui.theme.PrimaryBlue
 import com.mylaptopmarket.ui.theme.SurfaceWhite
 import com.mylaptopmarket.ui.theme.TextMuted
@@ -68,12 +69,16 @@ fun AdminOfficialMessagesScreen(
     var status by remember { mutableStateOf<String?>(null) }
     var inbox by remember { mutableStateOf<List<OfficialConversationData>>(emptyList()) }
     var campaigns by remember { mutableStateOf<List<OfficialCampaignData>>(emptyList()) }
+    var templates by remember { mutableStateOf<List<OfficialTemplateData>>(emptyList()) }
+    var imageUrl by remember { mutableStateOf("") }
+    var pdfUrl by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     fun refreshLists() {
         scope.launch {
             repository.officialInbox().onSuccess { inbox = it }
             repository.officialCampaigns().onSuccess { campaigns = it }
+            repository.officialTemplates().onSuccess { templates = it }
         }
     }
 
@@ -148,6 +153,18 @@ fun AdminOfficialMessagesScreen(
                     OutlinedTextField(title, { title = it }, label = { Text("Title (optional)") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(body, { body = it }, label = { Text("Message body") }, modifier = Modifier.fillMaxWidth(), minLines = 4)
                     OutlinedTextField(bodyHi, { bodyHi = it }, label = { Text("Hindi variant") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                    OutlinedTextField(imageUrl, { imageUrl = it }, label = { Text("Image attachment URL") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(pdfUrl, { pdfUrl = it }, label = { Text("PDF attachment URL") }, modifier = Modifier.fillMaxWidth())
+                    if (templates.isNotEmpty()) {
+                        Text("Templates", fontWeight = FontWeight.SemiBold)
+                        templates.take(8).forEach { template ->
+                            TextButton(onClick = {
+                                title = template.title
+                                body = template.bodyEn
+                                bodyHi = template.bodyHi
+                            }) { Text(template.title.ifBlank { template.id }) }
+                        }
+                    }
                     TextButton(onClick = { sendPush = !sendPush }) { Text(if (sendPush) "Push notification on" else "Push notification off") }
                     TextButton(onClick = { allowReplies = !allowReplies }) { Text(if (allowReplies) "Dealer replies allowed" else "Read-only announcement") }
                     TextButton(onClick = { confirmBroadcast = !confirmBroadcast }) { Text(if (confirmBroadcast) "Broadcast confirmed" else "Confirm broadcast") }
@@ -163,7 +180,9 @@ fun AdminOfficialMessagesScreen(
                                     bodyHi = bodyHi,
                                     confirmBroadcast = confirmBroadcast,
                                     sendPush = sendPush,
-                                    allowReplies = allowReplies
+                                    allowReplies = allowReplies,
+                                    imageUrl = imageUrl,
+                                    pdfUrl = pdfUrl
                                 ).onSuccess {
                                     status = it
                                     refreshLists()
@@ -172,7 +191,7 @@ fun AdminOfficialMessagesScreen(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Send official message") }
-                    Text("Use the web admin for attachments, schedules, templates and delivery reports.", color = TextMuted)
+                    Text("Choose a template or attach an image or PDF URL. Broadcasts still need confirmation.", color = TextMuted)
                 }
             }
         }

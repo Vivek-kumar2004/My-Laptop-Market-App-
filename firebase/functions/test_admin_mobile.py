@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from admin_data import date_window
-from admin_notify import default_prefs, gst_copy, registration_copy, support_copy
+from admin_notify import default_prefs, gst_copy, load_summary_config, registration_copy, support_copy
 
 
 class AdminMobileHelpersTest(unittest.TestCase):
@@ -43,6 +43,16 @@ class AdminMobileHelpersTest(unittest.TestCase):
         title, body = gst_copy("City Laptops")
         self.assertEqual(title, "✅ GST Verification Required")
         self.assertIn("City Laptops", body)
+
+    def test_daily_summary_defaults_are_safe(self):
+        with patch("admin_notify.firestore") as firestore_mod:
+            snap = firestore_mod.client.return_value.collection.return_value.document.return_value.get.return_value
+            snap.exists = False
+            snap.to_dict.return_value = {}
+            config = load_summary_config()
+        self.assertFalse(config["enabled"])
+        self.assertEqual(config["hour_ist"], 21)
+        self.assertEqual(config["timezone"], "Asia/Kolkata")
 
 
 if __name__ == "__main__":

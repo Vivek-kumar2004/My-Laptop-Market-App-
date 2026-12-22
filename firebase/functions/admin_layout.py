@@ -53,6 +53,7 @@ NAV_SECTIONS = [
         "System",
         [
             ("app_update", "App Update Management", "download"),
+            ("access", "Mobile Admin Access", "users"),
             ("audit", "Audit Logs", "list"),
             ("settings", "Settings", "settings"),
             ("logout", "Logout", "logout"),

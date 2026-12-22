@@ -58,9 +58,58 @@ def vendor_admin_access(vendor_id, username: str = "") -> tuple[dict, int]:
     return {"success": True, "eligible": eligible}
 
 
+def lookup_vendor(vendor_id=None, query: str = "") -> dict:
+    vendor_id = _int(vendor_id)
+    query = _text(query).lower()
+    matches = []
+    if vendor_id > 0:
+        snap = firestore.client().collection("vendors").document(str(vendor_id)).get()
+        if snap.exists:
+            row = snap.to_dict() or {}
+            matches.append(_public_vendor(vendor_id, row))
+        return {"success": True, "matches": matches}
+    if query == "":
+        return {"success": True, "matches": []}
+    for doc in firestore.client().collection("vendors").stream():
+        row = doc.to_dict() or {}
+        haystack = " ".join(
+            [
+                _text(row.get("shop_name")),
+                _text(row.get("username")),
+                _text(row.get("contact_person")),
+                _text(row.get("name")),
+                str(row.get("id") or doc.id),
+            ]
+        ).lower()
+        if query in haystack:
+            matches.append(_public_vendor(_int(row.get("id") or doc.id), row))
+        if len(matches) >= 20:
+            break
+    return {"success": True, "matches": matches}
+
+
+def _public_vendor(vendor_id: int, row: dict) -> dict:
+    return {
+        "vendor_id": vendor_id,
+        "shop_name": _text(row.get("shop_name")) or _text(row.get("username")) or f"Dealer #{vendor_id}",
+        "username": _text(row.get("username")),
+        "contact_person": _text(row.get("contact_person") or row.get("name")),
+        "city": _text(row.get("city") or row.get("location")),
+        "status": _int(row.get("status")),
+    }
+
+
 def list_access() -> dict:
     config = access_config()
-    return {"success": True, "vendor_ids": config["vendor_ids"], "links": config["links"]}
+    grants = []
+    for vendor_id in config["vendor_ids"]:
+        snap = firestore.client().collection("vendors").document(str(vendor_id)).get()
+        row = snap.to_dict() if snap.exists else {}
+        public = _public_vendor(vendor_id, row or {})
+        link = next((item for item in config["links"] if item["vendor_id"] == vendor_id), {})
+        public["admin_id"] = _int(link.get("admin_id"))
+        grants.append(public)
+    return {"success": True, "vendor_ids": config["vendor_ids"], "links": config["links"], "grants": grants}
 
 
 def save_access(body: dict, admin: dict | None = None) -> tuple[dict, int]:

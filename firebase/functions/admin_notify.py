@@ -171,6 +171,76 @@ def notify_registration(vendor_id: int, business: str, city: str) -> None:
     )
 
 
+SUMMARY_DOC = "admin_daily_summary"
+
+
+def load_summary_config() -> dict:
+    snap = firestore.client().collection("settings").document(SUMMARY_DOC).get()
+    row = snap.to_dict() if snap.exists else {}
+    hour = 21
+    try:
+        hour = int(row.get("hour_ist") if row.get("hour_ist") is not None else 21)
+    except (TypeError, ValueError):
+        hour = 21
+    hour = min(23, max(0, hour))
+    return {
+        "enabled": bool(row.get("enabled")) if "enabled" in row else False,
+        "hour_ist": hour,
+        "timezone": "Asia/Kolkata",
+        "updated_at": _text(row.get("updated_at")),
+    }
+
+
+def save_summary_config(body: dict, admin: dict | None = None) -> tuple[dict, int]:
+    current = load_summary_config()
+    if "enabled" in body:
+        current["enabled"] = bool(body.get("enabled"))
+    if "hour_ist" in body:
+        try:
+            current["hour_ist"] = min(23, max(0, int(body.get("hour_ist"))))
+        except (TypeError, ValueError):
+            return {"success": False, "message": "Choose an hour between 0 and 23."}, 422
+    current["updated_at"] = _now()
+    firestore.client().collection("settings").document(SUMMARY_DOC).set(
+        {"enabled": current["enabled"], "hour_ist": current["hour_ist"], "updated_at": current["updated_at"]},
+        merge=True,
+    )
+    from moderation import audit
+
+    audit(admin, "update", "daily_summary", 0, {"enabled": current["enabled"], "hour_ist": current["hour_ist"]})
+    return {"success": True, "config": current}, 200
+
+
+def summary_copy() -> tuple[str, str]:
+    from admin_mobile import analytics_payload
+
+    payload = analytics_payload("today")
+    cards = payload.get("cards") or {}
+    pending = cards.get("pending_approvals")
+    new_dealers = cards.get("new_registrations_today")
+    parts = []
+    if new_dealers is not None:
+        parts.append(f"{int(new_dealers)} new dealer registration{'s' if int(new_dealers) != 1 else ''}")
+    if pending is not None:
+        parts.append(f"{int(pending)} awaiting approval")
+    if cards.get("total_stock") is not None:
+        parts.append(f"{int(cards.get('total_stock') or 0)} live listings")
+    body = ", ".join(parts) if parts else "Open the admin dashboard for today's marketplace totals."
+    return "Daily marketplace summary", body + "."
+
+
+def maybe_run_daily_summary(force: bool = False) -> dict:
+    config = load_summary_config()
+    now = datetime.now(IST)
+    if not force and not config["enabled"]:
+        return {"success": True, "ran": False, "reason": "disabled", "config": config}
+    if not force and now.hour != int(config["hour_ist"]):
+        return {"success": True, "ran": False, "reason": "outside_hour", "config": config}
+    title, body = summary_copy()
+    notify_event(f"daily-summary-{now.strftime('%Y-%m-%d')}", "daily_summary", title, body)
+    return {"success": True, "ran": True, "config": config}
+
+
 def notify_support(dealer_id: int, business: str, preview: str, message_id: int) -> None:
     title, body = support_copy(business, preview)
     notify_event(
