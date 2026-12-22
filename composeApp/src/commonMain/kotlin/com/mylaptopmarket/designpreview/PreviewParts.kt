@@ -215,12 +215,6 @@ fun AppMenu(store: PreviewStore) {
             MenuRow(Icons.Outlined.CheckCircle, "Partner Verification") { store.openFromMenu(PreviewRoute.PartnerVerification) }
             MenuRow(Icons.Outlined.Favorite, "Fav dealer") { store.openFromMenu(PreviewRoute.FavDealers) }
             MenuRow(Icons.Outlined.Notifications, "Notification settings") { store.openFromMenu(PreviewRoute.NotificationSettings) }
-            if (store.adminEligible) {
-                MenuRow(Icons.Outlined.CheckCircle, if (store.adminMode) "Switch to Dealer Mode" else "Switch to Admin Mode") {
-                    store.menuOpen = false
-                    store.adminMode = !store.adminMode
-                }
-            }
             Spacer(Modifier.height(12.dp))
             Row(
                 Modifier

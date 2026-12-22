@@ -101,7 +101,6 @@ fun DesignPreviewApp(
     val requirements = remember { ApiRequirementRepository() }
     LaunchedEffect(Unit) {
         SessionManager.restore()
-        com.mylaptopmarket.network.AdminSessionManager.currentSession.value
         com.mylaptopmarket.util.NetworkStatus.start()
     }
     setSingletonImageLoaderFactory { context ->
@@ -137,9 +136,6 @@ private fun DesignPreviewContent(
 ) {
     val online by com.mylaptopmarket.util.NetworkStatus.online.collectAsState()
     val session by SessionManager.currentSession.collectAsState()
-    val adminSession by com.mylaptopmarket.network.AdminSessionManager.currentSession.collectAsState()
-    val adminPush by com.mylaptopmarket.network.AdminPushEvents.token.collectAsState()
-    val adminOpen by com.mylaptopmarket.network.AdminPushEvents.openTarget.collectAsState()
     val pushToken by VendorPushEvents.token.collectAsState()
     val pushOpen by VendorPushEvents.open.collectAsState()
     val authRepository = remember { ApiAuthRepository() }
@@ -214,25 +210,6 @@ private fun DesignPreviewContent(
             "warning" -> store.open(PreviewRoute.Profile)
         }
         VendorPushEvents.consumeOpen()
-    }
-    LaunchedEffect(session?.id, session?.username) {
-        val vendorId = session?.id
-        store.adminEligible = if (vendorId == null) false else authRepository.adminAccess(vendorId, session?.username.orEmpty())
-        if (!store.adminEligible) store.adminMode = false
-    }
-    LaunchedEffect(adminSession?.token, adminPush?.token) {
-        val token = adminPush ?: return@LaunchedEffect
-        if (adminSession == null) return@LaunchedEffect
-        com.mylaptopmarket.repository.ApiAdminRepository().registerPushToken(token.token, token.environment)
-    }
-    LaunchedEffect(adminOpen, store.adminEligible, adminSession?.token) {
-        if (adminOpen.isNullOrBlank()) return@LaunchedEffect
-        if (store.adminEligible && adminSession != null) store.adminMode = true
-    }
-    LaunchedEffect(store.adminMode, store.adminFaceId) {
-        if (store.adminMode && store.adminFaceId && !com.mylaptopmarket.util.confirmAdminBiometric()) {
-            store.adminMode = false
-        }
     }
     LaunchedEffect(session?.id) {
         val vendorId = session?.id
@@ -357,17 +334,6 @@ private fun DesignPreviewContent(
             slide.snapTo(1f)
         }
         if (tab >= 0) previousTab = tab
-    }
-    if (store.adminMode && store.adminEligible) {
-        val adminNav = androidx.navigation.compose.rememberNavController()
-        com.mylaptopmarket.ui.theme.MyLaptopMarketTheme(darkTheme = false) {
-            com.mylaptopmarket.ui.navigation.AdminNavGraph(
-                navController = adminNav,
-                standalone = false,
-                onExit = { store.adminMode = false },
-            )
-        }
-        return
     }
     Box(Modifier.fillMaxSize()) {
     BoxWithConstraints(Modifier.fillMaxSize()) {

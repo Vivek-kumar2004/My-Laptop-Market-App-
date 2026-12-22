@@ -328,7 +328,7 @@ fun AdminMoreHubScreen(
             HubRow("App update management", onAppUpdate)
             HubRow("Administrator notifications", onNotify)
             HubRow("Daily summary schedule", onDailySummary)
-            HubRow("Switch to Dealer Mode", onDealerMode)
+            HubRow("Sign out", onDealerMode)
         }
     }
 }

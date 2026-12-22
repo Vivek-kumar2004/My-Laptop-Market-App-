@@ -85,7 +85,6 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             AdminPushBridge.shared.onToken(token: token, environment: environment)
         } else {
             VendorPushBridge.shared.onToken(token: token, environment: environment)
-            AdminPushBridge.shared.onToken(token: token, environment: environment)
         }
     }
 
@@ -99,8 +98,8 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     private func openRemoteNotification(_ info: [AnyHashable: Any]) {
         let type = Self.text(info["type"])
         guard !type.isEmpty else { return }
-        if isAdminApp || Self.isAdminPush(type) {
-            AdminPushBridge.shared.onOpen(target: type)
+        if isAdminApp {
+            AdminPushBridge.shared.onOpen(target: type, targetId: Self.text(info["target_id"]))
         } else {
             VendorPushBridge.shared.onOpen(
                 type: type,
@@ -131,8 +130,8 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     ) {
         let info = response.notification.request.content.userInfo
         let type = info["type"] as? String ?? ""
-        if isAdminApp || Self.isAdminPush(type) {
-            AdminPushBridge.shared.onOpen(target: type)
+        if isAdminApp {
+            AdminPushBridge.shared.onOpen(target: type, targetId: Self.text(info["target_id"]))
         } else {
             VendorPushBridge.shared.onOpen(
                 type: type,
@@ -141,10 +140,6 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             )
         }
         completionHandler()
-    }
-
-    private static func isAdminPush(_ type: String) -> Bool {
-        ["vendor_register", "gst_review", "support_message", "listing_report", "correction", "new_stock", "new_requirement", "new_short", "daily_summary", "security", "pending_reminder"].contains(type)
     }
 
     private var isAdminApp: Bool {

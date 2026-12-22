@@ -222,20 +222,30 @@ fun AdminNavGraph(
     }
 
     LaunchedEffect(openTarget, session, backStack?.destination?.route) {
-        val target = openTarget ?: return@LaunchedEffect
+        val open = openTarget ?: return@LaunchedEffect
         if (session == null) return@LaunchedEffect
         val current = backStack?.destination?.route
         if (current.isNullOrBlank() || current == AdminScreen.Login.route) return@LaunchedEffect
-        when (target) {
-            "vendor_register" -> {
-                vendorsViewModel.setFilter(AdminVendorFilter.INACTIVE)
-                vendorsViewModel.refresh()
-                navigateToTab(AdminScreen.Vendors.route)
+        val dealerId = open.targetId.toIntOrNull()
+        when (open.type) {
+            "vendor_register", "pending_reminder", "gst_review" -> {
+                if (dealerId != null && dealerId > 0) {
+                    navController.navigate(AdminScreen.DealerCrm.createRoute(dealerId))
+                } else {
+                    vendorsViewModel.setFilter(AdminVendorFilter.INACTIVE)
+                    vendorsViewModel.refresh()
+                    navigateToTab(AdminScreen.Vendors.route)
+                }
             }
+            "support_message" -> navigateToTab(AdminScreen.OfficialMessages.route)
             "inquiry" -> {
                 inquiriesViewModel.refresh()
                 navigateToTab(AdminScreen.Inquiries.route)
             }
+            "new_stock", "listing_report", "correction" -> navigateToTab(AdminScreen.Products.route)
+            "new_requirement" -> navigateToTab(AdminScreen.Requirements.route)
+            "new_short" -> navController.navigate(AdminScreen.Shorts.route)
+            "daily_summary" -> navigateToTab(AdminScreen.Dashboard.route)
         }
         AdminPushEvents.consumeOpen()
     }

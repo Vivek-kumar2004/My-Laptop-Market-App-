@@ -64,6 +64,8 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<false/>
 	</dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>MLM Admin uses Face ID to unlock the administrator session.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>My Laptop Market uses the camera so you can photograph laptop stock and record Short videos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

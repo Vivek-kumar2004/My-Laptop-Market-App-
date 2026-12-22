@@ -20,7 +20,6 @@ class VendorPushService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         VendorPushEvents.onToken(token, "production", "android")
-        com.mylaptopmarket.network.AdminPushEvents.onToken(token, "production")
     }
 
     override fun onMessageReceived(message: RemoteMessage) {

@@ -134,11 +134,6 @@ fun OwnerProfileScreen(store: PreviewStore, session: VendorSession) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ChoiceChip("Contact Support", false) { store.openOfficialSupport() }
                 }
-                if (store.adminEligible) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ChoiceChip("Switch to Admin Mode", store.adminMode) { store.adminMode = true }
-                    }
-                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Stock", "Shorts", "Requirements").forEach { name ->
                         ChoiceChip(name, tab == name) { tab = name }

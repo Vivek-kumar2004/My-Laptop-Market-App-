@@ -9,21 +9,26 @@ data class AdminPushToken(
     val environment: String
 )
 
+data class AdminPushOpen(
+    val type: String,
+    val targetId: String = ""
+)
+
 object AdminPushEvents {
     private val _token = MutableStateFlow<AdminPushToken?>(null)
     val token: StateFlow<AdminPushToken?> = _token.asStateFlow()
 
-    private val _openTarget = MutableStateFlow<String?>(null)
-    val openTarget: StateFlow<String?> = _openTarget.asStateFlow()
+    private val _openTarget = MutableStateFlow<AdminPushOpen?>(null)
+    val openTarget: StateFlow<AdminPushOpen?> = _openTarget.asStateFlow()
 
     fun onToken(token: String, environment: String) {
         if (token.isBlank()) return
         _token.value = AdminPushToken(token = token, environment = environment)
     }
 
-    fun onOpen(target: String) {
+    fun onOpen(target: String, targetId: String = "") {
         if (target.isBlank()) return
-        _openTarget.value = target
+        _openTarget.value = AdminPushOpen(type = target, targetId = targetId)
     }
 
     fun consumeOpen() {

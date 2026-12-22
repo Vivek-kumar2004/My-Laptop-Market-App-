@@ -7,7 +7,7 @@ object AdminPushBridge {
         AdminPushEvents.onToken(token, environment)
     }
 
-    fun onOpen(target: String) {
-        AdminPushEvents.onOpen(target)
+    fun onOpen(target: String, targetId: String = "") {
+        AdminPushEvents.onOpen(target, targetId)
     }
 }

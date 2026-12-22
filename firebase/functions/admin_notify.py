@@ -97,8 +97,8 @@ def registration_copy(business: str, city: str) -> tuple[str, str]:
     name = _text(business) or "A dealer"
     place = _text(city) or "India"
     return (
-        "🆕 New Dealer Registration",
-        f"{name} from {place} has registered and is awaiting your approval.",
+        "New Dealer Registration",
+        f"{name} from {place} is waiting for your approval.",
     )
 
 

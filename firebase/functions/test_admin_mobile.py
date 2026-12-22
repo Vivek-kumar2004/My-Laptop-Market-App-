@@ -21,8 +21,8 @@ class AdminMobileHelpersTest(unittest.TestCase):
 
     def test_registration_copy_hides_personal_contact(self):
         title, body = registration_copy("City Laptops", "Surat")
-        self.assertEqual(title, "🆕 New Dealer Registration")
-        self.assertIn("City Laptops from Surat", body)
+        self.assertEqual(title, "New Dealer Registration")
+        self.assertIn("City Laptops from Surat is waiting for your approval.", body)
         self.assertNotIn("@", body)
 
     def test_support_preview_truncates(self):

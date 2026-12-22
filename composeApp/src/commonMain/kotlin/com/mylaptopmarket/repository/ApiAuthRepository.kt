@@ -41,12 +41,6 @@ data class RegisterRequest(
 )
 
 @Serializable
-data class AdminAccessRequest(val vendor_id: Int, val username: String = "")
-
-@Serializable
-data class AdminAccessResponse(val success: Boolean = false, val eligible: Boolean = false)
-
-@Serializable
 data class CompleteProfileRequest(
     val vendor_id: Int,
     @SerialName("signup_token") val signupToken: String = "",
@@ -210,18 +204,6 @@ class ApiAuthRepository {
 
     fun subscriptionCheckoutUrl(vendorId: Int): String {
         return "${KtorClient.getBaseUrl()}subscription/checkout?vendor_id=$vendorId&source=app"
-    }
-
-    suspend fun adminAccess(vendorId: Int, username: String): Boolean {
-        return try {
-            val response: AdminAccessResponse = client.post("$baseUrl/vendor/admin-access") {
-                contentType(ContentType.Application.Json)
-                setBody(AdminAccessRequest(vendorId, username))
-            }.body()
-            response.success && response.eligible
-        } catch (_: Exception) {
-            false
-        }
     }
 
     suspend fun login(request: LoginRequest): Result<VendorSession> {

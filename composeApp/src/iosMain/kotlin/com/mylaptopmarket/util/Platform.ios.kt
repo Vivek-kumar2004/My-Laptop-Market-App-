@@ -67,7 +67,7 @@ actual suspend fun confirmAdminBiometric(): Boolean {
     val policy = platform.LocalAuthentication.LAPolicyDeviceOwnerAuthenticationWithBiometrics
     if (!context.canEvaluatePolicy(policy, error = null)) return true
     return kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
-        context.evaluatePolicy(policy, localizedReason = "Unlock Admin Mode") { success, _ ->
+        context.evaluatePolicy(policy, localizedReason = "Unlock MLM Admin") { success, _ ->
             if (continuation.isActive) continuation.resume(success) {}
         }
     }
