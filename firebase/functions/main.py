@@ -992,7 +992,7 @@ def api(req: Request) -> Response:
 
         return _json(maybe_run_daily_summary())
 
-    if path in {"/api/admin/search", "/api/admin/official/poll"}:
+    if path in {"/api/admin/search", "/api/admin/official/poll", "/api/admin/dealers/suggest"}:
         from admin_web import admin_session
 
         if admin_session(req) is not None or current_admin(req) is not None:
@@ -1000,6 +1000,10 @@ def api(req: Request) -> Response:
                 from admin_mobile import search_payload
 
                 return _json(search_payload(req.args.get("q") or ""))
+            if path.endswith("/dealers/suggest"):
+                from admin_data import dealer_suggest
+
+                return _json(dealer_suggest(req.args.get("q") or ""))
             from admin_official_web import official_poll
 
             return official_poll(req)

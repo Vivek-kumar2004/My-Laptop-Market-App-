@@ -89,6 +89,18 @@ class AdminDealerManageTest(unittest.TestCase):
         self.assertEqual([row["id"] for row in by_city["dealers"]], [2])
         self.assertEqual([row["id"] for row in by_mobile["dealers"]], [1])
 
+    def test_campaign_composer_searches_dealers_instead_of_ids(self):
+        from admin_campaign_web import composer_page
+
+        req = type("Req", (), {"args": {}, "cookies": {}, "headers": {}, "method": "GET"})()
+        with patch("admin_campaign_web._need", return_value=None), patch(
+            "admin_campaign_web.admin_page", side_effect=lambda title, body, active: body
+        ):
+            markup = composer_page(req).get_data(as_text=True) if hasattr(composer_page(req), "get_data") else str(composer_page(req))
+        self.assertIn("Type a name, number or city", markup)
+        self.assertIn("/dealers/suggest?q=", markup)
+        self.assertNotIn("Dealer IDs, comma separated", markup)
+
 
 if __name__ == "__main__":
     unittest.main()

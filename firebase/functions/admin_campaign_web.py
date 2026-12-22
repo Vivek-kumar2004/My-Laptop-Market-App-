@@ -135,7 +135,8 @@ def composer_page(req) -> Response:
     clearTimeout(timer);
     if (!q) {{ panel.hidden = true; panel.innerHTML = ''; return; }}
     timer = setTimeout(function () {{
-      fetch('/api/admin/dealers/suggest?q=' + encodeURIComponent(q), {{ headers: {{ 'Accept': 'application/json' }} }})
+      const adminBase = location.pathname.indexOf('/api/admin') === 0 ? '/api/admin' : '/admin';
+      fetch(adminBase + '/dealers/suggest?q=' + encodeURIComponent(q), {{ credentials: 'same-origin', headers: {{ 'Accept': 'application/json' }} }})
         .then(function (res) {{ return res.json(); }})
         .then(function (payload) {{ render(payload.dealers || []); }})
         .catch(function () {{ panel.hidden = false; panel.innerHTML = '<div class="search-item">Could not search dealers</div>'; }});
