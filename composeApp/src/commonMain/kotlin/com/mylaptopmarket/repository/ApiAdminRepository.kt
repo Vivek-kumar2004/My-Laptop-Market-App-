@@ -973,19 +973,54 @@ class ApiAdminRepository {
         }
     }
 
-    suspend fun suggestDealers(query: String): Result<List<AdminDealerSuggestItem>> {
+    suspend fun suggestDealers(query: String): Result<AdminDealerSuggestResponse> {
         return try {
-            val response: AdminDealerSuggestResponse = authedGet("dealers/suggest", mapOf("q" to query)).body()
-            if (response.success) Result.success(response.dealers)
+            val response: AdminDealerSuggestResponse = authedGet("dealers/suggest", mapOf("q" to query, "limit" to "600")).body()
+            if (response.success) Result.success(response)
             else Result.failure(Exception("Could not search dealers"))
         } catch (e: Exception) {
             Result.failure(authOrNetworkError(e, "Could not search dealers"))
         }
     }
 
-    suspend fun dealers(tab: String, query: String = ""): Result<AdminDealersResponse> {
+    suspend fun dealerPlaces(): Result<AdminDealerPlacesResponse> {
         return try {
-            val response: AdminDealersResponse = authedGet("dealers", mapOf("tab" to tab, "q" to query)).body()
+            val response: AdminDealerPlacesResponse = authedGet("dealers/places").body()
+            if (response.success) Result.success(response)
+            else Result.failure(Exception("Could not load cities and states"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not load cities and states"))
+        }
+    }
+
+    suspend fun dealers(
+        tab: String,
+        query: String = "",
+        page: Int = 1,
+        size: Int = 50,
+        city: String = "",
+        state: String = "",
+        sort: String = "newest",
+        start: String = "",
+        end: String = "",
+    ): Result<AdminDealersResponse> {
+        return try {
+            val response: AdminDealersResponse = authedGet(
+                "dealers",
+                mapOf(
+                    "tab" to tab,
+                    "q" to query,
+                    "page" to page.toString(),
+                    "size" to size.toString(),
+                    "city" to city,
+                    "state" to state,
+                    "sort" to sort,
+                    "range" to if (start.isNotBlank() || end.isNotBlank()) "custom" else "",
+                    "start" to start,
+                    "end" to end,
+                    "date_field" to "created_at",
+                ),
+            ).body()
             if (response.success) Result.success(response)
             else Result.failure(Exception("Could not load dealers"))
         } catch (e: Exception) {
@@ -1303,15 +1338,35 @@ data class AdminDealerSuggestItem(
     val id: Int = 0,
     @SerialName("shop_name") val shopName: String = "",
     val username: String = "",
+    @SerialName("contact_person") val contactPerson: String = "",
     val mobile: String = "",
+    val email: String = "",
     val location: String = "",
     val state: String = "",
+    val gstin: String = "",
+    @SerialName("gst_verified") val gstVerified: Int = 0,
+    val status: Int = 0,
+    @SerialName("application_status") val applicationStatus: String = "",
+    val logo: String = "",
 )
 
 @Serializable
 data class AdminDealerSuggestResponse(
     val success: Boolean = false,
     val dealers: List<AdminDealerSuggestItem> = emptyList(),
+    val total: Int = 0,
+)
+
+@Serializable
+data class AdminDealerPlaceState(
+    val state: String = "",
+    val cities: List<String> = emptyList(),
+)
+
+@Serializable
+data class AdminDealerPlacesResponse(
+    val success: Boolean = false,
+    val states: List<AdminDealerPlaceState> = emptyList(),
 )
 
 @Serializable
@@ -1356,10 +1411,29 @@ data class AdminAnalyticsResponse(
 )
 
 @Serializable
+data class AdminDealerFilterCounts(
+    val all: Int = 0,
+    val pending: Int = 0,
+    val approved: Int = 0,
+    val rejected: Int = 0,
+    val suspended: Int = 0,
+    @SerialName("gst_verified") val gstVerified: Int = 0,
+    @SerialName("gst_unverified") val gstUnverified: Int = 0,
+    @SerialName("recently_active") val recentlyActive: Int = 0,
+    val inactive: Int = 0,
+    val android: Int = 0,
+    val ios: Int = 0,
+)
+
+@Serializable
 data class AdminDealersResponse(
     val success: Boolean = false,
     val dealers: List<AdminDealerCard> = emptyList(),
     val total: Int = 0,
+    val page: Int = 1,
+    val size: Int = 50,
+    val pages: Int = 1,
+    val counts: AdminDealerFilterCounts = AdminDealerFilterCounts(),
 )
 
 @Serializable

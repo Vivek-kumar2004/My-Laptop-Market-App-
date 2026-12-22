@@ -49,32 +49,50 @@ def composer_page(req) -> Response:
 <div class="page-head"><div><h1>Create Campaign</h1><p>Official messages use the protected My Laptop Market identity. Campaigns stay disabled until you confirm a send.</p></div></div>
 {_notice(req)}
 {_nav("campaigns/new")}
-<form class="card" method="post" action="/api/admin/campaigns/save" enctype="multipart/form-data">
+<form class="card" method="post" action="/api/admin/campaigns/save" enctype="multipart/form-data" id="campaignComposer">
+  <p id="campaignStepLabel"><b>Step 1 of 5</b> · Campaign type</p>
+  <div data-step="1">
   <h3>1. Campaign type</h3>
   <div class="stat-grid">{types}</div>
-  <h3>2. Delivery method</h3>
+  <h3>Delivery method</h3>
   {methods}
   <div class="card" style="display:flex;gap:12px;align-items:center;margin:12px 0">
     <img src="{_e(OFFICIAL_LOGO)}" alt="" width="42" height="42" style="border-radius:12px">
     <div><b>{_e(OFFICIAL_SHOP_NAME)}</b> <span class="badge blue">Verified</span><br><small>Official Account</small></div>
   </div>
-  <h3>3. Target audience</h3>
+  </div>
+  <div data-step="2" hidden>
+  <h3>2. Select audience</h3>
   {audiences}
   <div class="dealer-picker">
-    <label>Search dealers by name, mobile number or city</label>
+    <label>Search by dealer name, business, mobile, city or state</label>
     <input type="hidden" name="dealer_ids" id="campaignDealerIds">
-    <input id="campaignDealerSearch" type="search" placeholder="Type a name, number or city" autocomplete="off">
+    <input type="hidden" name="city" id="campaignCities">
+    <input type="hidden" name="state" id="campaignStates">
+    <input id="campaignDealerSearch" type="search" placeholder="Search by dealer name, business, mobile, city or state" autocomplete="off">
+    <div class="toolbar">
+      <button type="button" id="campaignSelectAll">Select All Matching Dealers</button>
+      <button type="button" id="campaignClearSelected">Clear Selection</button>
+      <button type="button" id="campaignViewSelected">View Selected Dealers</button>
+    </div>
+    <p id="campaignSelectedCount" class="muted">0 selected recipients</p>
     <div id="campaignDealerSuggest" class="dealer-suggest" hidden></div>
     <div id="campaignDealerSelected" class="dealer-selected"></div>
+    <label>Search state</label>
+    <input id="campaignStateSearch" type="search" placeholder="Search state" autocomplete="off">
+    <div id="campaignStateChoices" class="dealer-selected"></div>
+    <label>Search city</label>
+    <input id="campaignCitySearch" type="search" placeholder="Search city" autocomplete="off">
+    <div id="campaignCityChoices" class="dealer-selected"></div>
   </div>
-  <input name="city" placeholder="City">
-  <input name="state" placeholder="State">
   <input name="category" placeholder="Product category">
   <input type="date" name="registered_start">
   <input type="date" name="registered_end">
   <input name="q" placeholder="Search recipient preview">
   <p class="muted">Promotional consent, notification preferences, account restrictions and opt-outs are applied automatically. Recipients are deduplicated.</p>
-  <h3>4. Composer</h3>
+  </div>
+  <div data-step="3" hidden>
+  <h3>3. Write message</h3>
   <input name="internal_name" placeholder="Internal campaign name" required>
   <input name="title" placeholder="Notification title" required>
   <textarea name="body_en" rows="5" placeholder="English message" required></textarea>
@@ -89,17 +107,29 @@ def composer_page(req) -> Response:
   <input name="app_link" placeholder="Application deep link">
   <label>Call to action <select name="cta"><option value="">None</option>{actions}</select></label>
   <label><input type="checkbox" name="allow_replies" value="1" checked> Allow dealer replies</label>
-  <h3>5. Send and schedule</h3>
+  </div>
+  <div data-step="4" hidden>
+  <h3>4. Preview</h3>
+  <p class="muted">Preview lists every eligible dealer for the current audience before anything is sent.</p>
+  <p id="campaignPreviewSummary" class="muted">0 selected recipients</p>
+  <button name="action" value="preview" type="submit">Preview Campaign</button>
+  </div>
+  <div data-step="5" hidden>
+  <h3>5. Send or schedule</h3>
   <label>Schedule in Indian Standard Time <input type="datetime-local" name="schedule_at"></label>
   <label><input type="checkbox" name="confirm" value="1"> I confirm the campaign title, audience, recipient count, delivery method, schedule and preview.</label>
   <label><input type="checkbox" name="confirm_broadcast" value="1"> Additional confirmation for broadcasts targeting many dealers.</label>
   <div class="toolbar">
-    <button name="action" value="preview" type="submit">Preview Campaign</button>
     <button name="action" value="test" type="submit">Send Test Message</button>
     <button name="action" value="draft" type="submit">Save Draft</button>
     <button name="action" value="send" type="submit">Send Now</button>
     <button name="action" value="schedule" type="submit">Schedule for Later</button>
     <button name="save_template" value="1" type="submit">Save as Template</button>
+  </div>
+  </div>
+  <div class="toolbar">
+    <button type="button" id="campaignPrev">Previous</button>
+    <button type="button" id="campaignNext">Next</button>
   </div>
 </form>
 <script>
@@ -108,15 +138,29 @@ def composer_page(req) -> Response:
   const panel = document.getElementById('campaignDealerSuggest');
   const selectedBox = document.getElementById('campaignDealerSelected');
   const hidden = document.getElementById('campaignDealerIds');
+  const count = document.getElementById('campaignSelectedCount');
+  const cityHidden = document.getElementById('campaignCities');
+  const stateHidden = document.getElementById('campaignStates');
   if (!search || !panel || !selectedBox || !hidden) return;
   const selected = new Map();
+  let matches = [];
+  let places = [];
+  const chosenStates = new Set();
+  const chosenCities = new Set();
+  const adminBase = location.pathname.indexOf('/api/admin') === 0 ? '/api/admin' : '/admin';
   function sync() {{
     hidden.value = Array.from(selected.keys()).join(',');
+    if (cityHidden) cityHidden.value = Array.from(chosenCities).join(',');
+    if (stateHidden) stateHidden.value = Array.from(chosenStates).join(',');
+    if (count) count.textContent = selected.size + ' selected recipients';
+    const previewSummary = document.getElementById('campaignPreviewSummary');
+    if (previewSummary) previewSummary.textContent = selected.size + ' selected recipients' + (chosenStates.size ? ' · states ' + Array.from(chosenStates).join(', ') : '') + (chosenCities.size ? ' · cities ' + Array.from(chosenCities).join(', ') : '');
     selectedBox.innerHTML = Array.from(selected.values()).map(function (row) {{
       return '<button type="button" class="btn ghost" data-id="' + row.id + '">' + row.label + ' ×</button>';
     }}).join('');
   }}
   function render(rows) {{
+    matches = rows;
     if (!rows.length) {{
       panel.hidden = false;
       panel.innerHTML = '<div class="search-item">No matching dealers</div>';
@@ -125,29 +169,52 @@ def composer_page(req) -> Response:
     panel.hidden = false;
     panel.innerHTML = rows.map(function (row) {{
       const label = (row.shop_name || row.username || ('Dealer #' + row.id));
-      const meta = [row.mobile, row.location, row.state].filter(Boolean).join(' · ');
-      return '<button type="button" class="search-item" data-id="' + row.id + '" data-label="' + label.replace(/"/g, '') + '"><span class="search-meta"><strong>' + label + '</strong><span>' + meta + '</span></span></button>';
+      const meta = [row.mobile, row.location, row.state, row.gst_verified ? 'GST verified' : 'GST unverified', row.status === 1 ? 'Active' : 'Inactive'].filter(Boolean).join(' · ');
+      const logo = row.logo ? '<img src="' + row.logo + '" alt="" width="32" height="32" style="border-radius:16px">' : '';
+      const checked = selected.has(String(row.id)) ? ' checked' : '';
+      return '<label class="search-item"><input type="checkbox" data-id="' + row.id + '" data-label="' + label.replace(/"/g, '') + '"' + checked + '>' + logo + '<span class="search-meta"><strong>' + label + '</strong><span>' + meta + '</span></span></label>';
+    }}).join('');
+  }}
+  function renderPlaces() {{
+    const stateBox = document.getElementById('campaignStateChoices');
+    const cityBox = document.getElementById('campaignCityChoices');
+    const stateNeedle = (document.getElementById('campaignStateSearch').value || '').trim().toLowerCase();
+    const cityNeedle = (document.getElementById('campaignCitySearch').value || '').trim().toLowerCase();
+    const states = places.filter(function (row) {{ return !stateNeedle || row.state.toLowerCase().indexOf(stateNeedle) >= 0; }}).slice(0, 12);
+    if (stateBox) stateBox.innerHTML = states.map(function (row) {{
+      return '<button type="button" class="btn ghost" data-state="' + row.state + '">' + (chosenStates.has(row.state) ? '✓ ' : '') + row.state + '</button>';
+    }}).join('');
+    const cities = [];
+    places.forEach(function (row) {{
+      if (chosenStates.size && !chosenStates.has(row.state)) return;
+      (row.cities || []).forEach(function (city) {{ if (cities.indexOf(city) < 0) cities.push(city); }});
+    }});
+    if (cityBox) cityBox.innerHTML = cities.filter(function (city) {{ return !cityNeedle || city.toLowerCase().indexOf(cityNeedle) >= 0; }}).slice(0, 16).map(function (city) {{
+      return '<button type="button" class="btn ghost" data-city="' + city + '">' + (chosenCities.has(city) ? '✓ ' : '') + city + '</button>';
     }}).join('');
   }}
   let timer = 0;
   search.addEventListener('input', function () {{
     const q = search.value.trim();
     clearTimeout(timer);
-    if (!q) {{ panel.hidden = true; panel.innerHTML = ''; return; }}
+    if (!q) {{ panel.hidden = true; panel.innerHTML = ''; matches = []; return; }}
+    panel.hidden = false;
+    panel.innerHTML = '<div class="search-item">Searching dealers…</div>';
     timer = setTimeout(function () {{
-      const adminBase = location.pathname.indexOf('/api/admin') === 0 ? '/api/admin' : '/admin';
-      fetch(adminBase + '/dealers/suggest?q=' + encodeURIComponent(q), {{ credentials: 'same-origin', headers: {{ 'Accept': 'application/json' }} }})
+      fetch(adminBase + '/dealers/suggest?q=' + encodeURIComponent(q) + '&limit=600', {{ credentials: 'same-origin', headers: {{ 'Accept': 'application/json' }} }})
         .then(function (res) {{ return res.json(); }})
-        .then(function (payload) {{ render(payload.dealers || []); }})
+        .then(function (payload) {{
+          render(payload.dealers || []);
+          if (count && !(payload.dealers || []).length) count.textContent = selected.size + ' selected recipients · ' + (payload.total || 0) + ' matching dealers';
+        }})
         .catch(function () {{ panel.hidden = false; panel.innerHTML = '<div class="search-item">Could not search dealers</div>'; }});
     }}, 120);
   }});
-  panel.addEventListener('click', function (event) {{
-    const button = event.target.closest('[data-id]');
-    if (!button) return;
-    selected.set(String(button.dataset.id), {{ id: button.dataset.id, label: button.dataset.label || ('Dealer #' + button.dataset.id) }});
-    search.value = '';
-    panel.hidden = true;
+  panel.addEventListener('change', function (event) {{
+    const box = event.target.closest('[data-id]');
+    if (!box) return;
+    if (box.checked) selected.set(String(box.dataset.id), {{ id: box.dataset.id, label: box.dataset.label || ('Dealer #' + box.dataset.id) }});
+    else selected.delete(String(box.dataset.id));
     sync();
   }});
   selectedBox.addEventListener('click', function (event) {{
@@ -156,6 +223,53 @@ def composer_page(req) -> Response:
     selected.delete(String(button.dataset.id));
     sync();
   }});
+  document.getElementById('campaignSelectAll').addEventListener('click', function () {{
+    matches.forEach(function (row) {{
+      const label = row.shop_name || row.username || ('Dealer #' + row.id);
+      selected.set(String(row.id), {{ id: row.id, label: label }});
+    }});
+    sync();
+    render(matches);
+  }});
+  document.getElementById('campaignClearSelected').addEventListener('click', function () {{ selected.clear(); sync(); render(matches); }});
+  document.getElementById('campaignViewSelected').addEventListener('click', function () {{ selectedBox.hidden = !selectedBox.hidden; }});
+  document.getElementById('campaignStateChoices').addEventListener('click', function (event) {{
+    const button = event.target.closest('[data-state]');
+    if (!button) return;
+    const value = button.dataset.state;
+    if (chosenStates.has(value)) chosenStates.delete(value); else chosenStates.add(value);
+    renderPlaces();
+    sync();
+  }});
+  document.getElementById('campaignCityChoices').addEventListener('click', function (event) {{
+    const button = event.target.closest('[data-city]');
+    if (!button) return;
+    const value = button.dataset.city;
+    if (chosenCities.has(value)) chosenCities.delete(value); else chosenCities.add(value);
+    renderPlaces();
+    sync();
+  }});
+  document.getElementById('campaignStateSearch').addEventListener('input', renderPlaces);
+  document.getElementById('campaignCitySearch').addEventListener('input', renderPlaces);
+  fetch(adminBase + '/dealers/places', {{ credentials: 'same-origin', headers: {{ 'Accept': 'application/json' }} }})
+    .then(function (res) {{ return res.json(); }})
+    .then(function (payload) {{ places = payload.states || []; renderPlaces(); }})
+    .catch(function () {{}});
+  const stepLabels = ['Campaign type', 'Select audience', 'Write message', 'Preview', 'Send or schedule'];
+  let step = 1;
+  const stepLabel = document.getElementById('campaignStepLabel');
+  const prev = document.getElementById('campaignPrev');
+  const next = document.getElementById('campaignNext');
+  function showStep() {{
+    document.querySelectorAll('[data-step]').forEach(function (block) {{ block.hidden = Number(block.getAttribute('data-step')) !== step; }});
+    if (stepLabel) stepLabel.innerHTML = '<b>Step ' + step + ' of 5</b> · ' + stepLabels[step - 1];
+    if (prev) prev.disabled = step === 1;
+    if (next) next.disabled = step === 5;
+    sync();
+  }}
+  if (prev) prev.addEventListener('click', function () {{ if (step > 1) {{ step -= 1; showStep(); }} }});
+  if (next) next.addEventListener('click', function () {{ if (step < 5) {{ step += 1; showStep(); }} }});
+  showStep();
 }})();
 </script>
 """
@@ -180,6 +294,8 @@ def save_page(req) -> Response:
         return _redirect("/api/admin/campaigns/templates?notice=Template+saved")
     body = {key: req.form.get(key) for key in req.form}
     body["filters"] = req.form.getlist("filters") if hasattr(req.form, "getlist") else req.form.get("filters")
+    if _text(body.get("dealer_ids")):
+        body["audience"] = "selected"
     body["confirm_broadcast"] = req.form.get("confirm_broadcast") in {"1", "true", "on", "yes"}
     body["allow_replies"] = req.form.get("allow_replies") in {"1", "true", "on", "yes"}
     body["send_push"] = _text(req.form.get("delivery_method")) != "in_app"

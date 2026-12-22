@@ -180,6 +180,7 @@ def _dealer_filters(req) -> dict:
         "platform": args.get("platform") or "",
         "version": args.get("version") or "",
         "filter": args.get("filter") or "",
+        "application": args.get("application") or "",
         "range": args.get("range") or "",
         "start": args.get("start") or "",
         "end": args.get("end") or "",
@@ -196,8 +197,24 @@ def dealer_list_page(req) -> Response:
         return guest
     filters = _dealer_filters(req)
     rows = filter_dealers(filters)
-    page_rows, total, page = paginate(rows, int(filters.get("page") or 1))
-    pages = max(1, (total + 24) // 25)
+    page_rows, total, page = paginate(rows, int(filters.get("page") or 1), 50)
+    pages = max(1, (total + 49) // 50)
+    start_n = 0 if total == 0 else ((page - 1) * 50) + 1
+    end_n = min(total, page * 50)
+    query_only = {"q": filters.get("q") or ""}
+    counts = {
+        "all": len(filter_dealers(query_only)),
+        "verified": len(filter_dealers({**query_only, "gst": "verified"})),
+        "unverified": len(filter_dealers({**query_only, "gst": "unverified"})),
+        "android": len(filter_dealers({**query_only, "platform": "android"})),
+        "ios": len(filter_dealers({**query_only, "platform": "ios"})),
+        "pending": len(filter_dealers({**query_only, "application": "pending"})),
+        "approved": len(filter_dealers({**query_only, "application": "approved"})),
+        "rejected": len(filter_dealers({**query_only, "application": "rejected"})),
+        "suspended": len(filter_dealers({**query_only, "application": "suspended"})),
+        "recently_active": len(filter_dealers({**query_only, "filter": "recently_active"})),
+        "inactive": len(filter_dealers({**query_only, "filter": "inactive"})),
+    }
     body_rows = []
     for row in page_rows:
         status = '<span class="badge ok">Active</span>' if row["status"] == 1 else '<span class="badge err">Suspended</span>'
@@ -224,7 +241,7 @@ def dealer_list_page(req) -> Response:
     query = urllib.parse.urlencode({k: v for k, v in filters.items() if v and k != "page"})
     body = f"""
 <div class="page-head">
-  <div><h1>All Dealers</h1><p>{total} dealers · page {page} of {pages}</p></div>
+    <div><h1>All Dealers</h1><p>Showing {start_n}–{end_n} of {total} · Page {page} of {pages}</p></div>
   <div class="toolbar">
     <a class="btn ghost" href="/api/admin/add_vendor">Add dealer</a>
     <a class="btn" href="/api/admin/dealers.csv?{query}">Export CSV</a>
@@ -233,12 +250,14 @@ def dealer_list_page(req) -> Response:
 {_notice(req)}
 {_range_form(req, "/api/admin/vendor_list")}
 <form class="card filters" method="get">
-  <input name="q" value="{_e(filters["q"])}" placeholder="Search name, username, ID, mobile, GSTIN">
+  <input name="q" value="{_e(filters["q"])}" placeholder="Search by dealer name, business, mobile, city or state">
   <select name="filter">
-    <option value="">All dealers</option>
-    <option value="verified"{" selected" if filters["filter"]=="verified" else ""}>Verified dealers</option>
-    <option value="unverified"{" selected" if filters["filter"]=="unverified" else ""}>Unverified dealers</option>
+    <option value="">All dealers ({counts["all"]})</option>
+    <option value="verified"{" selected" if filters["filter"]=="verified" else ""}>GST Verified ({counts["verified"]})</option>
+    <option value="unverified"{" selected" if filters["filter"]=="unverified" else ""}>GST Unverified ({counts["unverified"]})</option>
     <option value="recent"{" selected" if filters["filter"]=="recent" else ""}>Recently registered</option>
+    <option value="recently_active"{" selected" if filters["filter"]=="recently_active" else ""}>Recently Active ({counts["recently_active"]})</option>
+    <option value="inactive"{" selected" if filters["filter"]=="inactive" else ""}>Inactive ({counts["inactive"]})</option>
     <option value="no_stock"{" selected" if filters["filter"]=="no_stock" else ""}>No uploaded stock</option>
     <option value="no_requirements"{" selected" if filters["filter"]=="no_requirements" else ""}>No requirements</option>
     <option value="inactive_7"{" selected" if filters["filter"]=="inactive_7" else ""}>Inactive for 7 days</option>
@@ -246,19 +265,29 @@ def dealer_list_page(req) -> Response:
     <option value="warned"{" selected" if filters["filter"]=="warned" else ""}>Previously warned</option>
     <option value="suspended"{" selected" if filters["filter"]=="suspended" else ""}>Suspended accounts</option>
   </select>
+  <select name="application"><option value="">All Dealers ({counts["all"]})</option><option value="pending"{" selected" if filters.get("application")=="pending" else ""}>Pending Approval ({counts["pending"]})</option><option value="approved"{" selected" if filters.get("application")=="approved" else ""}>Approved ({counts["approved"]})</option><option value="rejected"{" selected" if filters.get("application")=="rejected" else ""}>Rejected ({counts["rejected"]})</option><option value="suspended"{" selected" if filters.get("application")=="suspended" else ""}>Suspended ({counts["suspended"]})</option></select>
   <select name="status"><option value="">Any account status</option><option value="active"{" selected" if filters["status"]=="active" else ""}>Active</option><option value="inactive"{" selected" if filters["status"]=="inactive" else ""}>Inactive</option></select>
   <input name="city" value="{_e(filters["city"])}" placeholder="City">
   <input name="state" value="{_e(filters["state"])}" placeholder="State">
-  <select name="platform"><option value="">Android and iOS</option><option value="android"{" selected" if filters["platform"]=="android" else ""}>Android</option><option value="ios"{" selected" if filters["platform"]=="ios" else ""}>iOS</option></select>
+  <input type="date" name="start" value="{_e(filters["start"])}">
+  <input type="date" name="end" value="{_e(filters["end"])}">
+  <input type="hidden" name="range" value="{"custom" if filters["start"] or filters["end"] else ""}">
+  <input type="hidden" name="date_field" value="created_at">
+  <select name="platform"><option value="">Android and iOS</option><option value="android"{" selected" if filters["platform"]=="android" else ""}>Android Users ({counts["android"]})</option><option value="ios"{" selected" if filters["platform"]=="ios" else ""}>iOS Users ({counts["ios"]})</option></select>
   <input name="version" value="{_e(filters["version"])}" placeholder="App version">
   <select name="sort">
     <option value="shop_name">Sort by name</option>
     <option value="id"{" selected" if filters["sort"]=="id" else ""}>Dealer ID</option>
-    <option value="created_at"{" selected" if filters["sort"]=="created_at" else ""}>Registration date</option>
+    <option value="created_at"{" selected" if filters["sort"]=="created_at" else ""}>Newest registrations</option>
     <option value="last_active"{" selected" if filters["sort"]=="last_active" else ""}>Last active</option>
     <option value="stock_count"{" selected" if filters["sort"]=="stock_count" else ""}>Stock count</option>
   </select>
+  <select name="dir">
+    <option value="desc"{" selected" if filters["dir"]=="desc" else ""}>Newest first</option>
+    <option value="asc"{" selected" if filters.get("dir")!="desc" else ""}>Oldest first</option>
+  </select>
   <button type="submit">Apply</button>
+  <a class="btn ghost" href="/api/admin/vendor_list">Reset Filters</a>
 </form>
 <form id="bulkDealers" method="get" action="/api/admin/official/broadcast"></form>
 <div class="card table-card">

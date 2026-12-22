@@ -1,8 +1,11 @@
 package com.mylaptopmarket
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Surface
@@ -17,9 +20,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mylaptopmarket.ui.screens.AdminKeyboardDoneBar
+import com.mylaptopmarket.ui.screens.rememberAdminKeyboardDismiss
 import androidx.navigation.compose.rememberNavController
 import com.mylaptopmarket.network.AdminSessionManager
 import com.mylaptopmarket.repository.ApiAdminRepository
@@ -60,7 +66,14 @@ fun AdminApp() {
                 }
             } else {
                 val navController = rememberNavController()
-                AdminNavGraph(navController = navController, standalone = true)
+                val dismissKeyboard = rememberAdminKeyboardDismiss()
+                val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                Box(Modifier.fillMaxSize()) {
+                    AdminNavGraph(navController = navController, standalone = true)
+                    Column(Modifier.align(Alignment.BottomCenter)) {
+                        AdminKeyboardDoneBar(imeVisible, dismissKeyboard)
+                    }
+                }
             }
         }
     }

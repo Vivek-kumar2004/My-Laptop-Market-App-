@@ -31,7 +31,9 @@ def _public_dealer(row: dict) -> dict:
         "mobile": _text(row.get("mobile")),
         "email": _text(row.get("email")),
         "location": _text(row.get("location") or row.get("city")),
-        "state": _text(row.get("state")),
+        "city": _text(row.get("city") or row.get("location")),
+        "state": _text(row.get("state") or row.get("state_name")),
+        "logo": _text(row.get("logo") or row.get("logo_url")),
         "gstin": _text(row.get("gstin")),
         "gst_verified": bool(row.get("gst_verified")),
         "gst_details": row.get("gst_details") or {},
@@ -68,25 +70,73 @@ def analytics_payload(preset: str = "last_30", start: str = "", end: str = "") -
     return payload
 
 
-def dealers_payload(args: dict | None = None) -> dict:
-    args = args or {}
-    tab = _text(args.get("tab") or args.get("status") or "all").lower()
-    rows = filter_dealers(args)
-    mapped = [_public_dealer(row) for row in rows]
+def _apply_tab(mapped: list[dict], tab: str) -> list[dict]:
     if tab in {"pending", "pending_approval"}:
-        mapped = [row for row in mapped if row["application_status"] in {"pending", ""} and row["status"] != 1]
-    elif tab == "approved":
-        mapped = [row for row in mapped if row["status"] == 1]
-    elif tab == "rejected":
-        mapped = [row for row in mapped if row["application_status"] == "rejected"]
-    elif tab in {"information_requested", "info"}:
-        mapped = [row for row in mapped if row["application_status"] == "information_requested"]
-    elif tab == "suspended":
-        mapped = [row for row in mapped if row["application_status"] == "suspended" or (row["status"] != 1 and row["application_status"] not in {"pending", "rejected", "information_requested"})]
+        return [row for row in mapped if row["application_status"] in {"pending", ""} and row["status"] != 1]
+    if tab == "approved":
+        return [row for row in mapped if row["status"] == 1]
+    if tab == "rejected":
+        return [row for row in mapped if row["application_status"] == "rejected"]
+    if tab in {"information_requested", "info"}:
+        return [row for row in mapped if row["application_status"] == "information_requested"]
+    if tab == "suspended":
+        return [row for row in mapped if row["application_status"] == "suspended" or (row["status"] != 1 and row["application_status"] not in {"pending", "rejected", "information_requested"})]
+    if tab in {"gst_verified", "verified"}:
+        return [row for row in mapped if row["gst_verified"]]
+    if tab in {"gst_unverified", "unverified"}:
+        return [row for row in mapped if not row["gst_verified"]]
+    return mapped
+
+
+def dealers_payload(args: dict | None = None) -> dict:
+    args = dict(args or {})
+    tab = _text(args.get("tab") or "all").lower() or "all"
+    if tab in {"gst_verified", "verified"}:
+        args["gst"] = "verified"
+    elif tab in {"gst_unverified", "unverified"}:
+        args["gst"] = "unverified"
+    elif tab in {"android", "ios"}:
+        args["platform"] = tab
+    elif tab in {"recently_active", "recent_active"}:
+        args["filter"] = "recently_active"
+    elif tab == "inactive":
+        args["filter"] = "inactive"
+    sort = _text(args.get("sort"))
+    if sort in {"newest", "created_desc"}:
+        args["sort"] = "created_at"
+        args["dir"] = "desc"
+    elif sort in {"oldest", "created_asc"}:
+        args["sort"] = "created_at"
+        args["dir"] = "asc"
+    rows = filter_dealers(args)
+    mapped = _apply_tab([_public_dealer(row) for row in rows], tab)
     page = max(1, _int(args.get("page") or 1))
     size = min(50, max(10, _int(args.get("size") or 25)))
     start = (page - 1) * size
-    return {"success": True, "dealers": mapped[start : start + size], "total": len(mapped), "page": page}
+    pages = max(1, (len(mapped) + size - 1) // size)
+    query_only = {"q": args.get("q") or ""}
+    counts = {
+        "all": len(filter_dealers(query_only)),
+        "pending": len(filter_dealers({**query_only, "application": "pending"})),
+        "approved": len(filter_dealers({**query_only, "application": "approved"})),
+        "rejected": len(filter_dealers({**query_only, "application": "rejected"})),
+        "suspended": len(filter_dealers({**query_only, "application": "suspended"})),
+        "gst_verified": len(filter_dealers({**query_only, "gst": "verified"})),
+        "gst_unverified": len(filter_dealers({**query_only, "gst": "unverified"})),
+        "recently_active": len(filter_dealers({**query_only, "filter": "recently_active"})),
+        "inactive": len(filter_dealers({**query_only, "filter": "inactive"})),
+        "android": len(filter_dealers({**query_only, "platform": "android"})),
+        "ios": len(filter_dealers({**query_only, "platform": "ios"})),
+    }
+    return {
+        "success": True,
+        "dealers": mapped[start : start + size],
+        "total": len(mapped),
+        "page": page,
+        "size": size,
+        "pages": pages,
+        "counts": counts,
+    }
 
 
 def dealer_profile(dealer_id: int) -> tuple[dict, int]:

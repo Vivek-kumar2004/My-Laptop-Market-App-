@@ -432,7 +432,17 @@ def api(req: Request) -> Response:
             return guest
         from flask import jsonify
 
-        return jsonify(dealer_suggest(req.args.get("q") or ""))
+        return jsonify(dealer_suggest(req.args.get("q") or "", limit=int(req.args.get("limit") or 600)))
+    if req.method == "GET" and path == "/admin/dealers/places":
+        from admin_web import _need
+        from admin_data import dealer_places
+
+        guest = _need(req)
+        if guest is not None:
+            return guest
+        from flask import jsonify
+
+        return jsonify(dealer_places())
     if req.method == "GET" and path == "/admin/dealers.csv":
         from admin_crm_web import dealer_csv
 
@@ -992,7 +1002,7 @@ def api(req: Request) -> Response:
 
         return _json(maybe_run_daily_summary())
 
-    if path in {"/api/admin/search", "/api/admin/official/poll", "/api/admin/dealers/suggest"}:
+    if path in {"/api/admin/search", "/api/admin/official/poll", "/api/admin/dealers/suggest", "/api/admin/dealers/places"}:
         from admin_web import admin_session
 
         if admin_session(req) is not None or current_admin(req) is not None:
@@ -1003,7 +1013,11 @@ def api(req: Request) -> Response:
             if path.endswith("/dealers/suggest"):
                 from admin_data import dealer_suggest
 
-                return _json(dealer_suggest(req.args.get("q") or ""))
+                return _json(dealer_suggest(req.args.get("q") or "", limit=int(req.args.get("limit") or 600)))
+            if path.endswith("/dealers/places"):
+                from admin_data import dealer_places
+
+                return _json(dealer_places())
             from admin_official_web import official_poll
 
             return official_poll(req)
@@ -1031,7 +1045,12 @@ def api(req: Request) -> Response:
     if req.method == "GET" and path == "/api/admin/dealers/suggest":
         from admin_data import dealer_suggest
 
-        return _json(dealer_suggest(req.args.get("q") or ""))
+        return _json(dealer_suggest(req.args.get("q") or "", limit=int(req.args.get("limit") or 600)))
+
+    if req.method == "GET" and path == "/api/admin/dealers/places":
+        from admin_data import dealer_places
+
+        return _json(dealer_places())
 
     dealer_profile_match = re.fullmatch(r"/api/admin/dealers/(\d+)", path)
     if req.method == "GET" and dealer_profile_match:

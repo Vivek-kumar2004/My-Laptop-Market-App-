@@ -224,6 +224,21 @@ def search_dealers(query: str = "") -> dict:
     return {"success": True, "data": items[:200]}
 
 
+def _place_list(value) -> list[str]:
+    if isinstance(value, (list, tuple, set)):
+        parts = [_text(item) for item in value]
+    else:
+        parts = [part.strip() for part in _text(value).split(",")]
+    return [part.lower() for part in parts if part]
+
+
+def _place_matches(needles: list[str], *values: str) -> bool:
+    if not needles:
+        return True
+    haystack = " ".join(_text(value).lower() for value in values)
+    return any(needle in haystack for needle in needles)
+
+
 def _created_at(vendor: dict) -> str:
     return _text(vendor.get("created_at") or vendor.get("_created_at"))
 
@@ -253,8 +268,10 @@ def resolve_recipients(body: dict) -> list[dict]:
     if isinstance(selected, str):
         selected = [part for part in selected.replace(" ", "").split(",") if part]
     selected_ids = {int(item) for item in selected if str(item).isdigit()}
-    city = _text(body.get("city")).lower()
-    state = _text(body.get("state")).lower()
+    cities = _place_list(body.get("cities") or body.get("city"))
+    states = _place_list(body.get("states") or body.get("state"))
+    city = cities[0] if len(cities) == 1 else ""
+    state = states[0] if len(states) == 1 else ""
     category = _text(body.get("category")).lower()
     campaign_type = _text(body.get("campaign_type"))
     products = {}
@@ -354,12 +371,10 @@ def resolve_recipients(body: dict) -> list[dict]:
             elif item == "outdated" and vendor_id not in outdated_ids:
                 matched = False
             elif item == "city":
-                place = _text(vendor.get("location")).lower()
-                if not city or city not in place:
+                if not _place_matches(cities, vendor.get("location"), vendor.get("city")):
                     matched = False
             elif item == "state":
-                region = _text(vendor.get("state")).lower()
-                if not state or state not in region:
+                if not _place_matches(states, vendor.get("state"), vendor.get("state_name")):
                     matched = False
             elif item == "category":
                 if not category:
@@ -377,15 +392,12 @@ def resolve_recipients(body: dict) -> list[dict]:
                 break
         if not matched:
             continue
-        if audience == "city" and "city" not in active_filters:
-            place = _text(vendor.get("location")).lower()
-            region = _text(vendor.get("state")).lower()
-            if city and city not in place:
-                continue
-            if state and state not in region:
-                continue
-            if not city and not state:
-                continue
+        if cities and "city" not in active_filters and not _place_matches(cities, vendor.get("location"), vendor.get("city")):
+            continue
+        if states and "state" not in active_filters and not _place_matches(states, vendor.get("state"), vendor.get("state_name")):
+            continue
+        if audience == "city" and "city" not in active_filters and not cities and not states:
+            continue
         seen.add(vendor_id)
         rows.append(vendor)
     return rows
@@ -430,7 +442,7 @@ def preview_recipients(body: dict) -> dict:
                 "location": row.get("location"),
                 "state": row.get("state"),
             }
-            for row in rows[:80]
+            for row in rows
         ],
     }
 

@@ -11,12 +11,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,11 +48,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mylaptopmarket.repository.AdminDailySummaryConfig
 import com.mylaptopmarket.repository.AdminDealerCard
+import com.mylaptopmarket.repository.AdminDealerFilterCounts
 import com.mylaptopmarket.repository.AdminNotifyPrefs
 import com.mylaptopmarket.repository.AdminShortData
 import com.mylaptopmarket.repository.ApiAdminRepository
 import com.mylaptopmarket.ui.theme.PrimaryBlue
 import com.mylaptopmarket.util.makeCall
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 private val ranges = listOf(
@@ -303,28 +311,126 @@ fun AdminDealersInboxScreen(
     onBackToDealerMode: () -> Unit,
     bottomBar: @Composable () -> Unit,
 ) {
-    val tabs = listOf("pending" to "Pending Approval", "approved" to "Approved", "rejected" to "Rejected", "information_requested" to "Information Requested", "suspended" to "Suspended", "all" to "All Dealers")
-    var tab by remember { mutableStateOf("pending") }
+    val tabs = listOf(
+        "all" to "All Dealers",
+        "pending" to "Pending Approval",
+        "approved" to "Approved",
+        "rejected" to "Rejected",
+        "suspended" to "Suspended",
+        "gst_verified" to "GST Verified",
+        "gst_unverified" to "GST Unverified",
+        "recently_active" to "Recently Active",
+        "inactive" to "Inactive",
+        "android" to "Android Users",
+        "ios" to "iOS Users",
+    )
+    var tab by remember { mutableStateOf("all") }
     var query by remember { mutableStateOf("") }
+    var city by remember { mutableStateOf("") }
+    var state by remember { mutableStateOf("") }
+    var start by remember { mutableStateOf("") }
+    var end by remember { mutableStateOf("") }
+    var sort by remember { mutableStateOf("newest") }
     var rows by remember { mutableStateOf(listOf<AdminDealerCard>()) }
+    var total by remember { mutableStateOf(0) }
+    var page by remember { mutableStateOf(1) }
+    var pages by remember { mutableStateOf(1) }
+    var counts by remember { mutableStateOf(AdminDealerFilterCounts()) }
     var loading by remember { mutableStateOf(true) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    fun load() {
+    val listState = rememberLazyListState()
+    val dismissKeyboard = rememberAdminKeyboardDismiss()
+    fun load(reset: Boolean) {
         scope.launch {
-            loading = true
-            repository.dealers(tab, query).onSuccess { rows = it.dealers }
+            if (reset) {
+                loading = true
+                page = 1
+            } else {
+                loadingMore = true
+            }
+            error = ""
+            val nextPage = if (reset) 1 else page + 1
+            repository.dealers(tab, query.trim(), nextPage, 50, city.trim(), state.trim(), sort, start.trim(), end.trim())
+                .onSuccess { payload ->
+                    rows = if (reset) payload.dealers else (rows + payload.dealers).distinctBy { it.id }
+                    total = payload.total
+                    page = payload.page
+                    pages = payload.pages
+                    counts = payload.counts
+                }
+                .onFailure { error = it.message ?: "Could not load dealers" }
             loading = false
+            loadingMore = false
         }
     }
-    LaunchedEffect(tab, query) { load() }
-    Scaffold(topBar = { TopAppBar(title = { Text("Dealers") }) }, bottomBar = bottomBar, containerColor = Color.White) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), placeholder = { Text("Search dealers") }, singleLine = true)
-            LazyRow(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(tabs) { (key, label) -> FilterChip(selected = tab == key, onClick = { tab = key }, label = { Text(label) }) }
+    LaunchedEffect(tab, query, city, state, start, end, sort) {
+        delay(180)
+        load(true)
+    }
+    LaunchedEffect(listState, rows.size, page, pages) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .distinctUntilChanged()
+            .collect { last ->
+                if (!loading && !loadingMore && page < pages && last >= rows.size - 4) load(false)
             }
-            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(rows, key = { it.id }) { dealer -> DealerCard(dealer) { onDealerClick(dealer.id) } }
+    }
+    Scaffold(topBar = { TopAppBar(title = { Text("Dealers") }) }, bottomBar = bottomBar, containerColor = Color.White) { padding ->
+        PullToRefreshBox(isRefreshing = loading, onRefresh = { load(true) }, modifier = Modifier.padding(padding).fillMaxSize().imePadding()) {
+            Column(Modifier.fillMaxSize().adminDismissKeyboardOnTap(dismissKeyboard)) {
+                OutlinedTextField(
+                    query,
+                    { query = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    placeholder = { Text("Search by dealer name, business, mobile, city or state") },
+                    singleLine = true,
+                    keyboardOptions = adminSearchKeyboardOptions(),
+                    keyboardActions = adminKeyboardActions(dismissKeyboard),
+                )
+                LazyRow(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(tabs) { (key, label) ->
+                        val count = when (key) {
+                            "all" -> counts.all
+                            "pending" -> counts.pending
+                            "approved" -> counts.approved
+                            "rejected" -> counts.rejected
+                            "suspended" -> counts.suspended
+                            "gst_verified" -> counts.gstVerified
+                            "gst_unverified" -> counts.gstUnverified
+                            "recently_active" -> counts.recentlyActive
+                            "inactive" -> counts.inactive
+                            "android" -> counts.android
+                            "ios" -> counts.ios
+                            else -> null
+                        }
+                        FilterChip(selected = tab == key, onClick = { tab = key }, label = { Text(if (count != null) "$label ($count)" else label) })
+                    }
+                }
+                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(city, { city = it }, modifier = Modifier.weight(1f), label = { Text("City") }, singleLine = true, keyboardOptions = adminDoneKeyboardOptions(), keyboardActions = adminKeyboardActions(dismissKeyboard))
+                    OutlinedTextField(state, { state = it }, modifier = Modifier.weight(1f), label = { Text("State") }, singleLine = true, keyboardOptions = adminDoneKeyboardOptions(), keyboardActions = adminKeyboardActions(dismissKeyboard))
+                }
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(start, { start = it }, modifier = Modifier.weight(1f), label = { Text("Registered from") }, singleLine = true, keyboardOptions = adminDoneKeyboardOptions(), keyboardActions = adminKeyboardActions(dismissKeyboard))
+                    OutlinedTextField(end, { end = it }, modifier = Modifier.weight(1f), label = { Text("Registered to") }, singleLine = true, keyboardOptions = adminDoneKeyboardOptions(), keyboardActions = adminKeyboardActions(dismissKeyboard))
+                }
+                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(selected = sort == "newest", onClick = { sort = "newest" }, label = { Text("Newest") })
+                    FilterChip(selected = sort == "oldest", onClick = { sort = "oldest" }, label = { Text("Oldest") })
+                    TextButton(onClick = {
+                        tab = "all"; query = ""; city = ""; state = ""; start = ""; end = ""; sort = "newest"; dismissKeyboard()
+                    }) { Text("Reset Filters") }
+                }
+                val shownFrom = if (rows.isEmpty()) 0 else 1
+                Text("Showing $shownFrom–${rows.size} of $total", modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = Color(0xFF5B6775))
+                if (error.isNotBlank()) Text(error, color = Color(0xFFB42318), modifier = Modifier.padding(horizontal = 16.dp))
+                LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!loading && rows.isEmpty() && error.isBlank()) item { Text("No dealers match this search.") }
+                    items(rows, key = { it.id }) { dealer -> DealerCard(dealer) { dismissKeyboard(); onDealerClick(dealer.id) } }
+                    if (loadingMore) item { Text("Loading more dealers…") }
+                    if (!loading && page < pages) item { Button(onClick = { load(false) }) { Text("Load More") } }
+                }
             }
         }
     }

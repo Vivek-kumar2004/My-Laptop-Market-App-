@@ -10,14 +10,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
@@ -35,14 +41,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.mylaptopmarket.repository.AdminDealerPlaceState
 import com.mylaptopmarket.repository.AdminDealerSuggestItem
 import com.mylaptopmarket.repository.ApiAdminRepository
 import com.mylaptopmarket.repository.OfficialCampaignData
 import com.mylaptopmarket.ui.theme.PrimaryBlue
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val campaignTypes = listOf(
@@ -183,8 +194,13 @@ fun AdminCampaignComposerScreen(
     var dealerQuery by remember { mutableStateOf("") }
     var dealerSuggestions by remember { mutableStateOf<List<AdminDealerSuggestItem>>(emptyList()) }
     var selectedDealers by remember { mutableStateOf<List<AdminDealerSuggestItem>>(emptyList()) }
-    var city by remember { mutableStateOf("") }
-    var state by remember { mutableStateOf("") }
+    var searchStatus by remember { mutableStateOf("") }
+    var showSelected by remember { mutableStateOf(false) }
+    var places by remember { mutableStateOf<List<AdminDealerPlaceState>>(emptyList()) }
+    var selectedStates by remember { mutableStateOf(listOf<String>()) }
+    var selectedCities by remember { mutableStateOf(listOf<String>()) }
+    var stateQuery by remember { mutableStateOf("") }
+    var cityQuery by remember { mutableStateOf("") }
     var internalName by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
     var bodyEn by remember { mutableStateOf("") }
@@ -203,36 +219,94 @@ fun AdminCampaignComposerScreen(
     var previewRows by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val dismissKeyboard = rememberAdminKeyboardDismiss()
 
     fun payload(action: String): String {
         val ids = selectedDealers.joinToString(",") { it.id.toString() }
         val sendPush = delivery != "in_app"
-        return """{"action":"$action","campaign_type":"$campaignType","delivery_method":"$delivery","audience":"$audience","filters":["$audience"],"dealer_ids":[$ids],"city":${json(city)},"state":${json(state)},"internal_name":${json(internalName)},"title":${json(title)},"body_en":${json(bodyEn)},"body_hi":${json(bodyHi)},"banner_url":${json(banner)},"image_url":${json(imageUrl)},"pdf_url":${json(pdfUrl)},"website_link":${json(website)},"app_link":${json(appLink)},"cta":${json(cta)},"allow_replies":$allowReplies,"send_push":$sendPush,"schedule_at":${json(scheduleAt)},"confirm_broadcast":$confirmBroadcast}"""
+        val resolvedAudience = if (selectedDealers.isNotEmpty()) "selected" else audience
+        val city = selectedCities.joinToString(",")
+        val state = selectedStates.joinToString(",")
+        return """{"action":"$action","campaign_type":"$campaignType","delivery_method":"$delivery","audience":"$resolvedAudience","filters":["$resolvedAudience"],"dealer_ids":[$ids],"city":${json(city)},"state":${json(state)},"cities":${json(city)},"states":${json(state)},"internal_name":${json(internalName)},"title":${json(title)},"body_en":${json(bodyEn)},"body_hi":${json(bodyHi)},"banner_url":${json(banner)},"image_url":${json(imageUrl)},"pdf_url":${json(pdfUrl)},"website_link":${json(website)},"app_link":${json(appLink)},"cta":${json(cta)},"allow_replies":$allowReplies,"send_push":$sendPush,"schedule_at":${json(scheduleAt)},"confirm_broadcast":$confirmBroadcast}"""
+    }
+
+    fun refreshPreview() {
+        scope.launch {
+            repository.previewCampaign(payload("preview")).onSuccess {
+                previewCount = it.count
+                previewRows = it.data.joinToString("\n") { row -> "${row.shopName ?: row.username ?: "#${row.id}"} · ${row.location ?: ""}" }
+            }.onFailure { status = it.message ?: "Preview failed" }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        repository.dealerPlaces().onSuccess { places = it.states }
+    }
+    LaunchedEffect(dealerQuery) {
+        if (dealerQuery.isBlank()) {
+            dealerSuggestions = emptyList()
+            searchStatus = ""
+        } else {
+            delay(180)
+            searchStatus = "Searching dealers…"
+            repository.suggestDealers(dealerQuery.trim())
+                .onSuccess {
+                    dealerSuggestions = it.dealers
+                    val matchCount = if (it.total > 0) it.total else it.dealers.size
+                    searchStatus = if (it.dealers.isEmpty()) "No matching dealers" else "$matchCount matching dealers"
+                }
+                .onFailure { searchStatus = it.message ?: "Could not search dealers" }
+        }
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Create Campaign") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                navigationIcon = { TextButton(onClick = { dismissKeyboard(); onBack() }) { Text("Back") } },
             )
         },
-        bottomBar = bottomBar,
+        bottomBar = {
+            Column(Modifier.imePadding().background(Color.White).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = { dismissKeyboard(); if (step > 1) step -= 1 }, enabled = step > 1) { Text("Previous") }
+                    TextButton(onClick = {
+                        dismissKeyboard()
+                        if (step == 2) refreshPreview()
+                        if (step < 5) step += 1
+                    }, enabled = step < 5) { Text("Next") }
+                }
+                bottomBar()
+            }
+        },
         containerColor = Color.White,
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Step $step of 6", color = PrimaryBlue, fontWeight = FontWeight.Bold)
+        Column(
+            Modifier.padding(padding).fillMaxSize().imePadding().adminDismissKeyboardOnTap(dismissKeyboard).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Step $step of 5", color = PrimaryBlue, fontWeight = FontWeight.Bold)
+            Text(
+                when (step) {
+                    1 -> "Campaign type"
+                    2 -> "Select audience"
+                    3 -> "Write message"
+                    4 -> "Preview"
+                    else -> "Send or schedule"
+                },
+                fontWeight = FontWeight.SemiBold,
+            )
             when (step) {
-                1 -> campaignTypes.forEach { (key, label) ->
-                    Text(label, modifier = Modifier.fillMaxWidth().background(if (campaignType == key) Color(0xFFE8F1FC) else Color(0xFFF4F7FB), RoundedCornerShape(12.dp)).clickable { campaignType = key }.padding(14.dp), fontWeight = FontWeight.SemiBold)
-                }
-                2 -> {
+                1 -> {
+                    campaignTypes.forEach { (key, label) ->
+                        Text(label, modifier = Modifier.fillMaxWidth().background(if (campaignType == key) Color(0xFFE8F1FC) else Color(0xFFF4F7FB), RoundedCornerShape(12.dp)).clickable { campaignType = key }.padding(14.dp), fontWeight = FontWeight.SemiBold)
+                    }
                     listOf("push" to "Push Notification Only", "in_app" to "Official In-App Message Only", "both" to "Both Push and In-App Message").forEach { (key, label) ->
                         Text(label, modifier = Modifier.fillMaxWidth().background(if (delivery == key) Color(0xFFE8F1FC) else Color(0xFFF4F7FB), RoundedCornerShape(12.dp)).clickable { delivery = key }.padding(14.dp))
                     }
                     Text("My Laptop Market  ✓  Official Account", fontWeight = FontWeight.Bold, color = PrimaryBlue)
                 }
-                3 -> {
+                2 -> {
                     audiences.forEach { (key, label) ->
                         Text(label, modifier = Modifier.fillMaxWidth().background(if (audience == key) Color(0xFFE8F1FC) else Color(0xFFF4F7FB), RoundedCornerShape(12.dp)).clickable { audience = key }.padding(12.dp))
                     }
@@ -240,47 +314,80 @@ fun AdminCampaignComposerScreen(
                         dealerQuery,
                         { dealerQuery = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Search dealer name, number or city") },
+                        label = { Text("Search by dealer name, business, mobile, city or state") },
+                        singleLine = true,
+                        keyboardOptions = adminSearchKeyboardOptions(),
+                        keyboardActions = adminKeyboardActions(dismissKeyboard),
                     )
-                    LaunchedEffect(dealerQuery) {
-                        if (dealerQuery.isBlank()) {
-                            dealerSuggestions = emptyList()
-                        } else {
-                            repository.suggestDealers(dealerQuery).onSuccess { dealerSuggestions = it }
+                    if (searchStatus.isNotBlank()) Text(searchStatus, color = Color(0xFF5B6775), fontSize = 12.sp)
+                    dealerSuggestions.forEach { row ->
+                        val checked = selectedDealers.any { it.id == row.id }
+                        Row(
+                            Modifier.fillMaxWidth().background(Color(0xFFF4F7FB), RoundedCornerShape(12.dp)).clickable {
+                                selectedDealers = if (checked) selectedDealers.filterNot { it.id == row.id } else selectedDealers + row
+                                dismissKeyboard()
+                            }.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Checkbox(checked, {
+                                selectedDealers = if (checked) selectedDealers.filterNot { it.id == row.id } else selectedDealers + row
+                                dismissKeyboard()
+                            })
+                            if (row.logo.isNotBlank()) {
+                                AsyncImage(
+                                    model = row.logo,
+                                    contentDescription = row.shopName,
+                                    modifier = Modifier.size(36.dp).clip(CircleShape),
+                                    contentScale = ContentScale.Crop,
+                                )
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(row.shopName.ifBlank { row.username }, fontWeight = FontWeight.SemiBold, color = Color(0xFF122033))
+                                Text("${row.mobile} · ${row.location}${if (row.state.isNotBlank()) ", ${row.state}" else ""}", fontSize = 12.sp, color = Color(0xFF5B6775))
+                                Text("${if (row.gstVerified == 1) "GST verified" else "GST unverified"} · ${if (row.status == 1) "Active" else "Inactive"}", fontSize = 12.sp, color = PrimaryBlue)
+                            }
                         }
                     }
-                    dealerSuggestions.forEach { row ->
-                        Text(
-                            "${row.shopName.ifBlank { row.username }} · ${row.mobile} · ${row.location}",
-                            modifier = Modifier.fillMaxWidth().background(Color(0xFFF4F7FB), RoundedCornerShape(12.dp)).clickable {
-                                if (selectedDealers.none { it.id == row.id }) selectedDealers = selectedDealers + row
-                                dealerQuery = ""
-                                dealerSuggestions = emptyList()
-                            }.padding(12.dp),
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = {
+                            selectedDealers = (selectedDealers + dealerSuggestions).distinctBy { it.id }
+                            dismissKeyboard()
+                        }) { Text("Select All Matching Dealers") }
+                        TextButton(onClick = { selectedDealers = emptyList() }) { Text("Clear Selection") }
+                        TextButton(onClick = { showSelected = !showSelected }) { Text("View Selected Dealers") }
                     }
+                    Text("${selectedDealers.size} selected recipients", fontWeight = FontWeight.SemiBold)
                     selectedDealers.forEach { row ->
                         Text(
                             "${row.shopName.ifBlank { row.username }} ×",
-                            modifier = Modifier.fillMaxWidth().background(Color(0xFFE8F1FC), RoundedCornerShape(12.dp)).clickable {
+                            modifier = Modifier.background(Color(0xFFE8F1FC), RoundedCornerShape(16.dp)).clickable {
                                 selectedDealers = selectedDealers.filterNot { it.id == row.id }
-                            }.padding(12.dp),
+                            }.padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                     }
-                    OutlinedTextField(city, { city = it }, modifier = Modifier.fillMaxWidth(), label = { Text("City") })
-                    OutlinedTextField(state, { state = it }, modifier = Modifier.fillMaxWidth(), label = { Text("State") })
-                    Button(onClick = {
-                        scope.launch {
-                            repository.previewCampaign(payload("preview")).onSuccess {
-                                previewCount = it.count
-                                previewRows = it.data.joinToString { row -> row.shopName ?: row.username ?: "#${row.id}" }
-                            }.onFailure { status = it.message ?: "Preview failed" }
-                        }
-                    }) { Text("Refresh recipient count") }
+                    if (showSelected) {
+                        selectedDealers.forEach { row -> Text("${row.shopName} · ${row.mobile} · ${row.location}") }
+                    }
+                    OutlinedTextField(stateQuery, { stateQuery = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Search state") }, singleLine = true, keyboardOptions = adminSearchKeyboardOptions(), keyboardActions = adminKeyboardActions(dismissKeyboard))
+                    places.filter { stateQuery.isBlank() || it.state.contains(stateQuery, ignoreCase = true) }.take(12).forEach { place ->
+                        FilterChip(selected = selectedStates.contains(place.state), onClick = {
+                            selectedStates = if (selectedStates.contains(place.state)) selectedStates - place.state else selectedStates + place.state
+                            dismissKeyboard()
+                        }, label = { Text(place.state) })
+                    }
+                    val cityChoices = places.filter { selectedStates.isEmpty() || selectedStates.contains(it.state) }.flatMap { it.cities }.distinct()
+                    OutlinedTextField(cityQuery, { cityQuery = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Search city") }, singleLine = true, keyboardOptions = adminSearchKeyboardOptions(), keyboardActions = adminKeyboardActions(dismissKeyboard))
+                    cityChoices.filter { cityQuery.isBlank() || it.contains(cityQuery, ignoreCase = true) }.take(16).forEach { cityName ->
+                        FilterChip(selected = selectedCities.contains(cityName), onClick = {
+                            selectedCities = if (selectedCities.contains(cityName)) selectedCities - cityName else selectedCities + cityName
+                            dismissKeyboard()
+                        }, label = { Text(cityName) })
+                    }
+                    Button(onClick = { dismissKeyboard(); refreshPreview() }) { Text("Refresh recipient count") }
                     Text(previewCount?.let { "$it eligible recipients" } ?: "Recipient count unavailable until previewed")
-                    if (previewRows.isNotBlank()) Text(previewRows, fontSize = 12.sp, color = Color(0xFF5B6775))
                 }
-                4 -> {
+                3 -> {
                     templates.forEach { item ->
                         Text(item.first, modifier = Modifier.fillMaxWidth().clickable {
                             title = item.first
@@ -289,27 +396,33 @@ fun AdminCampaignComposerScreen(
                             internalName = item.first
                         }.padding(8.dp), color = PrimaryBlue)
                     }
-                    OutlinedTextField(internalName, { internalName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Internal campaign name") })
-                    OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Notification title") })
+                    OutlinedTextField(internalName, { internalName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Internal campaign name") }, singleLine = true, keyboardOptions = adminDoneKeyboardOptions(), keyboardActions = adminKeyboardActions(dismissKeyboard))
+                    OutlinedTextField(title, { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Notification title") }, singleLine = true, keyboardOptions = adminDoneKeyboardOptions(), keyboardActions = adminKeyboardActions(dismissKeyboard))
                     OutlinedTextField(bodyEn, { bodyEn = it }, modifier = Modifier.fillMaxWidth(), label = { Text("English message") })
                     Text("${bodyEn.length} characters", fontSize = 12.sp, color = Color(0xFF5B6775))
                     OutlinedTextField(bodyHi, { bodyHi = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Hindi message") })
-                    Text("${bodyHi.length} characters", fontSize = 12.sp, color = Color(0xFF5B6775))
-                    OutlinedTextField(banner, { banner = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Banner image URL") })
-                    OutlinedTextField(imageUrl, { imageUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Image attachment URL") })
-                    OutlinedTextField(pdfUrl, { pdfUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("PDF attachment URL") })
-                    OutlinedTextField(website, { website = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Website link") })
-                    OutlinedTextField(appLink, { appLink = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Application deep link") })
+                    OutlinedTextField(banner, { banner = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Banner image URL") }, singleLine = true, keyboardOptions = adminDoneKeyboardOptions(), keyboardActions = adminKeyboardActions(dismissKeyboard))
+                    OutlinedTextField(imageUrl, { imageUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Image attachment URL") }, singleLine = true, keyboardOptions = adminDoneKeyboardOptions(), keyboardActions = adminKeyboardActions(dismissKeyboard))
+                    OutlinedTextField(pdfUrl, { pdfUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("PDF attachment URL") }, singleLine = true, keyboardOptions = adminDoneKeyboardOptions(), keyboardActions = adminKeyboardActions(dismissKeyboard))
+                    OutlinedTextField(website, { website = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Website link") }, singleLine = true, keyboardOptions = adminDoneKeyboardOptions(), keyboardActions = adminKeyboardActions(dismissKeyboard))
+                    OutlinedTextField(appLink, { appLink = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Application deep link") }, singleLine = true, keyboardOptions = adminDoneKeyboardOptions(), keyboardActions = adminKeyboardActions(dismissKeyboard))
+                    actions.forEach { label ->
+                        Text(label, modifier = Modifier.fillMaxWidth().background(if (cta == label) Color(0xFFE8F1FC) else Color(0xFFF4F7FB), RoundedCornerShape(12.dp)).clickable { cta = label }.padding(12.dp))
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                         Text("Allow dealer replies")
                         Switch(allowReplies, { allowReplies = it })
                     }
-                    Text("Variables: {dealerName} {businessName} {city} {appVersion}", fontSize = 12.sp, color = Color(0xFF5B6775))
-                    Column(Modifier.fillMaxWidth().background(Color(0xFFF4F7FB), RoundedCornerShape(14.dp)).padding(12.dp)) {
-                        Text("Notification preview", fontWeight = FontWeight.Bold)
-                        Text(title.ifBlank { "Campaign title" }, fontWeight = FontWeight.SemiBold)
-                        Text(bodyEn.ifBlank { "Message body" }, fontSize = 13.sp)
-                    }
+                }
+                4 -> {
+                    Text("Title: ${title.ifBlank { "Campaign title" }}", fontWeight = FontWeight.Bold)
+                    Text("Audience: ${if (selectedDealers.isNotEmpty()) "selected" else audience}")
+                    Text("Selected dealers: ${selectedDealers.size}")
+                    Text("States: ${selectedStates.joinToString().ifBlank { "Any" }}")
+                    Text("Cities: ${selectedCities.joinToString().ifBlank { "Any" }}")
+                    Text("Eligible recipients: ${previewCount ?: "Preview first"}")
+                    if (previewRows.isNotBlank()) Text(previewRows, fontSize = 12.sp, color = Color(0xFF5B6775))
+                    Button(onClick = { refreshPreview() }) { Text("Refresh preview") }
                     Column(Modifier.fillMaxWidth().background(Color(0xFFE8F1FC), RoundedCornerShape(14.dp)).padding(12.dp)) {
                         Text("My Laptop Market  ✓ Official Account", fontWeight = FontWeight.Bold, color = PrimaryBlue)
                         Text(title.ifBlank { "Campaign title" })
@@ -317,17 +430,10 @@ fun AdminCampaignComposerScreen(
                         if (cta.isNotBlank()) Text(cta, color = PrimaryBlue, fontWeight = FontWeight.Bold)
                     }
                 }
-                5 -> actions.forEach { label ->
-                    Text(label, modifier = Modifier.fillMaxWidth().background(if (cta == label) Color(0xFFE8F1FC) else Color(0xFFF4F7FB), RoundedCornerShape(12.dp)).clickable { cta = label }.padding(12.dp))
-                }
                 else -> {
-                    OutlinedTextField(scheduleAt, { scheduleAt = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Schedule IST YYYY-MM-DD HH:MM") })
-                    Text("Title: $title")
-                    Text("Audience: $audience")
+                    OutlinedTextField(scheduleAt, { scheduleAt = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Schedule IST YYYY-MM-DD HH:MM") }, singleLine = true, keyboardOptions = adminDoneKeyboardOptions(), keyboardActions = adminKeyboardActions(dismissKeyboard))
                     Text("Eligible recipients: ${previewCount ?: "Preview first"}")
-                    Text("Delivery: $delivery")
-                    Text("Scheduled: ${scheduleAt.ifBlank { "Send after confirmation" }}")
-                    Text(bodyEn)
+                    Text("Broadcasts stay blocked until both confirmations are on.")
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Switch(confirm, { confirm = it })
                         Text("I confirm this campaign")
@@ -342,7 +448,7 @@ fun AdminCampaignComposerScreen(
                         else scope.launch { repository.saveCampaign(payload("test")).onSuccess { status = it }.onFailure { status = it.message ?: "Test send failed" } }
                     }) { Text("Send Test Message") }
                     Button(onClick = {
-                        if (!confirm) status = "Confirm the campaign before sending."
+                        if (!confirm || ((previewCount ?: 0) > 1 && !confirmBroadcast)) status = "Confirm the campaign and recipient count before sending."
                         else scope.launch { repository.saveCampaign(payload("send")).onSuccess { status = it }.onFailure { status = it.message ?: "Send failed" } }
                     }) { Text("Send Now") }
                     Button(onClick = {
@@ -352,10 +458,6 @@ fun AdminCampaignComposerScreen(
                 }
             }
             if (status.isNotBlank()) Text(status, color = Color(0xFFB42318))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { if (step > 1) step -= 1 }, enabled = step > 1) { Text("Previous") }
-                TextButton(onClick = { if (step < 6) step += 1 }, enabled = step < 6) { Text("Next") }
-            }
             Spacer(Modifier.height(24.dp))
         }
     }

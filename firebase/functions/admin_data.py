@@ -28,6 +28,46 @@ def _int(value) -> int:
         return 0
 
 
+def _digits(value) -> str:
+    return "".join(ch for ch in _text(value) if ch.isdigit())
+
+
+def dealer_city(row: dict) -> str:
+    return _text(row.get("location") or row.get("city") or row.get("billing_city"))
+
+
+def dealer_state(row: dict) -> str:
+    return _text(row.get("state") or row.get("state_name") or row.get("region"))
+
+
+def dealer_owner(row: dict) -> str:
+    return _text(row.get("contact_person") or row.get("owner_name") or row.get("name"))
+
+
+def dealer_matches_query(row: dict, query: str) -> bool:
+    needle = _text(query).lower()
+    if needle == "":
+        return True
+    blob = " ".join(
+        [
+            _text(row.get("shop_name")),
+            _text(row.get("username")),
+            str(row.get("id") or ""),
+            _text(row.get("mobile")),
+            _digits(row.get("mobile")),
+            _text(row.get("email")),
+            _text(row.get("gstin")),
+            dealer_city(row),
+            dealer_state(row),
+            dealer_owner(row),
+        ]
+    ).lower()
+    if needle in blob:
+        return True
+    digit_needle = _digits(needle)
+    return bool(digit_needle) and digit_needle in _digits(row.get("mobile"))
+
+
 def _stamp(value) -> str:
     text = _text(value).replace("Z", "").replace("T", " ")
     return text[:19]
@@ -304,14 +344,15 @@ def _load_snapshot() -> dict:
                 "username": _text(vendor.get("username")),
                 "mobile": _text(vendor.get("mobile")),
                 "email": _text(vendor.get("email")),
-                "location": _text(vendor.get("location")),
-                "state": _text(vendor.get("state")),
+                "location": dealer_city(vendor),
+                "city": dealer_city(vendor),
+                "state": dealer_state(vendor),
                 "gstin": _text(vendor.get("gstin")),
                 "gst_verified": _int(vendor.get("gst_verified")),
                 "status": _int(vendor.get("status")),
                 "logo": _logo(vendor),
                 "cover": _text(vendor.get("shop_photo") or vendor.get("shop_photo_url")),
-                "contact_person": _text(vendor.get("contact_person")),
+                "contact_person": dealer_owner(vendor),
                 "created_at": vendor.get("_created_at") or "",
                 "approved_at": _stamp(vendor.get("approved_at") or vendor.get("verified_at")),
                 "rejected_at": _stamp(vendor.get("rejected_at")),
@@ -448,14 +489,15 @@ def dealer_by_id(dealer_id: int) -> dict | None:
         "username": _text(vendor.get("username")),
         "mobile": _text(vendor.get("mobile")),
         "email": _text(vendor.get("email")),
-        "location": _text(vendor.get("location")),
-        "state": _text(vendor.get("state")),
+        "location": dealer_city(vendor),
+        "city": dealer_city(vendor),
+        "state": dealer_state(vendor),
         "gstin": _text(vendor.get("gstin")),
         "gst_verified": _int(vendor.get("gst_verified")),
         "status": _int(vendor.get("status")),
         "logo": _logo(vendor),
         "cover": _text(vendor.get("shop_photo") or vendor.get("shop_photo_url")),
-        "contact_person": _text(vendor.get("contact_person")),
+        "contact_person": dealer_owner(vendor),
         "created_at": _stamp(vendor.get("created_at")),
         "last_active": _stamp(vendor.get("last_active")),
         "stock_count": stock,
@@ -478,7 +520,7 @@ def dealer_by_id(dealer_id: int) -> dict | None:
 def filter_dealers(args: dict | None = None) -> list[dict]:
     args = args or {}
     rows = list(_load_snapshot()["dealers"])
-    query = _text(args.get("q")).lower()
+    query = _text(args.get("q"))
     status = _text(args.get("status"))
     gst = _text(args.get("gst"))
     city = _text(args.get("city")).lower()
@@ -496,10 +538,7 @@ def filter_dealers(args: dict | None = None) -> list[dict]:
 
     filtered = []
     for row in rows:
-        blob = " ".join(
-            [row["shop_name"], row["username"], str(row["id"]), row["mobile"], row["email"], row["gstin"], row["location"]]
-        ).lower()
-        if query and query not in blob:
+        if query and not dealer_matches_query(row, query):
             continue
         if status == "active" and row["status"] != 1:
             continue
@@ -509,9 +548,15 @@ def filter_dealers(args: dict | None = None) -> list[dict]:
             continue
         if gst == "unverified" and row["gst_verified"]:
             continue
-        if city and city not in row["location"].lower():
+        if city and city not in dealer_city(row).lower():
             continue
-        if state and state not in row["state"].lower():
+        if state and state not in dealer_state(row).lower():
+            continue
+        if flag == "recently_active":
+            parsed = _parse(row.get("last_active"))
+            if parsed is None or parsed < now - timedelta(days=7):
+                continue
+        if flag == "inactive" and not inactive_for(row, 7):
             continue
         if platform and platform not in row["platforms"]:
             continue
@@ -536,6 +581,16 @@ def filter_dealers(args: dict | None = None) -> list[dict]:
         if flag == "warned" and not row["warning_count"]:
             continue
         if flag == "suspended" and row["status"] == 1:
+            continue
+        application = _text(args.get("application") or args.get("approval"))
+        row_application = _text(row.get("application_status"))
+        if application == "pending" and not (row_application in {"pending", ""} and row["status"] != 1):
+            continue
+        if application == "approved" and row["status"] != 1:
+            continue
+        if application == "rejected" and row_application != "rejected":
+            continue
+        if application == "suspended" and not (row_application == "suspended" or (row["status"] != 1 and row_application not in {"pending", "rejected", "information_requested"})):
             continue
         preset = _text(args.get("range") or args.get("preset"))
         if preset:
@@ -566,9 +621,9 @@ def records_in_range(rows: list, args: dict | None = None, field: str = "created
     return filtered
 
 
-def paginate(rows: list, page: int, size: int = 25) -> tuple[list, int, int]:
+def paginate(rows: list, page: int, size: int = 50) -> tuple[list, int, int]:
     page = max(1, int(page or 1))
-    size = min(100, max(10, int(size or 25)))
+    size = min(100, max(10, int(size or 50)))
     total = len(rows)
     start = (page - 1) * size
     return rows[start : start + size], total, page
@@ -780,12 +835,15 @@ def _search_dealers() -> list[dict]:
                 "username": _text(vendor.get("username")),
                 "mobile": _text(vendor.get("mobile")),
                 "email": _text(vendor.get("email")),
-                "location": _text(vendor.get("location")),
-                "state": _text(vendor.get("state")),
+                "location": dealer_city(vendor),
+                "city": dealer_city(vendor),
+                "state": dealer_state(vendor),
                 "gstin": _text(vendor.get("gstin")),
                 "gst_verified": _int(vendor.get("gst_verified")),
                 "status": _int(vendor.get("status")),
                 "logo": _logo(vendor),
+                "contact_person": dealer_owner(vendor),
+                "application_status": _text(vendor.get("application_status")),
             }
         )
     _SEARCH_CACHE["dealers"] = rows
@@ -793,38 +851,49 @@ def _search_dealers() -> list[dict]:
     return rows
 
 
-def dealer_suggest(query: str, limit: int = 80) -> dict:
-    needle = _text(query).lower()
+def dealer_suggest(query: str, limit: int = 600) -> dict:
+    needle = _text(query)
     if needle == "":
-        return {"success": True, "dealers": []}
+        return {"success": True, "dealers": [], "total": 0}
+    matched = [row for row in _search_dealers() if dealer_matches_query(row, needle)]
     rows = []
-    for row in _search_dealers():
-        blob = " ".join(
-            [
-                row.get("shop_name") or "",
-                row.get("username") or "",
-                str(row.get("id") or ""),
-                row.get("mobile") or "",
-                row.get("email") or "",
-                row.get("location") or "",
-                row.get("state") or "",
-            ]
-        ).lower()
-        if needle not in blob:
-            continue
+    for row in matched[: max(1, min(int(limit or 600), 600))]:
         rows.append(
             {
                 "id": row["id"],
                 "shop_name": row.get("shop_name") or row.get("username") or f"Dealer #{row['id']}",
                 "username": row.get("username") or "",
+                "contact_person": dealer_owner(row),
                 "mobile": row.get("mobile") or "",
-                "location": row.get("location") or "",
-                "state": row.get("state") or "",
+                "email": row.get("email") or "",
+                "location": dealer_city(row),
+                "state": dealer_state(row),
+                "gstin": row.get("gstin") or "",
+                "gst_verified": _int(row.get("gst_verified")),
+                "status": _int(row.get("status")),
+                "application_status": _text(row.get("application_status")),
+                "logo": row.get("logo") or row.get("logo_url") or "",
             }
         )
-        if len(rows) >= limit:
-            break
-    return {"success": True, "dealers": rows, "total": len(rows)}
+    return {"success": True, "dealers": rows, "total": len(matched)}
+
+
+def dealer_places() -> dict:
+    states: dict[str, set[str]] = {}
+    for row in _search_dealers():
+        state = dealer_state(row)
+        city = dealer_city(row)
+        if not state and not city:
+            continue
+        key = state or "Unknown"
+        states.setdefault(key, set())
+        if city:
+            states[key].add(city)
+    payload = [
+        {"state": state, "cities": sorted(cities, key=str.lower)}
+        for state, cities in sorted(states.items(), key=lambda item: item[0].lower())
+    ]
+    return {"success": True, "states": payload}
 
 
 def global_search(query: str, limit: int = 8) -> dict:
@@ -835,8 +904,7 @@ def global_search(query: str, limit: int = 8) -> dict:
 
     dealers = []
     for row in _search_dealers():
-        blob = " ".join([row["shop_name"], row["username"], str(row["id"]), row["mobile"], row["email"], row["gstin"]]).lower()
-        if needle not in blob:
+        if not dealer_matches_query(row, needle):
             continue
         dealers.append(
             {

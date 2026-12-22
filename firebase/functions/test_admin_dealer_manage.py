@@ -97,8 +97,9 @@ class AdminDealerManageTest(unittest.TestCase):
             "admin_campaign_web.admin_page", side_effect=lambda title, body, active: body
         ):
             markup = composer_page(req).get_data(as_text=True) if hasattr(composer_page(req), "get_data") else str(composer_page(req))
-        self.assertIn("Type a name, number or city", markup)
+        self.assertIn("Search by dealer name, business, mobile, city or state", markup)
         self.assertIn("/dealers/suggest?q=", markup)
+        self.assertIn("Step 1 of 5", markup)
         self.assertNotIn("Dealer IDs, comma separated", markup)
 
 
