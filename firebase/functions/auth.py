@@ -217,6 +217,17 @@ def _finish_login(vendor: dict) -> dict:
             "vendor": vendor_payload(vendor),
         }
 
+    try:
+        from datetime import datetime, timezone
+
+        vendor_id = int(vendor.get("id") or 0)
+        if vendor_id > 0:
+            firestore.client().collection("vendors").document(str(vendor_id)).set(
+                {"last_login": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")},
+                merge=True,
+            )
+    except Exception:
+        pass
     return {"success": True, "vendor": vendor_payload(vendor)}
 
 

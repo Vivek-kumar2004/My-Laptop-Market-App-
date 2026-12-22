@@ -2,17 +2,36 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
-from admin_data import date_window
+from admin_data import date_window, previous_window
 from admin_notify import default_prefs, gst_copy, load_summary_config, registration_copy, support_copy
 
 
 class AdminMobileHelpersTest(unittest.TestCase):
     def test_date_presets_include_requested_windows(self):
-        for preset in ("today", "yesterday", "last_7", "last_15", "last_30", "this_month", "last_month", "this_year"):
+        for preset in ("today", "yesterday", "last_7", "last_15", "last_30", "this_week", "last_week", "this_month", "last_month", "this_year"):
             start, end = date_window(preset)
             self.assertIsNotNone(start)
             self.assertIsNotNone(end)
             self.assertLess(start, end)
+
+    def test_today_and_yesterday_are_different_windows(self):
+        today_start, today_end = date_window("today")
+        yesterday_start, yesterday_end = date_window("yesterday")
+        self.assertEqual(yesterday_end, today_start)
+        self.assertLess(yesterday_start, yesterday_end)
+        self.assertLess(today_start, today_end)
+        self.assertNotEqual((today_start, today_end), (yesterday_start, yesterday_end))
+
+    def test_custom_range_uses_kolkata_calendar_days(self):
+        start, end = date_window("custom", "2026-12-21", "2026-12-21")
+        self.assertEqual(start.strftime("%Y-%m-%d %H:%M:%S"), "2026-12-20 18:30:00")
+        self.assertEqual(end.strftime("%Y-%m-%d %H:%M:%S"), "2026-12-21 18:30:00")
+
+    def test_previous_window_matches_selected_span(self):
+        start, end = date_window("yesterday")
+        prev_start, prev_end = previous_window("yesterday")
+        self.assertEqual(prev_end, start)
+        self.assertEqual(end - start, prev_end - prev_start)
 
     def test_all_time_has_no_window(self):
         start, end = date_window("all_time")

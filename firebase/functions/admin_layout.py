@@ -43,6 +43,19 @@ NAV_SECTIONS = [
         ],
     ),
     (
+        "Marketing & Campaigns",
+        [
+            ("campaigns/new", "Create Campaign", "megaphone"),
+            ("campaigns", "All Campaigns", "list"),
+            ("campaigns/drafts", "Drafts", "template"),
+            ("campaigns/scheduled", "Scheduled", "clock"),
+            ("campaigns/sent", "Sent", "chat"),
+            ("campaigns/templates", "Templates", "template"),
+            ("campaigns/analytics", "Campaign Analytics", "chart"),
+            ("campaigns/history", "Notification History", "bell"),
+        ],
+    ),
+    (
         "Business",
         [
             ("invoices", "Invoices", "receipt"),
@@ -107,7 +120,7 @@ def admin_nav(active: str = "") -> str:
         links = []
         for href, label, icon in items:
             current = href.split("/")[0]
-            is_active = active == href or active == current or (active == "official" and href == "official")
+            is_active = active == href or (active == current and "/" not in href) or (active == "official" and href == "official")
             if href == "official/broadcast" and active == "broadcast":
                 is_active = True
             if href == "official/templates" and active == "templates":

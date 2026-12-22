@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,13 +53,16 @@ import kotlinx.coroutines.launch
 private val ranges = listOf(
     "today" to "Today",
     "yesterday" to "Yesterday",
-    "last_7" to "Last 7 days",
-    "last_15" to "Last 15 days",
-    "last_30" to "Last 30 days",
-    "this_month" to "This month",
-    "last_month" to "Last month",
-    "this_year" to "This year",
-    "all_time" to "All time",
+    "last_7" to "Last 7 Days",
+    "last_15" to "Last 15 Days",
+    "last_30" to "Last 30 Days",
+    "this_week" to "This Week",
+    "last_week" to "Last Week",
+    "this_month" to "This Month",
+    "last_month" to "Last Month",
+    "this_year" to "This Year",
+    "all_time" to "All Time",
+    "custom" to "Custom Date Range",
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -69,21 +73,35 @@ fun AdminAnalyticsDashboardScreen(
     onDealersClick: () -> Unit,
     onStockClick: () -> Unit,
     onSupportClick: () -> Unit,
+    onCreateCampaign: () -> Unit,
+    onPeriodClick: () -> Unit,
     onLogout: () -> Unit,
     bottomBar: @Composable () -> Unit,
 ) {
     var range by remember { mutableStateOf("last_30") }
+    var customStart by remember { mutableStateOf("") }
+    var customEnd by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     var cards by remember { mutableStateOf(com.mylaptopmarket.repository.AdminAnalyticsCards()) }
+    var overall by remember { mutableStateOf(com.mylaptopmarket.repository.AdminOverallStats()) }
+    var period by remember { mutableStateOf(com.mylaptopmarket.repository.AdminPeriodStats()) }
+    var comparisons by remember { mutableStateOf(com.mylaptopmarket.repository.AdminComparisons()) }
+    var charts by remember { mutableStateOf(com.mylaptopmarket.repository.AdminCharts()) }
+    var updatedAt by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf(listOf<AdminDealerCard>()) }
     val scope = rememberCoroutineScope()
     fun load() {
         scope.launch {
             loading = true
-            repository.analytics(range)
+            repository.analytics(range, customStart, customEnd)
                 .onSuccess {
                     cards = it.cards
+                    overall = it.overall
+                    period = it.period
+                    comparisons = it.comparisons
+                    charts = it.charts
+                    updatedAt = it.updatedAt
                     pending = it.pendingDealers
                     error = ""
                 }
@@ -91,9 +109,17 @@ fun AdminAnalyticsDashboardScreen(
             loading = false
         }
     }
-    LaunchedEffect(range) { load() }
+    LaunchedEffect(range, customStart, customEnd) { load() }
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Dashboard") }, actions = { TextButton(onClick = onLogout) { Text("Dealer Mode") } }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Dashboard") },
+                actions = {
+                    TextButton(onClick = onCreateCampaign) { Text("Create Campaign") }
+                    TextButton(onClick = onLogout) { Text("Sign out") }
+                },
+            )
+        },
         bottomBar = bottomBar,
         containerColor = Color.White,
     ) { padding ->
@@ -102,6 +128,7 @@ fun AdminAnalyticsDashboardScreen(
                 item {
                     Text("Pending approvals", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Text("${cards.pendingApprovals} dealers waiting", color = Color(0xFF5B6775), fontSize = 13.sp)
+                    if (updatedAt.isNotBlank()) Text("Last updated $updatedAt", color = Color(0xFF5B6775), fontSize = 12.sp)
                 }
                 items(pending, key = { it.id }) { dealer ->
                     DealerCard(dealer, onClick = onPendingClick)
@@ -109,13 +136,118 @@ fun AdminAnalyticsDashboardScreen(
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(ranges) { (key, label) ->
-                            FilterChip(selected = range == key, onClick = { range = key }, label = { Text(label) })
+                            FilterChip(selected = range == key, onClick = { range = key }, label = { Text(label, maxLines = 1) })
                         }
                     }
                 }
-                item { Text("Overall", fontWeight = FontWeight.Bold) }
-                item { StatGrid(cards, onDealersClick, onStockClick, onSupportClick, onPendingClick) }
+                if (range == "custom") {
+                    item {
+                        OutlinedTextField(customStart, { customStart = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Start date YYYY-MM-DD") }, singleLine = true)
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(customEnd, { customEnd = it }, modifier = Modifier.fillMaxWidth(), label = { Text("End date YYYY-MM-DD") }, singleLine = true)
+                    }
+                }
+                item { Text("Overall platform statistics", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+                item { OverallGrid(overall, cards, onDealersClick, onStockClick, onPendingClick) }
+                item { Text("Selected period performance", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+                item { Text("Asia/Kolkata. Push token refreshes are not counted as activity.", color = Color(0xFF5B6775), fontSize = 12.sp) }
+                item { PeriodGrid(period, comparisons, onPeriodClick, onStockClick, onSupportClick) }
+                item { Text("Registrations", fontWeight = FontWeight.Bold) }
+                item { MiniChart(charts.registrations) }
+                item { Text("Stock uploads", fontWeight = FontWeight.Bold) }
+                item { MiniChart(charts.stock) }
                 if (error.isNotBlank()) item { Text(error, color = Color(0xFFB42318)) }
+            }
+        }
+    }
+}
+
+private fun shown(value: Int?): String = value?.toString() ?: "Data unavailable"
+
+@Composable
+private fun OverallGrid(
+    overall: com.mylaptopmarket.repository.AdminOverallStats,
+    cards: com.mylaptopmarket.repository.AdminAnalyticsCards,
+    onDealersClick: () -> Unit,
+    onStockClick: () -> Unit,
+    onPendingClick: () -> Unit,
+) {
+    val items = listOf(
+        "Registered dealers" to shown(overall.totalDealers ?: cards.totalDealers) to onDealersClick,
+        "Enabled accounts" to shown(overall.enabledAccounts ?: cards.activeAccounts) to onDealersClick,
+        "Disabled accounts" to shown(overall.disabledAccounts ?: cards.inactiveAccounts) to onDealersClick,
+        "Pending approvals" to shown(overall.pendingApprovals ?: cards.pendingApprovals) to onPendingClick,
+        "GST verified" to shown(overall.gstVerified ?: cards.gstVerified) to onDealersClick,
+        "Active stock" to shown(overall.activeStock ?: cards.activeStock) to onStockClick,
+    )
+    MetricGrid(items)
+}
+
+@Composable
+private fun PeriodGrid(
+    period: com.mylaptopmarket.repository.AdminPeriodStats,
+    comparisons: com.mylaptopmarket.repository.AdminComparisons,
+    onDealersClick: () -> Unit,
+    onStockClick: () -> Unit,
+    onSupportClick: () -> Unit,
+) {
+    fun line(value: Int?, comparison: com.mylaptopmarket.repository.AdminDelta?): String {
+        val base = shown(value)
+        val percent = comparison?.percent ?: return base
+        val sign = if (percent > 0) "+" else ""
+        return "$base  $sign$percent%"
+    }
+    val items = listOf(
+        "New registrations" to line(period.newRegistrations, comparisons.newRegistrations) to onDealersClick,
+        "Unique active users" to shown(period.uniqueActiveUsers) to onDealersClick,
+        "Users who logged in" to shown(period.usersLoggedIn) to onDealersClick,
+        "Dealers approved" to shown(period.dealersApproved) to onDealersClick,
+        "Dealers rejected" to shown(period.dealersRejected) to onDealersClick,
+        "GST submissions" to shown(period.gstSubmissions) to onDealersClick,
+        "GST approvals" to shown(period.gstApprovals) to onDealersClick,
+        "New stock uploaded" to line(period.newStock, comparisons.newStock) to onStockClick,
+        "Stock updated or deleted" to shown(period.stockChanged) to onStockClick,
+        "New requirements" to line(period.newRequirements, comparisons.newRequirements) to onStockClick,
+        "Shorts uploaded" to shown(period.shortsUploaded) to onStockClick,
+        "Messages sent" to line(period.messagesSent, comparisons.messagesSent) to onSupportClick,
+        "Support started" to shown(period.supportStarted) to onSupportClick,
+        "Warnings issued" to shown(period.warningsIssued) to onDealersClick,
+        "Campaigns sent" to shown(period.campaignsSent) to onSupportClick,
+    )
+    MetricGrid(items)
+}
+
+@Composable
+private fun MetricGrid(items: List<Pair<Pair<String, String>, () -> Unit>>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { (pair, click) ->
+                    Column(
+                        Modifier.weight(1f).background(Color(0xFFF4F7FB), RoundedCornerShape(14.dp)).clickable(onClick = click).padding(12.dp)
+                    ) {
+                        Text(pair.second, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = PrimaryBlue, maxLines = 2)
+                        Text(pair.first, fontSize = 12.sp, color = Color(0xFF5B6775), maxLines = 2)
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniChart(chart: com.mylaptopmarket.repository.AdminChartSeries) {
+    if (!chart.available || chart.points.isEmpty()) {
+        Text("Data unavailable", color = Color(0xFF5B6775))
+        return
+    }
+    val peak = (chart.points.maxOfOrNull { it.count } ?: 1).coerceAtLeast(1)
+    Row(Modifier.fillMaxWidth().height(88.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
+        chart.points.takeLast(14).forEach { point ->
+            val fraction = point.count.toFloat() / peak.toFloat()
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.fillMaxWidth().height((8 + (72 * fraction)).dp).background(PrimaryBlue, RoundedCornerShape(4.dp)))
             }
         }
     }
@@ -314,6 +446,7 @@ fun AdminMoreHubScreen(
     onNotify: () -> Unit,
     onDailySummary: () -> Unit,
     onBroadcast: () -> Unit,
+    onCampaigns: () -> Unit,
     onAppUpdate: () -> Unit,
     onDealerMode: () -> Unit,
     bottomBar: @Composable () -> Unit,
@@ -324,6 +457,7 @@ fun AdminMoreHubScreen(
             HubRow("Business inquiries", onInquiries)
             HubRow("GST verification", onGst)
             HubRow("Audit logs", onAudit)
+            HubRow("Marketing and campaigns", onCampaigns)
             HubRow("Broadcasts and templates", onBroadcast)
             HubRow("App update management", onAppUpdate)
             HubRow("Administrator notifications", onNotify)

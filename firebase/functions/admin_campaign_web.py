@@ -1,0 +1,268 @@
+from __future__ import annotations
+
+import html
+
+from flask import Response
+
+from admin_campaigns import ACTION_BUTTONS, AUDIENCE_FILTERS, CAMPAIGN_TYPES, DELIVERY_METHODS, analytics, campaigns, catalog, duplicate, preview, save
+from admin_crm_web import _range_form
+from admin_layout import admin_page
+from admin_web import _need, _notice, _redirect, _text, admin_session
+from official_account import OFFICIAL_LOGO, OFFICIAL_SHOP_NAME
+from official_messages import cancel_campaign, save_template, templates
+
+
+def _admin(req):
+    session = admin_session(req) or {}
+    return {"admin_id": session.get("admin_id"), "username": session.get("username")}
+
+
+def _e(value) -> str:
+    return html.escape(_text(value))
+
+
+def _nav(active: str) -> str:
+    links = [
+        ("/api/admin/campaigns/new", "Create Campaign", "campaigns/new"),
+        ("/api/admin/campaigns", "All Campaigns", "campaigns"),
+        ("/api/admin/campaigns/drafts", "Drafts", "campaigns/drafts"),
+        ("/api/admin/campaigns/scheduled", "Scheduled", "campaigns/scheduled"),
+        ("/api/admin/campaigns/sent", "Sent", "campaigns/sent"),
+        ("/api/admin/campaigns/templates", "Templates", "campaigns/templates"),
+        ("/api/admin/campaigns/analytics", "Campaign Analytics", "campaigns/analytics"),
+        ("/api/admin/campaigns/history", "Notification History", "campaigns/history"),
+    ]
+    return '<div class="toolbar">' + "".join(
+        f'<a class="btn{" " if key==active else " ghost"}" href="{href}">{label}</a>' for href, label, key in links
+    ) + "</div>"
+
+
+def composer_page(req) -> Response:
+    guest = _need(req)
+    if guest is not None:
+        return guest
+    types = "".join(f'<label class="stat-card"><input type="radio" name="campaign_type" value="{key}"{" checked" if key=="general" else ""}> {_e(label)}</label>' for key, label in CAMPAIGN_TYPES)
+    methods = "".join(f'<label><input type="radio" name="delivery_method" value="{key}"{" checked" if key=="both" else ""}> {_e(label)}</label><br>' for key, label in DELIVERY_METHODS)
+    audiences = "".join(f'<label><input type="checkbox" name="filters" value="{key}"> {_e(label)}</label><br>' for key, label in AUDIENCE_FILTERS)
+    actions = "".join(f'<option value="{_e(label)}">{_e(label)}</option>' for label in ACTION_BUTTONS)
+    body = f"""
+<div class="page-head"><div><h1>Create Campaign</h1><p>Official messages use the protected My Laptop Market identity. Campaigns stay disabled until you confirm a send.</p></div></div>
+{_notice(req)}
+{_nav("campaigns/new")}
+<form class="card" method="post" action="/api/admin/campaigns/save" enctype="multipart/form-data">
+  <h3>1. Campaign type</h3>
+  <div class="stat-grid">{types}</div>
+  <h3>2. Delivery method</h3>
+  {methods}
+  <div class="card" style="display:flex;gap:12px;align-items:center;margin:12px 0">
+    <img src="{_e(OFFICIAL_LOGO)}" alt="" width="42" height="42" style="border-radius:12px">
+    <div><b>{_e(OFFICIAL_SHOP_NAME)}</b> <span class="badge blue">Verified</span><br><small>Official Account</small></div>
+  </div>
+  <h3>3. Target audience</h3>
+  {audiences}
+  <input name="dealer_ids" placeholder="Dealer IDs, comma separated">
+  <input name="city" placeholder="City">
+  <input name="state" placeholder="State">
+  <input name="category" placeholder="Product category">
+  <input type="date" name="registered_start">
+  <input type="date" name="registered_end">
+  <input name="q" placeholder="Search recipient preview">
+  <p class="muted">Promotional consent, notification preferences, account restrictions and opt-outs are applied automatically. Recipients are deduplicated.</p>
+  <h3>4. Composer</h3>
+  <input name="internal_name" placeholder="Internal campaign name" required>
+  <input name="title" placeholder="Notification title" required>
+  <textarea name="body_en" rows="5" placeholder="English message" required></textarea>
+  <textarea name="body_hi" rows="5" placeholder="Hindi message"></textarea>
+  <p class="muted">Personalise with {{dealerName}}, {{businessName}}, {{city}}, {{appVersion}}. Emoji supported.</p>
+  <input name="banner_url" placeholder="Promotional banner image URL">
+  <input name="image_url" placeholder="Image attachment URL">
+  <input type="file" name="image" accept="image/*">
+  <input name="pdf_url" placeholder="PDF attachment URL">
+  <input type="file" name="pdf" accept="application/pdf">
+  <input name="website_link" placeholder="Website link">
+  <input name="app_link" placeholder="Application deep link">
+  <label>Call to action <select name="cta"><option value="">None</option>{actions}</select></label>
+  <label><input type="checkbox" name="allow_replies" value="1" checked> Allow dealer replies</label>
+  <h3>5. Send and schedule</h3>
+  <label>Schedule in Indian Standard Time <input type="datetime-local" name="schedule_at"></label>
+  <label><input type="checkbox" name="confirm" value="1"> I confirm the campaign title, audience, recipient count, delivery method, schedule and preview.</label>
+  <label><input type="checkbox" name="confirm_broadcast" value="1"> Additional confirmation for broadcasts targeting many dealers.</label>
+  <div class="toolbar">
+    <button name="action" value="preview" type="submit">Preview Campaign</button>
+    <button name="action" value="test" type="submit">Send Test Message</button>
+    <button name="action" value="draft" type="submit">Save Draft</button>
+    <button name="action" value="send" type="submit">Send Now</button>
+    <button name="action" value="schedule" type="submit">Schedule for Later</button>
+    <button name="save_template" value="1" type="submit">Save as Template</button>
+  </div>
+</form>
+"""
+    return admin_page("Create Campaign", body, "campaigns/new")
+
+
+def save_page(req) -> Response:
+    guest = _need(req)
+    if guest is not None:
+        return guest
+    action = _text(req.form.get("action") or "draft")
+    if req.form.get("save_template"):
+        save_template(
+            _text(req.form.get("internal_name") or "campaign_template"),
+            {
+                "title": req.form.get("title"),
+                "body_en": req.form.get("body_en"),
+                "body_hi": req.form.get("body_hi"),
+                "cta": req.form.get("cta"),
+            },
+        )
+        return _redirect("/api/admin/campaigns/templates?notice=Template+saved")
+    body = {key: req.form.get(key) for key in req.form}
+    body["filters"] = req.form.getlist("filters") if hasattr(req.form, "getlist") else req.form.get("filters")
+    body["confirm_broadcast"] = req.form.get("confirm_broadcast") in {"1", "true", "on", "yes"}
+    body["allow_replies"] = req.form.get("allow_replies") in {"1", "true", "on", "yes"}
+    body["send_push"] = _text(req.form.get("delivery_method")) != "in_app"
+    if action == "preview":
+        result = preview(body)
+        rows = "".join(f"<tr><td>{int(row.get('id') or 0)}</td><td>{_e(row.get('shop_name'))}</td><td>{_e(row.get('location'))}</td></tr>" for row in result.get("data") or [])
+        page = f"""
+<div class="page-head"><div><h1>Campaign preview</h1><p>{int(result.get("count") or 0)} eligible recipients</p></div></div>
+{_nav("campaigns/new")}
+<div class="card"><b>{_e(body.get("title"))}</b><p>{_e(body.get("body_en"))}</p><p>{_e(body.get("body_hi"))}</p>
+<p>Audience: {_e(", ".join(body.get("filters") or []) or body.get("audience"))}</p>
+<p>Delivery: {_e(body.get("delivery_method"))}</p>
+<p>Scheduled: {_e(body.get("schedule_at") or "Send immediately after confirmation")}</p></div>
+<div class="card table-card"><table class="admin-table"><thead><tr><th>ID</th><th>Dealer</th><th>City</th></tr></thead><tbody>{rows}</tbody></table></div>
+"""
+        return admin_page("Campaign preview", page, "campaigns/new")
+    if action in {"send", "schedule", "test"} and req.form.get("confirm") not in {"1", "true", "on", "yes"}:
+        return _redirect("/api/admin/campaigns/new?error=Confirm+the+campaign+before+sending")
+    if action == "send":
+        body["action"] = "send"
+    elif action == "schedule":
+        body["action"] = "schedule"
+    elif action == "test":
+        body["action"] = "test"
+    else:
+        body["action"] = "draft"
+
+    class _Req:
+        form = req.form
+        files = req.files
+
+        def get_json(self, silent=True):
+            return body
+
+    payload, status = save(_Req(), _admin(req))
+    key = "notice" if status < 400 and payload.get("success") else "error"
+    return _redirect("/api/admin/campaigns?" + key + "=" + html.escape(payload.get("message") or "Done"))
+
+
+def list_page(req, status: str = "", active: str = "campaigns") -> Response:
+    guest = _need(req)
+    if guest is not None:
+        return guest
+    rows = campaigns(status).get("data") or []
+    body_rows = []
+    for row in rows:
+        cid = _e(row.get("id"))
+        actions = f'<form method="post" action="/api/admin/campaigns/{cid}/duplicate"><button type="submit">Duplicate</button></form>'
+        if _text(row.get("status")) in {"draft", "scheduled", "queued"}:
+            actions += f'<form method="post" action="/api/admin/campaigns/{cid}/cancel"><button type="submit">Cancel</button></form>'
+        body_rows.append(
+            "<tr>"
+            f"<td>{_e(row.get('internal_name') or row.get('title'))}</td>"
+            f"<td>{_e(row.get('status'))}</td>"
+            f"<td>{_e(row.get('audience'))}</td>"
+            f"<td>{int(row.get('recipient_count') or 0)}</td>"
+            f"<td>{int(row.get('sent') or 0)}</td>"
+            f"<td>{int(row.get('failed') or 0)}</td>"
+            f"<td>{_e(row.get('created_at'))}</td>"
+            f'<td class="admin-actions">{actions}</td>'
+            "</tr>"
+        )
+    empty = '<tr><td colspan="8"><div class="empty-state">No campaigns in this list.</div></td></tr>' if not body_rows else ""
+    title = {"draft": "Drafts", "scheduled": "Scheduled", "sent": "Sent"}.get(status, "All Campaigns")
+    body = f"""
+<div class="page-head"><div><h1>{title}</h1><p>Campaigns reuse official messaging. Nothing is sent until an administrator confirms.</p></div>
+<a class="btn" href="/api/admin/campaigns/new">Create Campaign</a></div>
+{_notice(req)}
+{_nav(active)}
+<div class="card table-card"><table class="admin-table"><thead><tr><th>Campaign</th><th>Status</th><th>Audience</th><th>Eligible</th><th>Sent</th><th>Failed</th><th>Created</th><th></th></tr></thead><tbody>{''.join(body_rows)}{empty}</tbody></table></div>
+"""
+    return admin_page(title, body, active)
+
+
+def templates_page(req) -> Response:
+    guest = _need(req)
+    if guest is not None:
+        return guest
+    items = templates().get("data") or []
+    cards = "".join(
+        f'<div class="card"><b>{_e(item.get("title"))}</b><p>{_e(item.get("body_en"))}</p><p>{_e(item.get("body_hi"))}</p><small>{_e(item.get("cta") or "")}</small></div>'
+        for item in items
+    )
+    body = f"""
+<div class="page-head"><div><h1>Templates</h1><p>English and Hindi campaign templates. Edit and save from Create Campaign.</p></div></div>
+{_notice(req)}
+{_nav("campaigns/templates")}
+{cards}
+"""
+    return admin_page("Templates", body, "campaigns/templates")
+
+
+def analytics_page(req) -> Response:
+    guest = _need(req)
+    if guest is not None:
+        return guest
+    preset = _text(req.args.get("range") if req.args else "") or "last_30"
+    data = analytics(preset, _text(req.args.get("start") if req.args else ""), _text(req.args.get("end") if req.args else ""))
+    totals = data.get("totals") or {}
+    stats = "".join(
+        f'<div class="stat-card"><b>{"Data unavailable" if totals.get(key) is None else totals.get(key)}</b><span>{label}</span></div>'
+        for key, label in [
+            ("eligible", "Total eligible recipients"),
+            ("sent", "Messages sent"),
+            ("push_accepted", "Push requests accepted by provider"),
+            ("confirmed_deliveries", "Confirmed deliveries where available"),
+            ("read", "In-app messages read"),
+            ("opens", "Notification opens where tracked"),
+            ("action_clicks", "Action button clicks where tracked"),
+            ("replies", "Dealer replies"),
+            ("failed", "Failed messages"),
+            ("opt_outs", "Opt-outs"),
+        ]
+    )
+    rows = "".join(
+        f'<tr><td>{_e(row.get("title"))}</td><td>{int(row.get("recipient_count") or 0)}</td><td>{int(row.get("sent") or 0)}</td><td>{int(row.get("delivered") or 0)}</td><td>{int(row.get("read") or 0)}</td><td>{int(row.get("failed") or 0)}</td></tr>'
+        for row in data.get("data") or []
+    ) or '<tr><td colspan="6">No campaigns in this period.</td></tr>'
+    body = f"""
+<div class="page-head"><div><h1>Campaign Analytics</h1><p>{_e(data.get("note"))}</p></div></div>
+{_nav("campaigns/analytics")}
+{_range_form(req, "/api/admin/campaigns/analytics")}
+<div class="stat-grid">{stats}</div>
+<div class="card table-card"><table class="admin-table"><thead><tr><th>Campaign</th><th>Eligible</th><th>Sent</th><th>Confirmed deliveries</th><th>Read</th><th>Failed</th></tr></thead><tbody>{rows}</tbody></table></div>
+"""
+    return admin_page("Campaign Analytics", body, "campaigns/analytics")
+
+
+def history_page(req) -> Response:
+    return list_page(req, "sent", "campaigns/history")
+
+
+def cancel_page(req, campaign_id: str) -> Response:
+    guest = _need(req)
+    if guest is not None:
+        return guest
+    payload, status = cancel_campaign(campaign_id, _admin(req))
+    key = "notice" if status < 400 else "error"
+    return _redirect("/api/admin/campaigns?" + key + "=" + html.escape(payload.get("message") or "Done"))
+
+
+def duplicate_page(req, campaign_id: str) -> Response:
+    guest = _need(req)
+    if guest is not None:
+        return guest
+    payload, status = duplicate(campaign_id, _admin(req))
+    key = "notice" if status < 400 else "error"
+    return _redirect("/api/admin/campaigns/drafts?" + key + "=" + html.escape(payload.get("message") or "Done"))

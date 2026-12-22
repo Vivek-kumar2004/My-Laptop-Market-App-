@@ -444,13 +444,20 @@ def send_official_message(sender_id, receiver_id, text, extra: dict | None = Non
                     product_id=extra.get("product_id"),
                     app_link=extra.get("app_link") or "",
                 )
+                title = _text(extra.get("title")) or "My Laptop Market"
                 deliver(
                     receiver_id,
                     "chat",
-                    "My Laptop Market",
+                    title,
                     body,
                     "message",
-                    {"target_id": str(sender_id), "target_name": "My Laptop Market"},
+                    {
+                        "target_id": str(sender_id),
+                        "target_name": "My Laptop Market",
+                        "app_link": extra.get("app_link") or "",
+                        "action": extra.get("action") or "",
+                        "campaign_id": extra.get("campaign_id") or "",
+                    },
                     event_id=f"official-{message_id}",
                     allow_quiet=True,
                 )

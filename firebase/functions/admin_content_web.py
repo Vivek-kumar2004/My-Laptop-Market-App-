@@ -96,6 +96,9 @@ def products_page(req) -> Response:
         return guest
     selected = _text(req.args.get("filter") if req.args else "") or "current"
     rows = filter_admin_listings(admin_products().get("data") or [], selected)
+    from admin_data import records_in_range
+
+    rows = records_in_range(rows, req.args or {}, "created_at")
     body_rows = []
     for row in rows:
         product_id = int(row.get("id") or 0)
@@ -130,6 +133,7 @@ def products_page(req) -> Response:
     body = f"""
 <h2>Dealer posts</h2>
 {_notice(req)}
+{__import__('admin_crm_web', fromlist=['_range_form'])._range_form(req, '/api/admin/products')}
 {filters}
 <p class="muted">View, edit, hide, restore, or delete stock listings. Soft delete keeps the record for restore.</p>
 <table class="admin-table">
@@ -311,6 +315,9 @@ def requirements_page(req) -> Response:
     if guest is not None:
         return guest
     rows = admin_requirements_list(req.args.get("filter") or "all").get("data") or []
+    from admin_data import records_in_range
+
+    rows = records_in_range(rows, req.args or {}, "created_at")
     body_rows = []
     for row in rows:
         rid = int(row.get("id") or 0)
@@ -331,6 +338,7 @@ def requirements_page(req) -> Response:
     body = f"""
 <h2>Buyer requirements</h2>
 {_notice(req)}
+{__import__('admin_crm_web', fromlist=['_range_form'])._range_form(req, '/api/admin/requirements_list')}
 <table class="admin-table">
 <thead><tr><th>ID</th><th>Title</th><th>Dealer</th><th>Status</th><th>Actions</th></tr></thead>
 <tbody>{''.join(body_rows)}{empty}</tbody>
@@ -363,6 +371,9 @@ def shorts_page(req) -> Response:
     if guest is not None:
         return guest
     rows = admin_shorts().get("data") or []
+    from admin_data import records_in_range
+
+    rows = records_in_range(rows, req.args or {}, "created_at")
     body_rows = []
     for row in rows:
         sid = html.escape(_text(row.get("id")))
@@ -384,6 +395,7 @@ def shorts_page(req) -> Response:
     body = f"""
 <h2>Shorts</h2>
 {_notice(req)}
+{__import__('admin_crm_web', fromlist=['_range_form'])._range_form(req, '/api/admin/shorts')}
 <table class="admin-table">
 <thead><tr><th>ID</th><th>Short</th><th>Dealer</th><th>Status</th><th>Actions</th></tr></thead>
 <tbody>{''.join(body_rows)}{empty}</tbody>

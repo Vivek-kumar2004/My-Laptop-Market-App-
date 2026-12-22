@@ -51,20 +51,19 @@ def analytics_payload(preset: str = "last_30", start: str = "", end: str = "") -
     payload = analytics(preset, start, end)
     dealers = filter_dealers({})
     pending = [row for row in dealers if _int(row.get("status")) != 1 and _text(row.get("application_status")) not in {"rejected", "suspended"}]
-    window_start, window_end = date_window(preset, start, end)
-    period_new = 0
-    if window_start and window_end:
-        from admin_data import _in_window
-
-        period_new = sum(1 for row in dealers if _in_window(row.get("created_at"), window_start, window_end))
     cards = dict(payload.get("cards") or {})
     cards["pending_approvals"] = len(pending)
     cards["enabled_accounts"] = cards.get("active_accounts")
     cards["disabled_accounts"] = cards.get("inactive_accounts")
     cards["pending_corrections"] = cards.get("reported_listings") or 0
     payload["cards"] = cards
+    overall = dict(payload.get("overall") or {})
+    overall["pending_approvals"] = len(pending)
+    payload["overall"] = overall
     payload["pending_dealers"] = [_public_dealer(row) for row in pending[:12]]
-    payload["period"] = {"new_registrations": period_new, "preset": preset}
+    period = dict(payload.get("period") or {})
+    period["preset"] = preset
+    payload["period"] = period
     payload["timezone"] = "Asia/Kolkata"
     return payload
 

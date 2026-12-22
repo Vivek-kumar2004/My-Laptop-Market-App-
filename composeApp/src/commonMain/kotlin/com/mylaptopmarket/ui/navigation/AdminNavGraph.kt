@@ -6,10 +6,9 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.Store
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
+import com.mylaptopmarket.ui.adaptive.AdaptiveBottomNavigation
+import com.mylaptopmarket.ui.adaptive.AdaptiveTab
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -42,6 +41,8 @@ import com.mylaptopmarket.ui.screens.AdminManageHubScreen
 import com.mylaptopmarket.ui.screens.AdminMoreHubScreen
 import com.mylaptopmarket.ui.screens.AdminNotifySettingsScreen
 import com.mylaptopmarket.ui.screens.AdminDailySummaryScreen
+import com.mylaptopmarket.ui.screens.AdminCampaignHubScreen
+import com.mylaptopmarket.ui.screens.AdminCampaignComposerScreen
 import com.mylaptopmarket.ui.screens.AdminOfficialMessagesScreen
 import com.mylaptopmarket.ui.screens.AdminShortsScreen
 import com.mylaptopmarket.ui.screens.AdminSimpleListScreen
@@ -88,6 +89,8 @@ sealed class AdminScreen(val route: String) {
     }
     data object Products : AdminScreen("admin_products")
     data object OfficialMessages : AdminScreen("admin_official")
+    data object Campaigns : AdminScreen("admin_campaigns")
+    data object CampaignComposer : AdminScreen("admin_campaign_composer")
     data object AppUpdate : AdminScreen("admin_app_update")
     data object Manage : AdminScreen("admin_manage")
     data object More : AdminScreen("admin_more")
@@ -174,6 +177,8 @@ fun AdminNavGraph(
                     current == AdminScreen.NotifySettings.route ||
                     current == AdminScreen.Gst.route ||
                     current == AdminScreen.Audit.route ||
+                    current == AdminScreen.Campaigns.route ||
+                    current == AdminScreen.CampaignComposer.route ||
                     current?.startsWith("admin_inquiry/") == true ||
                     current?.startsWith("admin_invoice/") == true
             else -> current == route
@@ -184,21 +189,22 @@ fun AdminNavGraph(
     fun BottomBar() {
         val backStack by navController.currentBackStackEntryAsState()
         val current = backStack?.destination?.route
-        NavigationBar {
-            adminTabs.forEach { (route, labelIcon) ->
-                NavigationBarItem(
+        AdaptiveBottomNavigation(
+            tabs = adminTabs.map { (route, labelIcon) ->
+                AdaptiveTab(
+                    key = route,
+                    label = labelIcon.first,
+                    icon = labelIcon.second,
                     selected = isTabSelected(route, current),
-                    onClick = {
-                        if (route == AdminScreen.Vendors.route) {
-                            vendorsViewModel.setFilter(AdminVendorFilter.ALL)
-                        }
-                        navigateToTab(route)
-                    },
-                    icon = { Icon(labelIcon.second, contentDescription = labelIcon.first) },
-                    label = { Text(labelIcon.first) }
                 )
-            }
-        }
+            },
+            onSelect = { route ->
+                if (route == AdminScreen.Vendors.route) {
+                    vendorsViewModel.setFilter(AdminVendorFilter.ALL)
+                }
+                navigateToTab(route)
+            },
+        )
     }
 
     fun goLoggedIn() {
@@ -276,6 +282,8 @@ fun AdminNavGraph(
                 onDealersClick = { navigateToTab(AdminScreen.Vendors.route) },
                 onStockClick = { navigateToTab(AdminScreen.Manage.route) },
                 onSupportClick = { navigateToTab(AdminScreen.OfficialMessages.route) },
+                onCreateCampaign = { navController.navigate(AdminScreen.CampaignComposer.route) },
+                onPeriodClick = { navigateToTab(AdminScreen.Vendors.route) },
                 onLogout = {
                     if (standalone) goLogin() else onExit?.invoke()
                 },
@@ -325,6 +333,7 @@ fun AdminNavGraph(
                 onNotify = { navController.navigate(AdminScreen.NotifySettings.route) },
                 onDailySummary = { navController.navigate(AdminScreen.DailySummary.route) },
                 onBroadcast = { navController.navigate(AdminScreen.OfficialMessages.route) },
+                onCampaigns = { navController.navigate(AdminScreen.Campaigns.route) },
                 onAppUpdate = { navController.navigate(AdminScreen.AppUpdate.route) },
                 onDealerMode = {
                     if (standalone) goLogin() else onExit?.invoke()
@@ -473,6 +482,23 @@ fun AdminNavGraph(
         composable(AdminScreen.AppUpdate.route) {
             AdminAppUpdateScreen(
                 onBackClick = { navController.popBackStack() },
+                bottomBar = { BottomBar() },
+            )
+        }
+
+        composable(AdminScreen.Campaigns.route) {
+            AdminCampaignHubScreen(
+                repository = repository,
+                onCreate = { navController.navigate(AdminScreen.CampaignComposer.route) },
+                onBack = { navController.popBackStack() },
+                bottomBar = { BottomBar() },
+            )
+        }
+
+        composable(AdminScreen.CampaignComposer.route) {
+            AdminCampaignComposerScreen(
+                repository = repository,
+                onBack = { navController.popBackStack() },
                 bottomBar = { BottomBar() },
             )
         }

@@ -207,6 +207,26 @@ private fun DesignPreviewContent(
             "messages", "unread_reminder" -> store.tab(PreviewRoute.Messages(null))
             "upload_lot", "first_lot" -> store.open(PreviewRoute.Sell)
             "market", "daily_summary" -> store.tab(PreviewRoute.Market)
+            "campaign" -> {
+                val link = event.targetId
+                when {
+                    link.contains("sell") -> store.open(PreviewRoute.Sell)
+                    link.contains("requirement") -> store.open(PreviewRoute.PostRequirement)
+                    link.contains("shorts") -> store.tab(PreviewRoute.Videos())
+                    link.contains("profile") -> store.tab(PreviewRoute.Profile)
+                    link.contains("gst") -> store.open(PreviewRoute.PartnerVerification)
+                    link.contains("support") -> store.openOfficialSupport()
+                    link.contains("update") -> {
+                        val storeUrl = if (com.mylaptopmarket.ui.adaptive.isIosPlatform()) {
+                            "https://apps.apple.com/in/app/my-laptop-market/id6811815946"
+                        } else {
+                            "https://play.google.com/store/apps/details?id=com.mylaptopmarket"
+                        }
+                        com.mylaptopmarket.util.openUrl(storeUrl)
+                    }
+                    else -> store.tab(PreviewRoute.Market)
+                }
+            }
             "warning" -> store.open(PreviewRoute.Profile)
         }
         VendorPushEvents.consumeOpen()
@@ -255,6 +275,30 @@ private fun DesignPreviewContent(
     }
     LaunchedEffect(deepLinkUri, store.ready) {
         val uri = deepLinkUri ?: return@LaunchedEffect
+        if (uri.startsWith("mylaptopmarket://") && !uri.startsWith("mylaptopmarket://auth")) {
+            when {
+                uri.startsWith("mylaptopmarket://market") -> store.tab(PreviewRoute.Market)
+                uri.startsWith("mylaptopmarket://sell") -> store.open(PreviewRoute.Sell)
+                uri.startsWith("mylaptopmarket://requirement") -> store.open(PreviewRoute.PostRequirement)
+                uri.startsWith("mylaptopmarket://profile") -> store.tab(PreviewRoute.Profile)
+                uri.startsWith("mylaptopmarket://gst") -> store.open(PreviewRoute.PartnerVerification)
+                uri.startsWith("mylaptopmarket://support") -> store.openOfficialSupport()
+                uri.startsWith("mylaptopmarket://update") -> {
+                    val storeUrl = if (com.mylaptopmarket.ui.adaptive.isIosPlatform()) {
+                        "https://apps.apple.com/in/app/my-laptop-market/id6811815946"
+                    } else {
+                        "https://play.google.com/store/apps/details?id=com.mylaptopmarket"
+                    }
+                    com.mylaptopmarket.util.openUrl(storeUrl)
+                }
+                uri.startsWith("mylaptopmarket://shorts") || uri.startsWith("mylaptopmarket://product") -> { }
+                else -> store.tab(PreviewRoute.Market)
+            }
+            if (!(uri.startsWith("mylaptopmarket://shorts") || uri.startsWith("mylaptopmarket://product"))) {
+                onDeepLinkConsumed()
+                return@LaunchedEffect
+            }
+        }
         if (uri.startsWith("mylaptopmarket://shorts") || uri.startsWith("mylaptopmarket://product")) {
             if (!store.ready) return@LaunchedEffect
             if (uri.startsWith("mylaptopmarket://shorts")) {

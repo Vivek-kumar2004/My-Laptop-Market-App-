@@ -377,6 +377,52 @@ def api(req: Request) -> Response:
         from admin_crm_web import push_page
 
         return push_page(req)
+    if req.method == "GET" and path == "/admin/campaigns/new":
+        from admin_campaign_web import composer_page
+
+        return composer_page(req)
+    if req.method == "POST" and path == "/admin/campaigns/save":
+        from admin_campaign_web import save_page
+
+        return save_page(req)
+    if req.method == "GET" and path == "/admin/campaigns":
+        from admin_campaign_web import list_page
+
+        return list_page(req)
+    if req.method == "GET" and path == "/admin/campaigns/drafts":
+        from admin_campaign_web import list_page
+
+        return list_page(req, "draft", "campaigns/drafts")
+    if req.method == "GET" and path == "/admin/campaigns/scheduled":
+        from admin_campaign_web import list_page
+
+        return list_page(req, "scheduled", "campaigns/scheduled")
+    if req.method == "GET" and path == "/admin/campaigns/sent":
+        from admin_campaign_web import list_page
+
+        return list_page(req, "sent", "campaigns/sent")
+    if req.method == "GET" and path == "/admin/campaigns/templates":
+        from admin_campaign_web import templates_page
+
+        return templates_page(req)
+    if req.method == "GET" and path == "/admin/campaigns/analytics":
+        from admin_campaign_web import analytics_page as campaign_analytics_page
+
+        return campaign_analytics_page(req)
+    if req.method == "GET" and path == "/admin/campaigns/history":
+        from admin_campaign_web import history_page
+
+        return history_page(req)
+    campaign_cancel_html = re.fullmatch(r"/admin/campaigns/([^/]+)/cancel", path)
+    if req.method == "POST" and campaign_cancel_html:
+        from admin_campaign_web import cancel_page
+
+        return cancel_page(req, campaign_cancel_html.group(1))
+    campaign_dup_html = re.fullmatch(r"/admin/campaigns/([^/]+)/duplicate", path)
+    if req.method == "POST" and campaign_dup_html:
+        from admin_campaign_web import duplicate_page
+
+        return duplicate_page(req, campaign_dup_html.group(1))
     if req.method == "GET" and path == "/admin/dealers.csv":
         from admin_crm_web import dealer_csv
 
@@ -1302,6 +1348,40 @@ def api(req: Request) -> Response:
     if req.method == "POST" and official_template_json:
         payload, status = save_template(official_template_json.group(1), req.get_json(silent=True) or {})
         return _json(payload, status)
+    if req.method == "GET" and path == "/api/admin/campaigns/catalog":
+        from admin_campaigns import catalog
+
+        return _json(catalog())
+    if req.method == "POST" and path == "/api/admin/campaigns/preview":
+        from admin_campaigns import preview
+
+        return _json(preview(req.get_json(silent=True) or {}))
+    if req.method == "POST" and path == "/api/admin/campaigns/save":
+        from admin_campaigns import save as save_campaign
+
+        payload, status = save_campaign(req, current_admin(req))
+        return _json(payload, status)
+    if req.method == "GET" and path == "/api/admin/campaigns":
+        from admin_campaigns import campaigns as list_admin_campaigns
+
+        return _json(list_admin_campaigns(req.args.get("status") or ""))
+    if req.method == "GET" and path == "/api/admin/campaigns/analytics":
+        from admin_campaigns import analytics as campaign_analytics
+
+        return _json(campaign_analytics(req.args.get("range") or "last_30", req.args.get("start") or "", req.args.get("end") or ""))
+    campaign_cancel_json = re.fullmatch(r"/api/admin/campaigns/([^/]+)/cancel", path)
+    if req.method == "POST" and campaign_cancel_json:
+        from admin_campaigns import cancel as cancel_admin_campaign
+
+        payload, status = cancel_admin_campaign(campaign_cancel_json.group(1), current_admin(req))
+        return _json(payload, status)
+    campaign_dup_json = re.fullmatch(r"/api/admin/campaigns/([^/]+)/duplicate", path)
+    if req.method == "POST" and campaign_dup_json:
+        from admin_campaigns import duplicate as duplicate_campaign
+
+        payload, status = duplicate_campaign(campaign_dup_json.group(1), current_admin(req))
+        return _json(payload, status)
+
     if req.method == "GET" and path == "/api/admin/official/reports":
         return _json(official_reports({
             "status": req.args.get("status") or "",

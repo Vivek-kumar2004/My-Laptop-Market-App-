@@ -11,6 +11,7 @@ IST = timezone(timedelta(hours=5, minutes=30))
 _CACHE: dict = {"at": 0.0, "payload": None}
 _LIGHT_CACHE: dict = {"at": 0.0, "payload": None}
 _SEARCH_CACHE: dict = {"at": 0.0, "dealers": None, "products": None}
+_ANALYTICS_CACHE: dict = {}
 CACHE_SECONDS = 45
 
 
@@ -68,6 +69,12 @@ def date_window(preset: str, start: str = "", end: str = "") -> tuple[datetime |
         return (today - timedelta(days=6)).astimezone(timezone.utc), now.astimezone(timezone.utc)
     if preset == "last_15":
         return (today - timedelta(days=14)).astimezone(timezone.utc), now.astimezone(timezone.utc)
+    if preset == "this_week":
+        start_dt = today - timedelta(days=today.weekday())
+        return start_dt.astimezone(timezone.utc), now.astimezone(timezone.utc)
+    if preset == "last_week":
+        this_week = today - timedelta(days=today.weekday())
+        return (this_week - timedelta(days=7)).astimezone(timezone.utc), this_week.astimezone(timezone.utc)
     if preset == "this_month":
         return today.replace(day=1).astimezone(timezone.utc), now.astimezone(timezone.utc)
     if preset == "last_month":
@@ -80,11 +87,53 @@ def date_window(preset: str, start: str = "", end: str = "") -> tuple[datetime |
     if preset == "all_time":
         return None, None
     if preset == "custom":
-        start_dt = _parse(start)
-        end_dt = _parse(end)
-        if start_dt and end_dt:
-            return start_dt, end_dt + timedelta(days=1)
+        try:
+            start_dt = datetime.strptime(_text(start)[:10], "%Y-%m-%d").replace(tzinfo=IST)
+            end_dt = datetime.strptime(_text(end)[:10], "%Y-%m-%d").replace(tzinfo=IST) + timedelta(days=1)
+            return start_dt.astimezone(timezone.utc), end_dt.astimezone(timezone.utc)
+        except ValueError:
+            pass
     return (today - timedelta(days=29)).astimezone(timezone.utc), now.astimezone(timezone.utc)
+
+
+def previous_window(preset: str, start: str = "", end: str = "") -> tuple[datetime | None, datetime | None]:
+    preset = _text(preset).lower() or "last_30"
+    if preset == "today":
+        return date_window("yesterday")
+    if preset == "yesterday":
+        now = datetime.now(IST)
+        today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        start_dt = today - timedelta(days=2)
+        end_dt = today - timedelta(days=1)
+        return start_dt.astimezone(timezone.utc), end_dt.astimezone(timezone.utc)
+    if preset == "this_week":
+        return date_window("last_week")
+    if preset == "last_week":
+        now = datetime.now(IST)
+        today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        this_week = today - timedelta(days=today.weekday())
+        last_week = this_week - timedelta(days=7)
+        return (last_week - timedelta(days=7)).astimezone(timezone.utc), last_week.astimezone(timezone.utc)
+    if preset == "this_month":
+        return date_window("last_month")
+    if preset == "last_month":
+        now = datetime.now(IST)
+        today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        first_this = today.replace(day=1)
+        last_month_start = (first_this - timedelta(days=1)).replace(day=1)
+        prev_start = (last_month_start - timedelta(days=1)).replace(day=1)
+        return prev_start.astimezone(timezone.utc), last_month_start.astimezone(timezone.utc)
+    if preset == "this_year":
+        now = datetime.now(IST)
+        today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        this_year = today.replace(month=1, day=1)
+        last_year = this_year.replace(year=this_year.year - 1)
+        return last_year.astimezone(timezone.utc), this_year.astimezone(timezone.utc)
+    window_start, window_end = date_window(preset, start, end)
+    if window_start is None or window_end is None:
+        return None, None
+    span = window_end - window_start
+    return window_start - span, window_start
 
 
 def _in_window(value, start: datetime | None, end: datetime | None) -> bool:
@@ -160,6 +209,24 @@ def _load_snapshot() -> dict:
         row["_created_at"] = created_at
         vendors.append(row)
 
+    for row in products:
+        if not _stamp(row.get("created_at")):
+            row["created_at"] = _stamp(row.get("listed_on") or row.get("created") or row.get("updated_at"))
+        if not _stamp(row.get("updated_at")):
+            row["updated_at"] = _stamp(row.get("deleted_at") or row.get("moderated_at") or row.get("created_at"))
+    for row in requirements:
+        if not _stamp(row.get("created_at")):
+            row["created_at"] = _stamp(row.get("posted_at") or row.get("created") or row.get("updated_at"))
+    for row in shorts:
+        if not _stamp(row.get("created_at")):
+            row["created_at"] = _stamp(row.get("uploaded_at") or row.get("created") or row.get("updated_at"))
+    for row in warnings:
+        if not _stamp(row.get("created_at")):
+            row["created_at"] = _stamp(row.get("sent_at") or row.get("updated_at"))
+    for row in messages:
+        if not _stamp(row.get("created_at")):
+            row["created_at"] = _stamp(row.get("updated_at"))
+
     stock_count: dict[int, int] = {}
     active_stock = 0
     reported = 0
@@ -227,7 +294,7 @@ def _load_snapshot() -> dict:
     for vendor in vendors:
         vendor_id = _int(vendor.get("id"))
         last_active = max(
-            [stamp for stamp in (token_seen.get(vendor_id), last_message.get(vendor_id), _stamp(vendor.get("last_active"))) if stamp],
+            [stamp for stamp in (_stamp(vendor.get("last_login") or vendor.get("last_seen") or vendor.get("last_active")), last_message.get(vendor_id)) if stamp],
             default="",
         )
         dealers.append(
@@ -246,6 +313,11 @@ def _load_snapshot() -> dict:
                 "cover": _text(vendor.get("shop_photo") or vendor.get("shop_photo_url")),
                 "contact_person": _text(vendor.get("contact_person")),
                 "created_at": vendor.get("_created_at") or "",
+                "approved_at": _stamp(vendor.get("approved_at") or vendor.get("verified_at")),
+                "rejected_at": _stamp(vendor.get("rejected_at")),
+                "gst_submitted_at": _stamp(vendor.get("gst_submitted_at") or vendor.get("gst_updated_at")),
+                "gst_verified_at": _stamp(vendor.get("gst_verified_at")),
+                "last_login": _stamp(vendor.get("last_login") or vendor.get("last_seen")),
                 "last_active": last_active,
                 "stock_count": stock_count.get(vendor_id, 0),
                 "requirements_count": req_count.get(vendor_id, 0),
@@ -294,6 +366,7 @@ def invalidate() -> None:
     _SEARCH_CACHE["dealers"] = None
     _SEARCH_CACHE["products"] = None
     _SEARCH_CACHE["at"] = 0.0
+    _ANALYTICS_CACHE.clear()
 
 
 def _load_light() -> dict:
@@ -464,11 +537,32 @@ def filter_dealers(args: dict | None = None) -> list[dict]:
             continue
         if flag == "suspended" and row["status"] == 1:
             continue
+        preset = _text(args.get("range") or args.get("preset"))
+        if preset:
+            window_start, window_end = date_window(preset, _text(args.get("start")), _text(args.get("end")))
+            field = _text(args.get("date_field") or "created_at")
+            if not _in_window(row.get(field), window_start, window_end):
+                continue
         filtered.append(row)
 
     sort = _text(args.get("sort") or "shop_name")
     reverse = _text(args.get("dir")) == "desc"
     filtered.sort(key=lambda row: _text(row.get(sort)).lower() if isinstance(row.get(sort), str) else row.get(sort) or 0, reverse=reverse)
+    return filtered
+
+
+def records_in_range(rows: list, args: dict | None = None, field: str = "created_at") -> list:
+    args = args or {}
+    preset = _text(args.get("range") or args.get("preset"))
+    if not preset:
+        return rows
+    window_start, window_end = date_window(preset, _text(args.get("start")), _text(args.get("end")))
+    date_field = _text(args.get("date_field") or field)
+    filtered = []
+    for row in rows:
+        stamp = row.get(date_field) or row.get("listed_on") or row.get("created_at") or row.get("created")
+        if _in_window(stamp, window_start, window_end):
+            filtered.append(row)
     return filtered
 
 
@@ -480,9 +574,37 @@ def paginate(rows: list, page: int, size: int = 25) -> tuple[list, int, int]:
     return rows[start : start + size], total, page
 
 
+def _count_window(rows, field, start, end) -> int | None:
+    known = 0
+    matched = 0
+    for row in rows:
+        stamp = row.get(field) if isinstance(row, dict) else None
+        if not stamp:
+            continue
+        known += 1
+        if _in_window(stamp, start, end):
+            matched += 1
+    if known == 0:
+        return None
+    return matched
+
+
+def _delta(current, previous) -> dict:
+    if current is None or previous is None:
+        return {"previous": previous, "change": None, "percent": None}
+    change = int(current) - int(previous)
+    percent = None if int(previous) == 0 else round((change / int(previous)) * 100, 1)
+    return {"previous": int(previous), "change": change, "percent": percent}
+
+
 def analytics(preset: str = "last_30", start: str = "", end: str = "") -> dict:
+    cache_key = f"{_text(preset) or 'last_30'}|{_text(start)}|{_text(end)}"
+    cached = _ANALYTICS_CACHE.get(cache_key)
+    if cached and time.time() - float(cached[0]) < CACHE_SECONDS:
+        return cached[1]
     data = _load_snapshot()
     window_start, window_end = date_window(preset, start, end)
+    prev_start, prev_end = previous_window(preset, start, end)
     dealers = data["dealers"]
     enabled = sum(1 for row in dealers if row["status"] == 1)
     disabled = len(dealers) - enabled
@@ -513,7 +635,8 @@ def analytics(preset: str = "last_30", start: str = "", end: str = "") -> dict:
             known += 1
             if not _in_window(stamp, window_start, window_end):
                 continue
-            day = stamp[:10]
+            parsed = _parse(stamp)
+            day = parsed.astimezone(IST).date().isoformat() if parsed else stamp[:10]
             buckets[day] = buckets.get(day, 0) + 1
         days = []
         chart_start = window_start
@@ -559,9 +682,67 @@ def analytics(preset: str = "last_30", start: str = "", end: str = "") -> dict:
         "total_invoices": len(data["invoices"]),
         "recently_active_7d": recently_active if last_active_known else None,
     }
-    return {
+    products = data["products"]
+    requirements = data["requirements"]
+    shorts = data["shorts"]
+    messages = data["messages"]
+    warnings = data["warnings"]
+    campaigns = []
+    try:
+        campaigns = [doc.to_dict() or {} for doc in firestore.client().collection("official_campaigns").stream()]
+    except Exception:
+        campaigns = []
+    unique_active = _count_window(dealers, "last_active", window_start, window_end)
+    logged_in = _count_window(dealers, "last_login", window_start, window_end)
+    pending_approvals = sum(
+        1
+        for row in dealers
+        if row["status"] != 1 and _text(row.get("application_status")) not in {"rejected", "suspended"}
+    )
+    period = {
+        "new_registrations": _count_window(dealers, "created_at", window_start, window_end),
+        "unique_active_users": unique_active,
+        "users_logged_in": logged_in,
+        "dealers_approved": _count_window(dealers, "approved_at", window_start, window_end),
+        "dealers_rejected": _count_window(dealers, "rejected_at", window_start, window_end),
+        "gst_submissions": _count_window(dealers, "gst_submitted_at", window_start, window_end),
+        "gst_approvals": _count_window(dealers, "gst_verified_at", window_start, window_end),
+        "new_stock": _count_window(products, "created_at", window_start, window_end) if any(row.get("created_at") or row.get("listed_on") for row in products) else _count_window([{"created_at": row.get("listed_on")} for row in products], "created_at", window_start, window_end),
+        "stock_changed": _count_window(products, "updated_at", window_start, window_end),
+        "new_requirements": _count_window(requirements, "created_at", window_start, window_end),
+        "shorts_uploaded": _count_window(shorts, "created_at", window_start, window_end),
+        "messages_sent": _count_window(messages, "created_at", window_start, window_end),
+        "support_started": _count_window(
+            [{"created_at": (row or {}).get("created_at") or (row or {}).get("updated_at")} for row in (data.get("threads") or {}).values()],
+            "created_at",
+            window_start,
+            window_end,
+        ),
+        "warnings_issued": _count_window(warnings, "created_at", window_start, window_end),
+        "campaigns_sent": _count_window(campaigns, "created_at", window_start, window_end),
+    }
+    previous = {
+        "new_registrations": _count_window(dealers, "created_at", prev_start, prev_end),
+        "new_stock": _count_window(products, "created_at", prev_start, prev_end),
+        "new_requirements": _count_window(requirements, "created_at", prev_start, prev_end),
+        "messages_sent": _count_window(messages, "created_at", prev_start, prev_end),
+    }
+    comparisons = {key: _delta(period.get(key), previous.get(key)) for key in previous}
+    payload = {
         "success": True,
         "cards": cards,
+        "overall": {
+            "total_dealers": cards["total_dealers"],
+            "enabled_accounts": cards["active_accounts"],
+            "disabled_accounts": cards["inactive_accounts"],
+            "pending_approvals": pending_approvals,
+            "gst_verified": cards["gst_verified"],
+            "active_stock": cards["active_stock"],
+        },
+        "period": period,
+        "comparisons": comparisons,
+        "updated_at": datetime.now(IST).strftime("%d %b %Y, %I:%M %p IST"),
+        "timezone": "Asia/Kolkata",
         "charts": {
             "registrations": series([{"created_at": row.get("created_at")} for row in dealers]),
             "stock": series(data["products"]),
@@ -573,6 +754,8 @@ def analytics(preset: str = "last_30", start: str = "", end: str = "") -> dict:
         },
         "window": {"preset": preset, "start": _stamp(window_start), "end": _stamp(window_end)},
     }
+    _ANALYTICS_CACHE[cache_key] = (time.time(), payload)
+    return payload
 
 
 def _search_dealers() -> list[dict]:

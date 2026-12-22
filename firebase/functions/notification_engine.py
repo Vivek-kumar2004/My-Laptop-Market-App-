@@ -21,6 +21,7 @@ DEFAULT_PREFS = {
     "daily_summary": True,
     "message_previews": True,
     "app_updates": True,
+    "promotional": True,
 }
 KIND_PREF = {
     "chat": "chat",

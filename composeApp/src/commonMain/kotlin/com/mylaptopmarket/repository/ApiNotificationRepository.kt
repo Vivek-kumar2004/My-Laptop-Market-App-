@@ -44,6 +44,7 @@ data class NotificationPrefs(
     val daily_summary: Boolean = true,
     val message_previews: Boolean = true,
     val app_updates: Boolean = true,
+    val promotional: Boolean = true,
 )
 
 @Serializable

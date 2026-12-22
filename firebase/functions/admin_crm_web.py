@@ -24,9 +24,16 @@ def _e(value) -> str:
     return html.escape(_text(value))
 
 
-def _stat(label: str, value, href: str) -> str:
+def _stat(label: str, value, href: str, comparison: dict | None = None) -> str:
     shown = "Data unavailable" if value is None else html.escape(str(value))
-    return f'<a class="stat-card" href="{html.escape(href)}"><b>{shown}</b><span>{html.escape(label)}</span></a>'
+    extra = ""
+    if comparison and comparison.get("percent") is not None:
+        percent = comparison.get("percent")
+        direction = "up" if float(percent) > 0 else ("down" if float(percent) < 0 else "flat")
+        extra = f'<small class="delta {direction}">{html.escape(str(percent))}% vs previous period</small>'
+    elif comparison and comparison.get("previous") is not None:
+        extra = f'<small class="delta">Previous period: {html.escape(str(comparison.get("previous")))}</small>'
+    return f'<a class="stat-card" href="{html.escape(href)}"><b>{shown}</b><span>{html.escape(label)}</span>{extra}</a>'
 
 
 def _bars(chart: dict) -> str:
@@ -46,18 +53,27 @@ def _range_form(req, action: str) -> str:
     options = [
         ("today", "Today"),
         ("yesterday", "Yesterday"),
-        ("last_7", "Last 7 days"),
-        ("last_30", "Last 30 days"),
-        ("this_month", "This month"),
-        ("custom", "Custom date range"),
+        ("last_7", "Last 7 Days"),
+        ("last_15", "Last 15 Days"),
+        ("last_30", "Last 30 Days"),
+        ("this_week", "This Week"),
+        ("last_week", "Last Week"),
+        ("this_month", "This Month"),
+        ("last_month", "Last Month"),
+        ("this_year", "This Year"),
+        ("all_time", "All Time"),
+        ("custom", "Custom Date Range"),
     ]
     opts = "".join(f'<option value="{key}"{" selected" if key==preset else ""}>{label}</option>' for key, label in options)
+    start = _e(req.args.get("start") if req.args else "")
+    end = _e(req.args.get("end") if req.args else "")
     return f"""
-<form class="toolbar" method="get" action="{html.escape(action)}">
-<select name="range">{opts}</select>
-<input type="date" name="start" value="{_e(req.args.get("start") if req.args else "")}">
-<input type="date" name="end" value="{_e(req.args.get("end") if req.args else "")}">
+<form class="toolbar" method="get" action="{html.escape(action)}" id="rangeForm">
+<select name="range" onchange="if(this.value!=='custom') this.form.submit()">{opts}</select>
+<input type="date" name="start" value="{start}">
+<input type="date" name="end" value="{end}">
 <button type="submit">Apply dates</button>
+<a class="btn ghost" href="{html.escape(action)}?range={html.escape(preset)}&start={start}&end={end}&refresh=1">Refresh</a>
 </form>
 """
 
@@ -66,25 +82,47 @@ def dashboard_page(req) -> Response:
     guest = _need(req)
     if guest is not None:
         return guest
-    data = analytics(_text(req.args.get("range") if req.args else "") or "last_30", _text(req.args.get("start") if req.args else ""), _text(req.args.get("end") if req.args else ""))
+    preset = _text(req.args.get("range") if req.args else "") or "last_30"
+    start = _text(req.args.get("start") if req.args else "")
+    end = _text(req.args.get("end") if req.args else "")
+    if _text(req.args.get("refresh") if req.args else ""):
+        from admin_data import invalidate
+
+        invalidate()
+    data = analytics(preset, start, end)
     cards = data.get("cards") or {}
+    overall = data.get("overall") or {}
+    period = data.get("period") or {}
+    comparisons = data.get("comparisons") or {}
     charts = data.get("charts") or {}
-    stats = "".join(
+    range_q = f"range={preset}&start={start}&end={end}"
+    overall_stats = "".join(
         [
-            _stat("Total registered dealers", cards.get("total_dealers"), "/api/admin/vendor_list"),
-            _stat("Active accounts", cards.get("active_accounts"), "/api/admin/vendor_list?status=active"),
-            _stat("Inactive accounts", cards.get("inactive_accounts"), "/api/admin/vendor_list?status=inactive"),
-            _stat("New registrations today", cards.get("new_registrations_today"), "/api/admin/vendor_list?filter=recent"),
-            _stat("GST verified dealers", cards.get("gst_verified"), "/api/admin/vendor_list?filter=verified"),
-            _stat("Pending verifications", cards.get("pending_verifications"), "/api/admin/gst"),
-            _stat("Total stock listings", cards.get("total_stock"), "/api/admin/products?filter=all"),
-            _stat("Active stock", cards.get("active_stock"), "/api/admin/products"),
-            _stat("Total Shorts", cards.get("total_shorts"), "/api/admin/shorts"),
-            _stat("Active requirements", cards.get("active_requirements"), "/api/admin/requirements_list"),
-            _stat("Unread support messages", cards.get("unread_support"), "/api/admin/official?filter=unread"),
-            _stat("Open support conversations", cards.get("open_support"), "/api/admin/official?filter=open"),
-            _stat("Reported listings", cards.get("reported_listings"), "/api/admin/products?filter=all"),
-            _stat("Total invoices", cards.get("total_invoices"), "/api/admin/invoices"),
+            _stat("Total registered dealers", overall.get("total_dealers", cards.get("total_dealers")), "/api/admin/vendor_list"),
+            _stat("Enabled accounts", overall.get("enabled_accounts", cards.get("active_accounts")), "/api/admin/vendor_list?status=active"),
+            _stat("Disabled accounts", overall.get("disabled_accounts", cards.get("inactive_accounts")), "/api/admin/vendor_list?status=inactive"),
+            _stat("Current pending approvals", overall.get("pending_approvals"), "/api/admin/vendor_list?status=inactive"),
+            _stat("Total GST verified dealers", overall.get("gst_verified", cards.get("gst_verified")), "/api/admin/vendor_list?filter=verified"),
+            _stat("Total active stock", overall.get("active_stock", cards.get("active_stock")), "/api/admin/products"),
+        ]
+    )
+    period_stats = "".join(
+        [
+            _stat("New registrations", period.get("new_registrations"), f"/api/admin/vendor_list?{range_q}&date_field=created_at", comparisons.get("new_registrations")),
+            _stat("Unique active users", period.get("unique_active_users"), f"/api/admin/activity?{range_q}"),
+            _stat("Users who logged in", period.get("users_logged_in"), f"/api/admin/activity?{range_q}"),
+            _stat("Dealers approved", period.get("dealers_approved"), f"/api/admin/vendor_list?{range_q}&date_field=approved_at"),
+            _stat("Dealers rejected", period.get("dealers_rejected"), f"/api/admin/vendor_list?{range_q}&date_field=rejected_at"),
+            _stat("GST submissions", period.get("gst_submissions"), "/api/admin/gst"),
+            _stat("GST approvals", period.get("gst_approvals"), "/api/admin/gst"),
+            _stat("New stock uploaded", period.get("new_stock"), f"/api/admin/products?{range_q}", comparisons.get("new_stock")),
+            _stat("Stock updated or deleted", period.get("stock_changed"), f"/api/admin/products?{range_q}&date_field=updated_at"),
+            _stat("New requirements", period.get("new_requirements"), f"/api/admin/requirements_list?{range_q}", comparisons.get("new_requirements")),
+            _stat("Shorts uploaded", period.get("shorts_uploaded"), f"/api/admin/shorts?{range_q}"),
+            _stat("Messages sent", period.get("messages_sent"), "/api/admin/official", comparisons.get("messages_sent")),
+            _stat("Support conversations started", period.get("support_started"), "/api/admin/official?filter=open"),
+            _stat("Warnings issued", period.get("warnings_issued"), "/api/admin/warnings"),
+            _stat("Campaigns sent", period.get("campaigns_sent"), f"/api/admin/campaigns/sent?{range_q}"),
         ]
     )
     platforms = charts.get("platforms") or {}
@@ -101,13 +139,19 @@ def dashboard_page(req) -> Response:
     )
     body = f"""
 <div class="page-head">
-  <div><h1>Dashboard</h1><p>Live marketplace overview. Enabled accounts are separate from recently active dealers.</p></div>
-  <a class="btn" href="/api/admin/official">Open official chat</a>
+  <div><h1>Dashboard</h1><p>Overall platform totals stay constant. Selected period performance uses Asia/Kolkata dates. Last updated {_e(data.get("updated_at") or "—")}.</p></div>
+  <div class="toolbar">
+    <a class="btn" href="/api/admin/campaigns/new">Create Campaign</a>
+    <a class="btn ghost" href="/api/admin/official">Open official chat</a>
+  </div>
 </div>
 {_notice(req)}
 {_range_form(req, "/api/admin/dashboard")}
-<div class="stat-grid">{stats}</div>
-<p class="muted">Recently active in the last 7 days: <b>{"Data unavailable" if cards.get("recently_active_7d") is None else cards.get("recently_active_7d")}</b>. This uses last message, push token, or tracked activity — not the enabled/disabled flag.</p>
+<h2>Overall platform statistics</h2>
+<div class="stat-grid">{overall_stats}</div>
+<h2>Selected period performance</h2>
+<p class="muted">These figures change with the selected dates. Missing historical timestamps are shown as Data unavailable. Background push token refreshes are not counted as user activity.</p>
+<div class="stat-grid">{period_stats}</div>
 <div class="chart-grid">
   <div class="card chart-card"><h3>Dealer registrations</h3>{_bars(charts.get("registrations") or {})}</div>
   <div class="card chart-card"><h3>Stock uploads</h3>{_bars(charts.get("stock") or {})}</div>
@@ -136,6 +180,10 @@ def _dealer_filters(req) -> dict:
         "platform": args.get("platform") or "",
         "version": args.get("version") or "",
         "filter": args.get("filter") or "",
+        "range": args.get("range") or "",
+        "start": args.get("start") or "",
+        "end": args.get("end") or "",
+        "date_field": args.get("date_field") or "",
         "sort": args.get("sort") or "shop_name",
         "dir": args.get("dir") or "asc",
         "page": args.get("page") or "1",
@@ -183,6 +231,7 @@ def dealer_list_page(req) -> Response:
   </div>
 </div>
 {_notice(req)}
+{_range_form(req, "/api/admin/vendor_list")}
 <form class="card filters" method="get">
   <input name="q" value="{_e(filters["q"])}" placeholder="Search name, username, ID, mobile, GSTIN">
   <select name="filter">
@@ -372,13 +421,20 @@ def activity_page(req) -> Response:
     guest = _need(req)
     if guest is not None:
         return guest
-    rows = sorted(filter_dealers({}), key=lambda row: row.get("last_active") or "", reverse=True)
+    filters = {
+        "range": (req.args.get("range") if req.args else "") or "",
+        "start": (req.args.get("start") if req.args else "") or "",
+        "end": (req.args.get("end") if req.args else "") or "",
+        "date_field": "last_active",
+    }
+    rows = sorted(filter_dealers(filters), key=lambda row: row.get("last_active") or "", reverse=True)
     body_rows = "".join(
         f'<tr><td><a href="/api/admin/dealers/{row["id"]}">{_e(row["shop_name"])}</a></td><td>{_e(ist_label(row["last_active"]) if row["last_active"] else "Data unavailable")}</td><td>{_e(", ".join(row["platforms"]) or "Data unavailable")}</td><td>{_e(row["app_version"] or "Data unavailable")}</td><td><a class="btn" href="/api/admin/official?dealer={row["id"]}">Message</a></td></tr>'
         for row in rows[:100]
     )
     body = f"""
-<div class="page-head"><div><h1>Dealer Activity</h1><p>Last active uses tracked messages, push tokens, or saved activity. Enabled accounts are listed separately from recent use.</p></div></div>
+<div class="page-head"><div><h1>Dealer Activity</h1><p>Last active uses recorded login or message timestamps. Push token refreshes are not counted as genuine activity.</p></div></div>
+{_range_form(req, "/api/admin/activity")}
 <div class="card table-card"><table class="admin-table"><thead><tr><th>Dealer</th><th>Last active</th><th>Platform</th><th>Version</th><th></th></tr></thead><tbody>{body_rows}</tbody></table></div>
 """
     return admin_page("Dealer Activity", body, "activity")

@@ -2940,6 +2940,7 @@ fun NotificationSettingsScreen(store: PreviewStore) {
                 PrefToggle("Daily market summary", prefs.daily_summary) { save(prefs.copy(daily_summary = it)) }
                 PrefToggle("Message previews", prefs.message_previews) { save(prefs.copy(message_previews = it)) }
                 PrefToggle("App update notifications", prefs.app_updates) { save(prefs.copy(app_updates = it)) }
+                PrefToggle("Promotional campaigns", prefs.promotional) { save(prefs.copy(promotional = it)) }
             }
         }
     }
@@ -2964,6 +2965,7 @@ private fun openNotification(store: PreviewStore, kind: String, targetId: String
         "new_requirement", "match_buyer", "requirement" -> if (targetId.isNotBlank()) store.open(PreviewRoute.RequirementDetail(targetId)) else store.open(PreviewRoute.Requirements)
         "first_lot", "upload_lot" -> store.open(PreviewRoute.Sell)
         "first_requirement", "post_requirement" -> store.open(PreviewRoute.PostRequirement)
+        "campaign" -> store.tab(PreviewRoute.Market)
         else -> store.tab(PreviewRoute.Market)
     }
 }
@@ -3153,7 +3155,7 @@ private fun Bubble(
             Text("Open PDF", color = PreviewColor.Blue, modifier = Modifier.padding(top = 4.dp).clickable { com.mylaptopmarket.util.openUrl(pdfUrl) })
         }
         if (!appLink.isNullOrBlank()) {
-            Text("Open link", color = PreviewColor.Blue, modifier = Modifier.padding(top = 4.dp).clickable { com.mylaptopmarket.util.openUrl(appLink) })
+            Text("Open", color = PreviewColor.Blue, modifier = Modifier.padding(top = 4.dp).clickable { com.mylaptopmarket.util.openUrl(appLink) })
         }
         if (productId != null && productId > 0) {
             Text("Listing #$productId", color = PreviewColor.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))

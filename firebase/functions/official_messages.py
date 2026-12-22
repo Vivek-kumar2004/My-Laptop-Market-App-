@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import secrets
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from firebase_admin import firestore
 
@@ -100,14 +100,34 @@ TEMPLATES = {
         "body_hi": "नमस्ते {dealerName},\n\nआपकी सपोर्ट बातचीत हल चिह्नित की गई है। मदद चाहिए तो कभी भी जवाब दें।\n\nTeam My Laptop Market",
     },
     "app_update": {
-        "title": "App update",
-        "body_en": (
-            "A new version of My Laptop Market is available.\n\nUpdate your application to enjoy the latest "
-            "features, improvements and bug fixes.\n\n[Update Now]"
-        ),
-        "body_hi": (
-            "My Laptop Market का नया वर्शन उपलब्ध है।\n\nनई सुविधाओं और सुधारों के लिए ऐप अपडेट करें।\n\n[Update Now]"
-        ),
+        "title": "Your marketplace just got better!",
+        "body_en": "Update My Laptop Market to enjoy the latest features, performance improvements and bug fixes.",
+        "body_hi": "नवीनतम सुविधाओं, बेहतर प्रदर्शन और सुधारों के लिए My Laptop Market अपडेट करें।",
+        "cta": "Update Now",
+    },
+    "discover_features": {
+        "title": "Discover our latest features!",
+        "body_en": "Explore new ways to showcase your stock and connect with buyers on My Laptop Market.",
+        "body_hi": "My Laptop Market पर अपना स्टॉक दिखाने और खरीदारों से जुड़ने के नए तरीके देखें।",
+        "cta": "Explore Now",
+    },
+    "stock_reminder": {
+        "title": "Have stock ready to sell?",
+        "body_en": "Upload your latest inventory and connect with dealers across India.",
+        "body_hi": "अपना नया स्टॉक अपलोड करें और भारत भर के डीलरों से जुड़ें।",
+        "cta": "Upload Stock",
+    },
+    "shorts_promotion": {
+        "title": "Showcase your stock with Shorts!",
+        "body_en": "Upload a short video of your products and give buyers a closer look at your inventory.",
+        "body_hi": "अपने उत्पादों का छोटा वीडियो अपलोड करें और खरीदारों को स्टॉक करीब से दिखाएँ।",
+        "cta": "Upload Short",
+    },
+    "inactive_dealer": {
+        "title": "We've missed you!",
+        "body_en": "Discover the latest stock and buying requirements on My Laptop Market.",
+        "body_hi": "My Laptop Market पर नया स्टॉक और खरीद आवश्यकताएँ देखें।",
+        "cta": "Explore Market",
     },
 }
 
@@ -204,68 +224,160 @@ def search_dealers(query: str = "") -> dict:
     return {"success": True, "data": items[:200]}
 
 
+def _created_at(vendor: dict) -> str:
+    return _text(vendor.get("created_at") or vendor.get("_created_at"))
+
+
+def _promotional_allowed(vendor: dict, campaign_type: str) -> bool:
+    if campaign_type in {"maintenance", "app_update"}:
+        return True
+    if vendor.get("promotional_opt_out") in {True, 1, "1", "true"}:
+        return False
+    prefs = vendor.get("notification_prefs") or {}
+    if isinstance(prefs, dict) and prefs.get("promotional") is False:
+        return False
+    if isinstance(prefs, dict) and prefs.get("all") is False:
+        return False
+    return True
+
+
 def resolve_recipients(body: dict) -> list[dict]:
     audience = _text(body.get("audience") or "individual")
+    filters = body.get("filters") or []
+    if isinstance(filters, str):
+        filters = [part for part in filters.replace(" ", "").split(",") if part]
+    filters = [_text(item) for item in filters if _text(item)]
+    if audience and audience not in filters and audience not in {"individual", "selected"}:
+        filters = [audience] + filters
     selected = body.get("dealer_ids") or body.get("vendor_ids") or []
     if isinstance(selected, str):
         selected = [part for part in selected.replace(" ", "").split(",") if part]
     selected_ids = {int(item) for item in selected if str(item).isdigit()}
     city = _text(body.get("city")).lower()
     state = _text(body.get("state")).lower()
+    category = _text(body.get("category")).lower()
+    campaign_type = _text(body.get("campaign_type"))
     products = {}
     requirements = {}
+    shorts = {}
+    platforms_by_vendor: dict[int, set[str]] = {}
+    last_seen: dict[int, str] = {}
     outdated_ids = set()
-    if audience == "outdated":
+    need_catalog = any(item in {"never_stock", "never_requirements", "never_shorts", "category"} or item.startswith("inactive_") for item in filters) or audience in {
+        "never_stock",
+        "never_requirements",
+        "inactive",
+    }
+    if "outdated" in filters or audience == "outdated":
         try:
             from app_update import collect_outdated_targets, load_config
 
             outdated_ids = {int(item.get("vendor_id") or 0) for item in collect_outdated_targets(load_config(), True)}
         except Exception:
             outdated_ids = set()
-    if audience in {"never_stock", "never_requirements", "inactive"}:
+    if need_catalog or any(item in {"android", "ios"} for item in filters) or audience in {"android", "ios"}:
         for doc in firestore.client().collection("products").stream():
             row = doc.to_dict() or {}
-            products[int(row.get("vendor_id") or 0)] = products.get(int(row.get("vendor_id") or 0), 0) + 1
+            vendor_id = int(row.get("vendor_id") or 0)
+            products[vendor_id] = products.get(vendor_id, 0) + 1
         for doc in firestore.client().collection("requirements").stream():
             row = doc.to_dict() or {}
-            requirements[int(row.get("vendor_id") or 0)] = requirements.get(int(row.get("vendor_id") or 0), 0) + 1
+            vendor_id = int(row.get("vendor_id") or 0)
+            requirements[vendor_id] = requirements.get(vendor_id, 0) + 1
+        for doc in firestore.client().collection("shorts").stream():
+            row = doc.to_dict() or {}
+            vendor_id = int(row.get("vendor_id") or 0)
+            shorts[vendor_id] = shorts.get(vendor_id, 0) + 1
+        for doc in firestore.client().collection("vendor_push_tokens").stream():
+            row = doc.to_dict() or {}
+            vendor_id = int(row.get("vendor_id") or 0)
+            platforms_by_vendor.setdefault(vendor_id, set()).add(_text(row.get("platform")).lower() or "ios")
+            stamp = _text(row.get("updated_at") or row.get("created_at"))
+            if stamp > last_seen.get(vendor_id, ""):
+                last_seen[vendor_id] = stamp
+
+    from admin_data import date_window, _in_window, _parse
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+
+    def inactive_for(vendor: dict, days: int) -> bool:
+        stamp = _text(vendor.get("last_login") or vendor.get("last_seen") or vendor.get("last_active"))
+        parsed = _parse(stamp)
+        if parsed is None:
+            return False
+        return parsed < now - timedelta(days=days)
 
     rows = []
+    seen = set()
+    use_selected = audience in {"individual", "selected"} or (not filters and audience not in {"all", "test"})
     for vendor in _vendor_rows():
         vendor_id = int(vendor.get("id") or 0)
+        if vendor_id in seen:
+            continue
         status = int(vendor.get("status") or 0)
         gst = int(vendor.get("gst_verified") or 0) == 1
-        if audience == "individual" or audience == "selected":
-            if vendor_id not in selected_ids:
+        if use_selected and vendor_id not in selected_ids:
+            continue
+        if audience == "test" or "test" in filters:
+            if vendor_id not in set(_test_account_ids()):
                 continue
-        elif audience == "all":
-            if status != 1:
+        elif status != 1 and audience != "inactive":
+            continue
+        if not _promotional_allowed(vendor, campaign_type):
+            continue
+        matched = True
+        active_filters = filters or ([audience] if audience not in {"individual", "selected", ""} else [])
+        for item in active_filters:
+            if item in {"all", "individual", "selected", "test"}:
                 continue
-        elif audience == "gst_verified":
-            if not gst or status != 1:
-                continue
-        elif audience == "non_verified":
-            if gst or status != 1:
-                continue
-        elif audience == "never_stock":
-            if products.get(vendor_id):
-                continue
-        elif audience == "never_requirements":
-            if requirements.get(vendor_id):
-                continue
-        elif audience == "inactive":
-            if status == 1:
-                continue
-        elif audience in {"android", "ios"}:
-            platforms = set()
-            for doc in firestore.client().collection("vendor_push_tokens").where("vendor_id", "==", vendor_id).stream():
-                platforms.add(_text((doc.to_dict() or {}).get("platform")).lower() or "ios")
-            if audience not in platforms:
-                continue
-        elif audience == "outdated":
-            if vendor_id not in outdated_ids:
-                continue
-        elif audience == "city":
+            if item in {"gst_verified", "verified"} and not gst:
+                matched = False
+            elif item in {"non_verified", "unverified"} and gst:
+                matched = False
+            elif item == "never_stock" and products.get(vendor_id):
+                matched = False
+            elif item == "never_requirements" and requirements.get(vendor_id):
+                matched = False
+            elif item == "never_shorts" and shorts.get(vendor_id):
+                matched = False
+            elif item == "inactive" and status == 1:
+                matched = False
+            elif item == "inactive_7" and not inactive_for(vendor, 7):
+                matched = False
+            elif item == "inactive_15" and not inactive_for(vendor, 15):
+                matched = False
+            elif item == "inactive_30" and not inactive_for(vendor, 30):
+                matched = False
+            elif item in {"android", "ios"} and item not in (platforms_by_vendor.get(vendor_id) or set()):
+                matched = False
+            elif item == "outdated" and vendor_id not in outdated_ids:
+                matched = False
+            elif item == "city":
+                place = _text(vendor.get("location")).lower()
+                if not city or city not in place:
+                    matched = False
+            elif item == "state":
+                region = _text(vendor.get("state")).lower()
+                if not state or state not in region:
+                    matched = False
+            elif item == "category":
+                if not category:
+                    matched = False
+            elif item in {"registered_today", "registered_yesterday", "new"}:
+                preset = "today" if item == "registered_today" else ("yesterday" if item == "registered_yesterday" else "last_7")
+                start, end = date_window(preset)
+                if not _in_window(_created_at(vendor), start, end):
+                    matched = False
+            elif item == "registered_range":
+                start, end = date_window("custom", _text(body.get("registered_start") or body.get("start")), _text(body.get("registered_end") or body.get("end")))
+                if not _in_window(_created_at(vendor), start, end):
+                    matched = False
+            if not matched:
+                break
+        if not matched:
+            continue
+        if audience == "city" and "city" not in active_filters:
             place = _text(vendor.get("location")).lower()
             region = _text(vendor.get("state")).lower()
             if city and city not in place:
@@ -274,13 +386,7 @@ def resolve_recipients(body: dict) -> list[dict]:
                 continue
             if not city and not state:
                 continue
-        elif audience == "test":
-            test_ids = set(_test_account_ids())
-            if vendor_id not in test_ids:
-                continue
-        else:
-            if vendor_id not in selected_ids:
-                continue
+        seen.add(vendor_id)
         rows.append(vendor)
     return rows
 
@@ -306,12 +412,25 @@ def save_test_accounts(ids) -> tuple[dict, int]:
 
 def preview_recipients(body: dict) -> dict:
     rows = resolve_recipients(body)
+    needle = _text(body.get("q") or body.get("query")).lower()
+    if needle:
+        rows = [
+            row
+            for row in rows
+            if needle in " ".join([_text(row.get("shop_name")), _text(row.get("username")), _text(row.get("id")), _text(row.get("location"))]).lower()
+        ]
     return {
         "success": True,
         "count": len(rows),
         "data": [
-            {"id": int(row.get("id") or 0), "shop_name": row.get("shop_name"), "username": row.get("username")}
-            for row in rows[:50]
+            {
+                "id": int(row.get("id") or 0),
+                "shop_name": row.get("shop_name"),
+                "username": row.get("username"),
+                "location": row.get("location"),
+                "state": row.get("state"),
+            }
+            for row in rows[:80]
         ],
     }
 
@@ -349,7 +468,34 @@ def compose(req, admin: dict | None) -> tuple[dict, int]:
     body = _request_body(req)
     action = _text(body.get("action") or "send")
     audience = _text(body.get("audience") or "individual")
-    if audience in {"all", "gst_verified", "non_verified", "never_stock", "never_requirements", "inactive", "city", "android", "ios", "outdated"}:
+    broadcast_audiences = {
+        "all",
+        "gst_verified",
+        "non_verified",
+        "verified",
+        "unverified",
+        "never_stock",
+        "never_requirements",
+        "never_shorts",
+        "inactive",
+        "inactive_7",
+        "inactive_15",
+        "inactive_30",
+        "city",
+        "state",
+        "android",
+        "ios",
+        "outdated",
+        "registered_today",
+        "registered_yesterday",
+        "new",
+        "registered_range",
+        "category",
+    }
+    filters = body.get("filters") or []
+    if isinstance(filters, str):
+        filters = [part for part in filters.replace(" ", "").split(",") if part]
+    if audience in broadcast_audiences or any(_text(item) in broadcast_audiences for item in filters) or audience == "all":
         if action == "send" and not body.get("confirm_broadcast"):
             return {"success": False, "message": "Confirm this broadcast before sending."}, 422
     recipients = resolve_recipients(body)
@@ -385,8 +531,16 @@ def compose(req, admin: dict | None) -> tuple[dict, int]:
         "image_url": attachments.get("image_url") or _text(body.get("image_url")),
         "pdf_url": attachments.get("pdf_url") or _text(body.get("pdf_url")),
         "app_link": _text(body.get("app_link")),
+        "website_link": _text(body.get("website_link")),
+        "banner_url": _text(body.get("banner_url") or body.get("image_url")),
+        "action": _text(body.get("cta") or body.get("action_button")),
+        "campaign_type": _text(body.get("campaign_type")),
+        "internal_name": _text(body.get("internal_name") or body.get("title")),
+        "delivery_method": _text(body.get("delivery_method") or ("both" if body.get("send_push", True) else "in_app")),
+        "filters": filters if isinstance(filters, list) else [],
         "product_id": int(body.get("product_id") or 0) if str(body.get("product_id") or "").isdigit() else 0,
-        "send_push": bool(body.get("send_push", True)),
+        "send_push": _text(body.get("delivery_method")) != "in_app" and bool(body.get("send_push", True)),
+        "send_in_app": _text(body.get("delivery_method")) != "push",
         "allow_replies": bool(body.get("allow_replies", True)),
         "status": status,
         "schedule_at": schedule_at,
@@ -475,7 +629,17 @@ def process_due() -> int:
     for doc in firestore.client().collection("official_campaigns").where("status", "==", "scheduled").stream():
         row = doc.to_dict() or {}
         when = _text(row.get("schedule_at")).replace("T", " ")[:19]
-        if when and when <= now:
+        due = False
+        if when:
+            try:
+                from datetime import timedelta
+
+                ist = timezone(timedelta(hours=5, minutes=30))
+                scheduled = datetime.strptime(when[:16], "%Y-%m-%d %H:%M").replace(tzinfo=ist)
+                due = scheduled <= datetime.now(ist)
+            except ValueError:
+                due = when <= now
+        if due:
             process_campaign(doc.id)
             processed += 1
     for doc in firestore.client().collection("official_campaigns").where("status", "==", "queued").stream():
@@ -559,12 +723,25 @@ def _render_body(campaign: dict, vendor: dict) -> str:
     language = _language(vendor)
     body = _text(campaign.get("body_hi") if language == "hi" and campaign.get("body_hi") else campaign.get("body_en"))
     title = _text(campaign.get("title"))
+    values = {
+        "dealerName": _text(vendor.get("contact_person") or vendor.get("shop_name")),
+        "businessName": _text(vendor.get("shop_name")),
+        "city": _text(vendor.get("location") or vendor.get("city")),
+        "appVersion": _text(vendor.get("app_version")),
+    }
+    for key, value in values.items():
+        body = body.replace("{" + key + "}", value)
+        title = title.replace("{" + key + "}", value)
     parts = []
     if title:
         parts.append(title)
     parts.append(body)
+    if campaign.get("action"):
+        parts.append(_text(campaign.get("action")))
     if campaign.get("app_link"):
         parts.append(_text(campaign.get("app_link")))
+    if campaign.get("website_link"):
+        parts.append(_text(campaign.get("website_link")))
     if campaign.get("product_id"):
         parts.append(f"Listing #{int(campaign.get('product_id'))}")
     if campaign.get("image_url"):
@@ -586,15 +763,47 @@ def _deliver_one(official_id: int, dealer_id: int, campaign: dict) -> None:
     text = _render_body(campaign, vendor)
     from messages import send_official_message
 
+    send_in_app = campaign.get("send_in_app", True)
+    if send_in_app is False or _text(campaign.get("delivery_method")) == "push":
+        from notification_engine import deliver, _language, _prefs
+
+        prefs = _prefs(vendor)
+        title = _text(campaign.get("title")) or "My Laptop Market"
+        body = text
+        if not prefs.get("message_previews", True):
+            body = "नया संदेश" if _language(vendor) == "hi" else "New message"
+        deliver(
+            dealer_id,
+            "chat",
+            title,
+            body,
+            "campaign",
+            {"target_id": _text(campaign.get("app_link") or campaign.get("action")), "target_name": title, "campaign_id": campaign.get("id")},
+            event_id=f"campaign-{campaign.get('id')}-{dealer_id}",
+            allow_quiet=True,
+        )
+        delivery_ref.set(
+            {
+                "campaign_id": campaign.get("id"),
+                "dealer_id": dealer_id,
+                "status": "sent",
+                "push_accepted": True,
+                "updated_at": _now(),
+            }
+        )
+        return
+
     payload, status = send_official_message(
         official_id,
         dealer_id,
         text,
         extra={
             "title": campaign.get("title"),
-            "image_url": campaign.get("image_url"),
+            "image_url": campaign.get("banner_url") or campaign.get("image_url"),
             "pdf_url": campaign.get("pdf_url"),
             "app_link": campaign.get("app_link"),
+            "website_link": campaign.get("website_link"),
+            "action": campaign.get("action"),
             "product_id": campaign.get("product_id") or None,
             "campaign_id": campaign.get("id"),
             "allow_replies": bool(campaign.get("allow_replies", True)),
@@ -688,7 +897,20 @@ def campaign_stats(campaign_id: str) -> dict:
             row = doc.to_dict() or {}
             if int(row.get("receiver_id") or 0) == official_id and _text(row.get("campaign_id")) == campaign_id:
                 replies += 1
-    return {"sent": sent, "delivered": delivered, "read": read, "failed": failed, "replies": replies}
+    return {
+        "sent": sent,
+        "delivered": delivered,
+        "read": read,
+        "failed": failed,
+        "replies": replies,
+        "eligible": int(campaign.get("recipient_count") or 0),
+        "push_accepted": sent if campaign.get("send_push", True) else 0,
+        "confirmed_deliveries": delivered,
+        "opens": None,
+        "action_clicks": None,
+        "opt_outs": None,
+        "delivery_note": "Push accepted by the provider is not confirmed device delivery. Opens and action clicks are shown only when tracked.",
+    }
 
 
 def cancel_campaign(campaign_id: str, admin: dict | None) -> tuple[dict, int]:

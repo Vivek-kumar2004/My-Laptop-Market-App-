@@ -1059,6 +1059,41 @@ class ApiAdminRepository {
         }
     }
 
+    suspend fun campaignList(status: String = ""): Result<List<OfficialCampaignData>> {
+        return try {
+            val response: OfficialCampaignsResponse = authedGet(
+                "campaigns",
+                extraParams = if (status.isBlank()) emptyMap() else mapOf("status" to status),
+            ).body()
+            if (response.success) Result.success(response.data)
+            else Result.failure(Exception("Could not load campaigns"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not load campaigns"))
+        }
+    }
+
+    suspend fun previewCampaign(payload: String): Result<AdminCampaignPreview> {
+        return try {
+            val response: AdminCampaignPreview = authedPostBody("campaigns/preview", payload).body()
+            if (response.success) Result.success(response)
+            else Result.failure(Exception(response.message ?: "Could not preview campaign"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not preview campaign"))
+        }
+    }
+
+    suspend fun saveCampaign(payload: String): Result<String> {
+        return productAction("campaigns/save", payload, "Could not save campaign")
+    }
+
+    suspend fun cancelCampaign(id: String): Result<String> {
+        return productAction("campaigns/$id/cancel", "{}", "Could not cancel campaign")
+    }
+
+    suspend fun duplicateCampaign(id: String): Result<String> {
+        return productAction("campaigns/$id/duplicate", "{}", "Could not duplicate campaign")
+    }
+
 }
 
 @Serializable
@@ -1078,6 +1113,71 @@ data class AdminAnalyticsCards(
     @SerialName("recently_active_7d") val recentlyActive: Int? = 0,
     @SerialName("new_registrations_today") val newRegistrationsToday: Int? = 0,
     @SerialName("pending_corrections") val pendingCorrections: Int = 0,
+    @SerialName("active_stock") val activeStock: Int = 0,
+)
+
+@Serializable
+data class AdminOverallStats(
+    @SerialName("total_dealers") val totalDealers: Int? = null,
+    @SerialName("enabled_accounts") val enabledAccounts: Int? = null,
+    @SerialName("disabled_accounts") val disabledAccounts: Int? = null,
+    @SerialName("pending_approvals") val pendingApprovals: Int? = null,
+    @SerialName("gst_verified") val gstVerified: Int? = null,
+    @SerialName("active_stock") val activeStock: Int? = null,
+)
+
+@Serializable
+data class AdminPeriodStats(
+    @SerialName("new_registrations") val newRegistrations: Int? = null,
+    @SerialName("unique_active_users") val uniqueActiveUsers: Int? = null,
+    @SerialName("users_logged_in") val usersLoggedIn: Int? = null,
+    @SerialName("dealers_approved") val dealersApproved: Int? = null,
+    @SerialName("dealers_rejected") val dealersRejected: Int? = null,
+    @SerialName("gst_submissions") val gstSubmissions: Int? = null,
+    @SerialName("gst_approvals") val gstApprovals: Int? = null,
+    @SerialName("new_stock") val newStock: Int? = null,
+    @SerialName("stock_changed") val stockChanged: Int? = null,
+    @SerialName("new_requirements") val newRequirements: Int? = null,
+    @SerialName("shorts_uploaded") val shortsUploaded: Int? = null,
+    @SerialName("messages_sent") val messagesSent: Int? = null,
+    @SerialName("support_started") val supportStarted: Int? = null,
+    @SerialName("warnings_issued") val warningsIssued: Int? = null,
+    @SerialName("campaigns_sent") val campaignsSent: Int? = null,
+    val preset: String = "",
+)
+
+@Serializable
+data class AdminDelta(
+    val previous: Int? = null,
+    val change: Int? = null,
+    val percent: Double? = null,
+)
+
+@Serializable
+data class AdminComparisons(
+    @SerialName("new_registrations") val newRegistrations: AdminDelta? = null,
+    @SerialName("new_stock") val newStock: AdminDelta? = null,
+    @SerialName("new_requirements") val newRequirements: AdminDelta? = null,
+    @SerialName("messages_sent") val messagesSent: AdminDelta? = null,
+)
+
+@Serializable
+data class AdminChartPoint(
+    val date: String = "",
+    val count: Int = 0,
+)
+
+@Serializable
+data class AdminChartSeries(
+    val available: Boolean = false,
+    val points: List<AdminChartPoint> = emptyList(),
+)
+
+@Serializable
+data class AdminCharts(
+    val registrations: AdminChartSeries = AdminChartSeries(),
+    val stock: AdminChartSeries = AdminChartSeries(),
+    val requirements: AdminChartSeries = AdminChartSeries(),
 )
 
 @Serializable
@@ -1105,6 +1205,11 @@ data class AdminAnalyticsResponse(
     val success: Boolean = false,
     val message: String? = null,
     val cards: AdminAnalyticsCards = AdminAnalyticsCards(),
+    val overall: AdminOverallStats = AdminOverallStats(),
+    val period: AdminPeriodStats = AdminPeriodStats(),
+    val comparisons: AdminComparisons = AdminComparisons(),
+    val charts: AdminCharts = AdminCharts(),
+    @SerialName("updated_at") val updatedAt: String = "",
     @SerialName("pending_dealers") val pendingDealers: List<AdminDealerCard> = emptyList(),
 )
 
@@ -1171,6 +1276,22 @@ data class OfficialTemplateData(
 
 @Serializable
 data class OfficialTemplatesResponse(val success: Boolean = false, val data: List<OfficialTemplateData> = emptyList())
+
+@Serializable
+data class AdminCampaignPreviewRow(
+    val id: Int = 0,
+    @SerialName("shop_name") val shopName: String? = null,
+    val username: String? = null,
+    val location: String? = null,
+)
+
+@Serializable
+data class AdminCampaignPreview(
+    val success: Boolean = false,
+    val message: String? = null,
+    val count: Int = 0,
+    val data: List<AdminCampaignPreviewRow> = emptyList(),
+)
 
 @Serializable
 data class AdminShortData(
