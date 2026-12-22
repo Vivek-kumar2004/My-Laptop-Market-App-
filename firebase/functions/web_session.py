@@ -220,6 +220,19 @@ def _session_vendor() -> tuple[dict | None, dict]:
     return session, vendor
 
 
+def _media_src(row: dict) -> str:
+    raw = _text(row.get("front_image"))
+    if raw == "":
+        images = row.get("images")
+        if isinstance(images, list) and images:
+            raw = _text(images[0])
+    if raw.startswith("http://") or raw.startswith("https://"):
+        return raw
+    if raw:
+        return f"https://mylaptopmarket.com/mylaptop/assets/uploads/products/{raw.split('/')[-1]}"
+    return ""
+
+
 def _logo_src(vendor: dict) -> str:
     raw = _text(vendor.get("logo_url")) or _text(vendor.get("logo"))
     if raw.startswith("http://") or raw.startswith("https://"):
@@ -307,34 +320,33 @@ def _guest_page(
 
 
 def _vendor_panel(title: str, body: str, status: int, bare: bool, extra_scripts: str = "") -> Response:
+    from vendor_shell import render_shell
+
     session, vendor = _session_vendor()
     current = _request_path()
     if session is not None and profile_incomplete(vendor) and not current.endswith("/complete-profile"):
         return _redirect("/api/vendor/complete-profile" if current.startswith("/api/") else "complete-profile")
     vendor_id = int((session or {}).get("vendor_id") or 0)
     unread = _unread_count(vendor_id) if vendor_id else 0
-    shop = html.escape(_text(vendor.get("shop_name")) or _text((session or {}).get("shop_name")) or "Vendor Panel")
-    inner = body if bare else f'<div class="card"><div class="card-body">{body}</div></div>'
-    document = f"""<!DOCTYPE html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{shop}</title>
-<link rel="stylesheet" href="{FA}" crossorigin="anonymous">
-<link rel="stylesheet" href="{ASSET}/dist/css/adminlte.min.css">
-<style>
-.content-wrapper form:not(.adminlte-form) label {{ display:block; margin-top:12px; }}
-.content-wrapper form:not(.adminlte-form) input:not([type=checkbox]):not([type=radio]):not([type=file]),
-.content-wrapper form:not(.adminlte-form) select,
-.content-wrapper form:not(.adminlte-form) textarea {{ width:100%; max-width:640px; margin:6px 0; padding:8px; }}
-.content-wrapper form:not(.adminlte-form) textarea {{ min-height:90px; }}
-.content-wrapper form:not(.adminlte-form) button {{ display:inline-block; }}
-</style></head>
-<body class="hold-transition sidebar-mini"><div class="wrapper">
-<nav class="main-header navbar navbar-expand navbar-white navbar-light"><ul class="navbar-nav"><li class="nav-item">
-<a class="nav-link" data-widget="pushmenu" href="#"><i class="fas fa-bars"></i></a></li></ul></nav>
-{_warning_banner()}
-{_sidebar(vendor, current, unread)}
-<div class="content-wrapper"><section class="content p-3">{inner}</section></div>
-</div>{_scripts()}{extra_scripts}</body></html>"""
+    shop = _text(vendor.get("shop_name")) or _text((session or {}).get("shop_name")) or "Your shop"
+    search = ""
+    try:
+        from flask import request
+
+        search = _text(request.args.get("search"))
+    except RuntimeError:
+        search = ""
+    document = render_shell(
+        title=shop,
+        body=body if bare else f'<div class="card"><div class="card-body">{body}</div></div>',
+        shop=shop,
+        logo=_logo_src(vendor),
+        current=current,
+        unread=unread,
+        warning=_warning_banner(),
+        extra_scripts=extra_scripts,
+        search=search,
+    )
     return Response(document, status=status, mimetype="text/html")
 
 
@@ -365,26 +377,8 @@ def _page(
         "/vendor/complete-profile",
     }:
         return _guest_page(title, body, status, width or "420px", document_html=document_html)
-    if path.startswith("/vendor/"):
-        return _vendor_panel(
-            title,
-            body,
-            status,
-            bare=title in {
-                "Vendor Dashboard",
-                "My Profile",
-                "Seller Verification",
-                "Add Product",
-                "Edit Product",
-                "Product List",
-                "My Invoices",
-                "Requirements",
-                "Post Requirement",
-                "Messages",
-                "Search Products",
-            },
-            extra_scripts=extra_scripts,
-        )
+    if path.startswith("/vendor/") or path.startswith("/api/vendor/"):
+        return _vendor_panel(title, body, status, bare=True, extra_scripts=extra_scripts)
     document = f"""<!DOCTYPE html>
 <html>
 <head>
@@ -653,6 +647,8 @@ def dashboard(req) -> Response:
                 continue
             seen_products.add(doc.id)
             row = doc.to_dict() or {}
+            raw_id = row.get("id") or doc.id
+            row["id"] = int(raw_id) if str(raw_id).isdigit() else 0
             products.append(row)
             if _count(row.get("status")) == 1:
                 active += 1
@@ -672,12 +668,8 @@ def dashboard(req) -> Response:
     shop = html.escape(_text(vendor.get("shop_name")) or _text(session.get("shop_name")) or _text(session.get("username")))
     logo = html.escape(_logo_src(vendor))
     trusted = gst_on_file(vendor)
-    badge_bg = "#ECFDF5" if trusted else "#FFF7ED"
-    badge_color = "#166534" if trusted else "#9A3412"
-    badge_border = "#86EFAC" if trusted else "#FDBA74"
-    badge_icon = "fa-check-circle" if trusted else "fa-clock"
-    badge = "Verified Vendor" if trusted else "Pending Verification"
-    status_badge = '<span class="badge badge-success">Active</span>' if _count(vendor.get("status")) == 1 else '<span class="badge badge-danger">Inactive</span>'
+    badge = "Verified" if trusted else "Verification pending"
+    account_state = "Active" if _count(vendor.get("status")) == 1 else "Inactive"
     end = _text(vendor.get("subscription_end"))[:10]
     days = _days_left(vendor, date.today()) if end else None
     expiring = ""
@@ -688,116 +680,107 @@ def dashboard(req) -> Response:
         except ValueError:
             till = end
         if days is not None and days <= 5:
-            note = f'<p class="text-danger mb-3"><i class="fas fa-exclamation-triangle"></i> Aapki subscription sirf {days} din me expire hone wali hai!</p>'
-            card = "card-warning"
-            expiring = f'<div class="alert alert-warning alert-dismissible"><button type="button" class="close" data-dismiss="alert">&times;</button><i class="fas fa-exclamation-triangle"></i> Subscription expires in <strong>{days} day(s)</strong>. <a href="/api/subscription/checkout?vendor_id={vendor_id}&source=web" class="alert-link">Renew now</a></div>'
+            sub_note = f"Expires in {days} days"
+            expiring = (
+                f'<div class="alert alert-warning">Subscription expires in <strong>{days} days</strong>. '
+                f'<a href="/api/subscription/checkout?vendor_id={vendor_id}&source=web">Renew now</a></div>'
+            )
         else:
-            note = f'<p class="text-success mb-3"><i class="fas fa-check-circle"></i> Active ({days} din baaki hain)</p>'
-            card = "card-success"
+            sub_note = f"{days} days left" if days is not None else "Active"
         subscription = f"""
-<div class="col-md-6"><div class="card {card} card-outline"><div class="card-body">
-<h5>Subscription Status</h5><hr>
-<p class="mb-1">Valid Till: <strong>{html.escape(till)}</strong></p>
-{note}
-<a href="/api/subscription/checkout?vendor_id={vendor_id}&source=web" class="btn btn-primary btn-sm"><i class="fas fa-sync-alt"></i> Renew Subscription</a>
-</div></div></div>"""
+<article class="req">
+<div class="req-top"><span>Subscription</span><span class="chip">{html.escape(sub_note)}</span></div>
+<h3>Valid until {html.escape(till)}</h3>
+<a href="/api/subscription/checkout?vendor_id={vendor_id}&source=web">Renew</a>
+</article>"""
     if unread:
-        expiring += f'<div class="alert alert-primary alert-dismissible"><button type="button" class="close" data-dismiss="alert">&times;</button><i class="fas fa-comment-dots"></i> You have <strong>{unread}</strong> unread message(s). <a href="{VENDOR}/messages" class="alert-link">Open inbox</a></div>'
-    message_rows = []
-    for row in messages[:6]:
+        expiring += (
+            f'<div class="alert alert-primary">You have <strong>{unread}</strong> unread messages. '
+            f'<a href="{VENDOR}/messages">Open inbox</a></div>'
+        )
+    message_items = []
+    for row in messages[:5]:
         sender_id = str(row.get("sender_id") or "")
         sender_doc = client.collection("vendors").document(sender_id).get() if sender_id else None
         sender = sender_doc.to_dict() or {} if sender_doc is not None and sender_doc.exists else {}
         sender_name = html.escape(_text(sender.get("shop_name")) or _text(sender.get("username")) or "Vendor")
-        text = html.escape(_text(row.get("message"))[:50])
-        read = '<span class="badge badge-danger">Unread</span>' if row.get("is_read") not in (1, True, "1") else '<span class="badge badge-success">Read</span>'
-        message_rows.append(f"<tr><td><strong>{sender_name}</strong></td><td><small>{text}</small></td><td>{read}</td></tr>")
-    if not message_rows:
-        message_rows.append('<tr><td colspan="3" class="text-center text-muted py-3">No messages yet</td></tr>')
-    low_html = []
-    for row in low_rows[:8]:
-        low_html.append(
-            "<tr><td><span class=\"badge badge-info\">B2B</span></td>"
-            f"<td>{html.escape(_text(row.get('product_name')) or 'Product')}</td>"
-            f"<td><span class=\"badge badge-danger\">{_count(row.get('stock'))}</span></td></tr>"
+        text = html.escape(_text(row.get("message"))[:80])
+        read = "Unread" if row.get("is_read") not in (1, True, "1") else "Read"
+        message_items.append(f"<li><strong>{sender_name}</strong> · {read}<div>{text}</div></li>")
+    messages_html = "".join(message_items) or "<li>No messages yet.</li>"
+    low_items = []
+    for row in low_rows[:6]:
+        low_items.append(
+            f"<li>{html.escape(_text(row.get('product_name')) or 'Product')} · {_count(row.get('stock'))} left</li>"
         )
-    if not low_html:
-        low_html.append('<tr><td colspan="3" class="text-center text-muted py-3">All stocks look healthy</td></tr>')
-    recent_html = []
+    low_html = "".join(low_items) or "<li>Stock levels look fine.</li>"
+    lot_cards = []
     for row in products[:6]:
+        name = html.escape(_text(row.get("product_name")) or "Product")
+        src = html.escape(_media_src(row))
+        photo = f'<img src="{src}" alt="">' if src else '<div class="photo" aria-hidden="true"></div>'
         try:
             price = f"₹{int(float(row.get('price') or 0)):,}"
         except (TypeError, ValueError):
             price = "—"
-        state = '<span class="badge badge-success">Active</span>' if _count(row.get("status")) == 1 else '<span class="badge badge-secondary">Inactive</span>'
-        recent_html.append(
-            f"<tr><td>{html.escape(_text(row.get('product_name'))[:28])}</td><td>{price}</td><td>{_count(row.get('stock'))}</td><td>{state}</td></tr>"
+        state = "Active" if _count(row.get("status")) == 1 else "Inactive"
+        pid = int(row.get("id") or 0)
+        lot_cards.append(
+            f'<article class="lot">{photo}<div><h3>{name}</h3>'
+            f'<p>{_count(row.get("stock"))} units · {state}</p>'
+            f'<p class="price">{price}</p>'
+            f'<a href="{VENDOR}/product_edit/{pid}">Edit lot</a></div></article>'
         )
-    if not recent_html:
-        recent_html.append(f'<tr><td colspan="4" class="text-center text-muted py-3">No products yet — <a href="{VENDOR}/add_product">add one</a></td></tr>')
+    lots_html = "".join(lot_cards) or (
+        f'<div class="empty">No lots yet. <a href="{VENDOR}/add_product">Sell stock</a></div>'
+    )
+    from requirements_api import feed as requirement_feed
+
+    requirement_cards = []
+    for group in (requirement_feed(vendor_id).get("data") or [])[:3]:
+        title = html.escape(_text(group.get("title")) or "Requirement")
+        category = html.escape(_text(group.get("category")))
+        qty = group.get("quantity")
+        qty_text = f"{qty} units" if qty not in (None, "", 0) else "Quantity open"
+        requirement_cards.append(
+            '<article class="req"><div class="req-top"><span>Buy requirement</span><span class="chip">Open</span></div>'
+            f"<h3>{title}</h3><p>{category} · {html.escape(qty_text)}</p>"
+            f'<a href="{VENDOR}/requirements">Open board</a></article>'
+        )
+    requirements_html = "".join(requirement_cards) or (
+        f'<div class="empty">No open requirements. <a href="{VENDOR}/requirements/create">Post a requirement</a></div>'
+    )
+    place = html.escape(_text(vendor.get("city")) or _text(vendor.get("location")) or "—")
     body = f"""
-<link rel="stylesheet" href="{ASSET}/css/home-orbit.css?v=20260919c">
-<link rel="stylesheet" href="{ASSET}/css/vendor-orbit.css?v=20260919c">
-<div class="d-flex flex-wrap align-items-center justify-content-between mb-3">
-<div>
-<h3 class="mb-1 d-flex align-items-center flex-wrap" style="gap:12px;"><span>Welcome</span>
-<span class="d-inline-flex align-items-center" style="gap:8px;"><img src="{logo}" alt="" style="width:44px;height:44px;border-radius:50%;object-fit:cover;" onerror="this.onerror=null;this.src='{DEFAULT_VENDOR_LOGO}';"><span>{shop}</span></span>
-<span>👨‍💼</span></h3>
-<p class="text-muted mb-2">Your business snapshot — products, leads, messages & subscription</p>
-<a href="{VENDOR}/seller-verification" class="badge" style="background:{badge_bg};color:{badge_color};border:1px solid {badge_border};font-size:13px;padding:6px 10px;"><i class="fas {badge_icon}"></i> {badge}</a>
+<div class="section-head">
+<p class="kicker">Good morning, {shop}</p>
+<a class="chip" href="{VENDOR}/seller-verification">{badge}</a>
 </div>
-<div class="mt-2 mt-md-0">
-<a href="{VENDOR}/add_product" class="btn btn-primary btn-sm mr-1 mb-1"><i class="fas fa-plus"></i> Add B2B Product</a>
-<a href="{VENDOR}/messages" class="btn btn-info btn-sm mb-1"><i class="fas fa-comments"></i> Messages{f' <span class="badge badge-light">{unread}</span>' if unread else ''}</a>
-</div></div>
-<section class="home-orbit vendor-orbit" id="homeOrbit">
-<div class="home-orbit-heading"><h2 class="vendor-orbit-title">LIVE CATALOG</h2></div>
-<p class="home-orbit-cap" id="orbitCap" hidden></p>
-<div class="home-orbit-stage" id="homeOrbitStage" aria-label="3D product orbit">
-<div class="orbit-scene"><div class="orbit-rig" id="orbitRig">
-<div class="orbit-laptop" id="orbitLaptop"><img src="{ASSET}/images/orbit-laptop.png?v=2" alt="" onerror="this.onerror=null;this.src='{ASSET}/images/no-product.svg'"></div>
-<div class="orbit-ring orbit-ring-top" id="orbitRingTop"></div>
-<div class="orbit-ring orbit-ring-bottom" id="orbitRingBottom"></div>
-</div></div></div>
-<div class="home-orbit-actions"><p class="orbit-hint">Drag to spin · hover to pause · click a product for details</p>
-<a class="orbit-browse-btn" id="orbitBrowse" href="https://mylaptopmarket.com/products.html" target="_blank" rel="noopener">Browse all products <i class="fas fa-arrow-right"></i></a>
-</div></section>
+<h1 class="headline">Your daily business edge.</h1>
+<form class="page-search home-search" method="get" action="{VENDOR}/search_products">
+<input type="search" name="search" placeholder="Search laptops, brand, CPU, city" aria-label="Search stock">
+</form>
+<div class="metrics">
+<a class="metric" href="{VENDOR}/product_list"><strong>{active}</strong><span>Active lots</span></a>
+<a class="metric" href="{VENDOR}/product_list"><strong>{inactive}</strong><span>Inactive lots</span></a>
+<a class="metric" href="{VENDOR}/messages"><strong>{unread}</strong><span>Unread</span></a>
+<a class="metric" href="#low-stock"><strong>{len(low_rows)}</strong><span>Low stock</span></a>
+</div>
 {expiring}
-<div class="row mb-3">{subscription}
-<div class="col-md-6"><div class="card card-outline card-secondary"><div class="card-body">
-<h5>Profile Snapshot</h5><hr>
-<div class="mb-2 d-flex align-items-center" style="gap:8px;"><img src="{logo}" alt="" style="width:48px;height:48px;border-radius:50%;object-fit:cover;"><strong>{shop}</strong></div>
-<p class="mb-1"><strong>Username:</strong> {html.escape(_text(vendor.get("username")) or "—")}</p>
-<p class="mb-1"><strong>Location:</strong> {html.escape(_text(vendor.get("location")) or "—")}</p>
-<p class="mb-2"><strong>Status:</strong> {status_badge}</p>
-<a href="{VENDOR}/profile" class="btn btn-sm btn-outline-primary"><i class="fas fa-image"></i> Update Logo / Profile</a>
-</div></div></div></div>
+<div class="section-head"><h2>Your lots</h2><a href="{VENDOR}/product_list">My lots</a></div>
+<div class="lot-grid">{lots_html}</div>
+<div class="section-head"><h2>Hot requirements</h2><a href="{VENDOR}/requirements/create">Post yours</a></div>
+{requirements_html}
 <div class="row">
-<div class="col-lg-3 col-6"><div class="small-box bg-info"><div class="inner"><h3>{active}</h3><p>B2B Active Products</p></div><div class="icon"><i class="fas fa-box-open"></i></div><a href="{VENDOR}/product_list" class="small-box-footer">View list <i class="fas fa-arrow-circle-right"></i></a></div></div>
-<div class="col-lg-3 col-6"><div class="small-box bg-secondary"><div class="inner"><h3>{inactive}</h3><p>B2B Inactive Products</p></div><div class="icon"><i class="fas fa-box"></i></div><a href="{VENDOR}/product_list" class="small-box-footer">Manage <i class="fas fa-arrow-circle-right"></i></a></div></div>
-<div class="col-lg-3 col-6"><div class="small-box bg-primary"><div class="inner"><h3>{unread}</h3><p>Unread Messages</p></div><div class="icon"><i class="fas fa-comments"></i></div><a href="{VENDOR}/messages" class="small-box-footer">Inbox <i class="fas fa-arrow-circle-right"></i></a></div></div>
-<div class="col-lg-3 col-6"><div class="small-box bg-danger"><div class="inner"><h3>{len(low_rows)}</h3><p>Low Stock Items</p></div><div class="icon"><i class="fas fa-exclamation-circle"></i></div><a href="#low-stock" class="small-box-footer">Check stock <i class="fas fa-arrow-circle-right"></i></a></div></div>
-<div class="col-lg-3 col-6"><div class="small-box bg-dark"><div class="inner"><h3>{invoices}</h3><p>My Invoices</p></div><div class="icon"><i class="fas fa-file-invoice-dollar"></i></div><a href="{VENDOR}/invoices" class="small-box-footer">View invoices <i class="fas fa-arrow-circle-right"></i></a></div></div>
+<div class="col-lg-6"><div class="card"><div class="card-header"><h3>Recent messages</h3><a href="{VENDOR}/messages">Inbox</a></div>
+<div class="card-body"><ul class="list-group">{messages_html}</ul></div></div></div>
+<div class="col-lg-6" id="low-stock"><div class="card"><div class="card-header"><h3>Low stock</h3><a href="{VENDOR}/product_list">Manage</a></div>
+<div class="card-body"><ul class="list-group">{low_html}</ul>
+<p class="text-muted">{account_state} · {place} · {invoices} invoices</p>
+<a href="{VENDOR}/profile">Update profile</a>
+{subscription}
+</div></div></div>
 </div>
-<div class="card card-outline card-primary mb-3"><div class="card-header"><h3 class="card-title"><i class="fas fa-bolt"></i> Quick Actions</h3></div>
-<div class="card-body">
-<a href="{VENDOR}/add_product" class="btn btn-outline-primary btn-sm mr-1 mb-1"><i class="fas fa-plus"></i> Add B2B Product</a>
-<a href="{VENDOR}/product_list" class="btn btn-outline-secondary btn-sm mr-1 mb-1"><i class="fas fa-list"></i> B2B Product List</a>
-<a href="{VENDOR}/messages" class="btn btn-outline-info btn-sm mr-1 mb-1"><i class="fas fa-comments"></i> Messages</a>
-<a href="{VENDOR}/search_products" class="btn btn-outline-dark btn-sm mr-1 mb-1"><i class="fas fa-search"></i> Search Products</a>
-<a href="{VENDOR}/invoices" class="btn btn-outline-danger btn-sm mb-1"><i class="fas fa-file-invoice"></i> Invoices</a>
-</div></div>
-<div class="row">
-<div class="col-12"><div class="card"><div class="card-header"><h3 class="card-title"><i class="fas fa-comments text-primary"></i> Recent Messages</h3><div class="card-tools"><a href="{VENDOR}/messages" class="btn btn-tool btn-sm">Open inbox</a></div></div>
-<div class="card-body p-0"><table class="table table-sm table-striped mb-0"><thead><tr><th>From</th><th>Message</th><th>Read</th></tr></thead><tbody>{''.join(message_rows)}</tbody></table></div></div></div>
-</div>
-<div class="row" id="low-stock">
-<div class="col-lg-6"><div class="card"><div class="card-header"><h3 class="card-title"><i class="fas fa-exclamation-triangle text-danger"></i> Low Stock Alert (≤ 5)</h3></div>
-<div class="card-body p-0"><table class="table table-sm mb-0"><thead><tr><th>Type</th><th>Product</th><th>Stock</th></tr></thead><tbody>{''.join(low_html)}</tbody></table></div></div></div>
-<div class="col-lg-6"><div class="card"><div class="card-header"><h3 class="card-title"><i class="fas fa-boxes text-info"></i> Recent B2B Products</h3><div class="card-tools"><a href="{VENDOR}/product_list" class="btn btn-tool btn-sm">View all</a></div></div>
-<div class="card-body p-0"><table class="table table-sm table-striped mb-0"><thead><tr><th>Product</th><th>Price</th><th>Stock</th><th>Status</th></tr></thead><tbody>{''.join(recent_html)}</tbody></table></div></div></div>
-</div>
-<script src="{ASSET}/js/vendor-orbit.js"></script>
 """
     return _page("Vendor Dashboard", body, wide=True)
 

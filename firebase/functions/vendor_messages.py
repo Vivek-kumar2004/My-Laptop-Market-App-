@@ -201,9 +201,12 @@ def inbox(req) -> Response:
             )
             hidden_product = f'<input type="hidden" name="product_id" value="{int(product.get("id") or 0)}">'
         chat_panel = f"""
-<div class="chat-header d-flex align-items-center" style="gap:10px;">
+<div class="chat-header">
+<a class="chat-back" href="/api/vendor/messages">Back to messages</a>
+<div class="d-flex align-items-center" style="gap:10px;">
 {_avatar(contact, 36)}
-<div><strong>{name}</strong><div class="small" style="opacity:.75;">B2B vendor chat</div></div>
+<div><strong>{name}</strong><div class="small">B2B vendor chat</div></div>
+</div>
 </div>
 {banner}
 <div class="chat-body" id="chatBody">{"".join(bubbles)}</div>
@@ -259,36 +262,12 @@ def inbox(req) -> Response:
         '<div class="p-4 text-center text-muted"><i class="fas fa-inbox fa-2x mb-2"></i>'
         "<p class=\"mb-0\">No conversations yet. Start a new chat with a vendor.</p></div>"
     )
+    chat_state = "open" if contact else "closed"
     body = f"""
-<style>
-.messages-wrapper {{ height: calc(100vh - 180px); min-height: 520px; }}
-.conversations-panel, .chat-panel {{ height: 100%; border-radius: 12px; overflow: hidden; background: #fff; box-shadow: 0 4px 20px rgba(15, 23, 42, 0.08); display: flex; flex-direction: column; }}
-.conversations-header, .chat-header {{ padding: 16px 18px; background: linear-gradient(135deg, #0f172a, #1e3a5f); color: #fff; flex-shrink: 0; }}
-.conversation-list, .chat-body {{ flex: 1; min-height: 0; overflow-y: auto; }}
-.conversation-item {{ display: block; padding: 14px 18px; border-bottom: 1px solid #eef2f7; color: inherit; text-decoration: none; }}
-.conversation-item:hover, .conversation-item.active {{ background: #f0f7ff; text-decoration: none; color: inherit; }}
-.conversation-name {{ font-weight: 700; color: #0f172a; }}
-.conversation-preview {{ color: #64748b; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }}
-.conversation-meta {{ font-size: 11px; color: #94a3b8; }}
-.chat-body {{ padding: 20px; background: #f8fafc; }}
-.chat-bubble {{ max-width: 75%; padding: 10px 14px; border-radius: 16px; margin-bottom: 12px; font-size: 14px; line-height: 1.5; word-break: break-word; }}
-.chat-bubble a {{ color: inherit; text-decoration: underline; word-break: break-all; }}
-.chat-bubble.mine {{ margin-left: auto; background: #3376cd; color: #fff; border-bottom-right-radius: 4px; }}
-.chat-bubble.theirs {{ margin-right: auto; background: #fff; color: #0f172a; border: 1px solid #e2e8f0; border-bottom-left-radius: 4px; }}
-.chat-bubble.product-context {{ border: 1px solid rgba(51, 118, 205, 0.35); background: #eef6ff; color: #0f172a; }}
-.chat-bubble.mine.product-context {{ background: #1d4f9c; color: #fff; border-color: transparent; }}
-.chat-product-banner {{ display: flex; align-items: center; gap: 12px; margin: 12px 16px 0; padding: 12px 14px; border-radius: 12px; background: #eef6ff; border: 1px solid #cfe0f5; }}
-.chat-product-banner a {{ font-weight: 700; color: #1d4f9c; }}
-.chat-time {{ font-size: 11px; opacity: 0.75; margin-top: 4px; }}
-.chat-compose {{ padding: 12px 16px 16px; }}
-.chat-compose textarea.form-control {{ min-height: 72px; resize: vertical; }}
-.chat-empty {{ height: 100%; display: flex; align-items: center; justify-content: center; flex-direction: column; color: #64748b; text-align: center; padding: 40px; }}
-</style>
-<h3>Messages <i class="fas fa-comments"></i></h3>
-<hr>
+<h1>Messages</h1>
 {_alert(_text(req.args.get("notice")), _text(req.args.get("error")))}
-<div class="row messages-wrapper">
-<div class="col-lg-4 mb-3 mb-lg-0">
+<div class="row messages-wrapper" data-chat="{chat_state}">
+<div class="col-lg-4 col-list mb-3 mb-lg-0">
 <div class="conversations-panel">
 <div class="conversations-header">
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -304,7 +283,7 @@ def inbox(req) -> Response:
 <div class="conversation-list">{conversation_list}</div>
 </div>
 </div>
-<div class="col-lg-8"><div class="chat-panel">{chat_panel}</div></div>
+<div class="col-lg-8 col-thread"><div class="chat-panel">{chat_panel}</div></div>
 </div>
 """
     return _page("Messages", body, wide=True)

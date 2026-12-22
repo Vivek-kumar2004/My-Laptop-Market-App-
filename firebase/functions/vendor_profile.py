@@ -95,12 +95,12 @@ def _form(req, vendor: dict, notice: str = "", error: str = "") -> str:
 </div>
 </div>"""
     return f"""
-<div class="d-flex align-items-center justify-content-between mb-3">
+<div class="section-head">
 <div>
-<h3 class="mb-1">My Profile / Shop Branding</h3>
-<p class="text-muted mb-0">Upload your shop logo — it will appear in the sidebar and wherever your name shows.</p>
+<h1>Profile</h1>
+<p class="text-muted mb-0">Your shop logo appears in the sidebar and wherever your name shows.</p>
 </div>
-<a href="/api/vendor/dashboard" class="btn btn-secondary btn-sm"><i class="fas fa-arrow-left"></i> Dashboard</a>
+<a href="/api/vendor/dashboard" class="btn btn-secondary btn-sm">Home</a>
 </div>
 {alert}
 <div class="row">
@@ -303,9 +303,9 @@ def verification_form(req, vendor: dict, notice: str = "", error: str = "") -> s
             'style="max-height:180px;border-radius:12px;object-fit:cover;">'
         )
     return f"""
-<div class="d-flex align-items-center justify-content-between mb-3">
-<h3 class="mb-0">Seller Verification</h3>
-<a href="/api/vendor/dashboard" class="btn btn-secondary btn-sm"><i class="fas fa-arrow-left"></i> Dashboard</a>
+<div class="section-head">
+<h1>Seller verification</h1>
+<a href="/api/vendor/dashboard" class="btn btn-secondary btn-sm">Home</a>
 </div>
 {alert}
 <div class="row">
@@ -313,7 +313,7 @@ def verification_form(req, vendor: dict, notice: str = "", error: str = "") -> s
 <div class="card"><div class="card-body text-center">
 <i class="fas {icon}" style="font-size:48px;"></i>
 <h4 class="mt-3 mb-2">{heading}</h4>
-<p class="text-muted mb-2">Verified tab active GSTIN save hote hi lag jata hai.</p>
+<p class="text-muted mb-2">The verified stamp is added when an active GSTIN is saved.</p>
 {stamp}
 </div></div>
 <div class="card"><div class="card-body">

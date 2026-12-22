@@ -109,33 +109,28 @@ def _card(row: dict, viewer: int, sheets: set[int]) -> str:
             '<i class="fas fa-comment-dots mr-2"></i> Message Vendor</a>'
         )
     return f"""
-<div class="jd-card mb-4" data-product-url="{detail}" role="link" tabindex="0">
-<div class="card-body p-4"><div class="row">
-<div class="col-lg-4">
-<div class="image-wrapper">
+<article class="card jd-card" data-product-url="{detail}">
+<div class="card-body">
+<div>
 <a href="{detail}" target="_blank" rel="noopener"><img src="{main}" class="jd-main-image" alt=""></a>
-<div class="image-overlay">
-<span class="shop-badge">{seller}{shop}{stamp}</span>
-<span class="shop-badge1"><i class="fas fa-map-marker-alt"></i> {location}</span>
-</div>
-</div>
 <div class="thumb-wrapper">{thumbs}</div>
 </div>
-<div class="col-lg-5">
-<div class="product-title"><a href="{detail}" target="_blank" rel="noopener">{name}</a></div>
-<div class="product-desc">{description}</div>
+<div>
+<h2 class="product-title"><a href="{detail}" target="_blank" rel="noopener">{name}</a></h2>
+<p class="product-desc">{description}</p>
 <div class="info-box">
-<div class="info-item"><div class="info-label">Price</div><div class="info-value">Rs {price}</div></div>
+<div class="info-item"><div class="info-label">Price</div><div class="info-value">₹ {price}</div></div>
 <div class="info-item"><div class="info-label">Availability</div><div class="info-value">{html.escape(stock_text)}</div></div>
 </div>
-<a href="{detail}" target="_blank" rel="noopener" class="btn btn-outline-primary mt-4 view-btn"><i class="fas fa-eye mr-2"></i> View Full Details</a>
+<p class="shop-line">{seller}{shop}{stamp} · {location}</p>
+<a href="{detail}" target="_blank" rel="noopener" class="btn btn-outline-primary">View lot</a>
 </div>
-<div class="col-lg-3"><div class="right-panel">
+<div class="right-panel">
 {video}{call}{sheet}{message}
-<div class="text-center mb-3"><span class="{stock_class}">{html.escape(stock_text)}</span></div>
-<div class="text-center"><span class="status-active"><i class="fas fa-check-circle mr-1"></i> Active</span></div>
-</div></div>
-</div></div></div>
+<span class="{stock_class}">{html.escape(stock_text)}</span>
+</div>
+</div>
+</article>
 """
 
 
@@ -166,53 +161,13 @@ def search_page(req) -> Response:
             "<p>There are no active products in the marketplace right now.</p></div>"
         )
     body = f"""
-<style>
-.search-card {{ border: none; border-radius: 22px; background: linear-gradient(135deg, #0f172a, #1e293b); box-shadow: 0 10px 35px rgba(0,0,0,.12); }}
-.search-title {{ font-size: 34px; font-weight: 800; color: #fff; margin-bottom: 10px; }}
-.search-sub {{ color: #cbd5e1; font-size: 15px; }}
-.search-box {{ height: 58px; border-radius: 14px; border: none; padding-left: 20px; }}
-.search-btn {{ height: 58px; border-radius: 14px; font-weight: 700; background: #ff6b00; border: none; color: #fff; }}
-.search-btn:hover {{ background: #e85f00; color: #fff; }}
-.jd-card {{ border: none; border-radius: 24px; overflow: hidden; background: #fff; box-shadow: 0 6px 30px rgba(15,23,42,.07); cursor: pointer; }}
-.jd-card:hover {{ transform: translateY(-4px); box-shadow: 0 12px 40px rgba(0,0,0,.14); }}
-.image-wrapper {{ position: relative; overflow: hidden; border-radius: 18px; }}
-.jd-main-image {{ width: 100%; height: 320px; object-fit: cover; }}
-.image-overlay {{ display: flex; position: absolute; bottom: 0; left: 0; right: 0; padding: 18px; background: linear-gradient(to top, rgba(0,0,0,.7), transparent); justify-content: space-between; gap: 8px; }}
-.shop-badge, .shop-badge1 {{ background: #fff; color: #111; font-size: 13px; padding: 6px 14px; border-radius: 40px; font-weight: 700; }}
-.thumb-wrapper {{ display: flex; flex-wrap: wrap; margin-top: 15px; }}
-.jd-thumb {{ width: 72px; height: 72px; object-fit: cover; border-radius: 14px; margin: 0 10px 10px 0; border: 3px solid #fff; }}
-.product-title {{ font-size: 28px; font-weight: 800; color: #111827; line-height: 1.3; }}
-.product-title a {{ color: inherit; }}
-.product-desc {{ color: #64748b; margin-top: 8px; }}
-.info-box {{ display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }}
-.info-item {{ background: #f8fafc; border-radius: 14px; padding: 14px 18px; min-width: 130px; border: 1px solid #e2e8f0; }}
-.info-label {{ font-size: 12px; color: #64748b; }}
-.info-value {{ font-size: 15px; font-weight: 700; }}
-.right-panel {{ background: #f8fafc; border-radius: 20px; padding: 18px; border: 1px solid #e2e8f0; }}
-.call-btn, .youtube-btn {{ height: 52px; border-radius: 14px; font-weight: 700; }}
-.youtube-btn {{ background: #ff0000; color: #fff; border: none; }}
-.stock-badge, .status-active {{ border-radius: 40px; padding: 10px 18px; display: inline-block; font-weight: 700; color: #fff; }}
-.stock-badge {{ background: #2563eb; }}
-.stock-badge.out-stock {{ background: #ef4444; }}
-.status-active {{ background: #16a34a; }}
-.empty-box {{ background: #fff; padding: 70px 20px; border-radius: 22px; text-align: center; }}
-.empty-box i {{ font-size: 70px; color: #94a3b8; }}
-@media (max-width: 768px) {{ .search-title {{ font-size: 26px; }} .product-title {{ font-size: 22px; }} .jd-main-image {{ height: 240px; }} }}
-</style>
-<div class="card search-card mb-4"><div class="card-body p-4 p-md-5"><div class="row align-items-center">
-<div class="col-md-6 mb-4 mb-md-0">
-<div class="search-title">Discover Best Vendor Products</div>
-<div class="search-sub">Search products, explore images, videos and connect directly with vendors instantly.</div>
-</div>
-<div class="col-md-6">
-<form class="adminlte-form" method="get" action="/api/vendor/search_products">
-<div class="row">
-<div class="col-md-8 mb-2"><input type="text" name="search" class="form-control search-box" placeholder="Search Product..." value="{html.escape(term)}"></div>
-<div class="col-md-4 mb-2"><button type="submit" class="btn btn-block search-btn"><i class="fas fa-search mr-2"></i> Search</button></div>
-</div>
+<div class="market-head">
+<p class="kicker">Available stock</p>
+<h1>Market</h1>
+<form class="page-search" method="get" action="/api/vendor/search_products">
+<input type="search" name="search" value="{html.escape(term)}" placeholder="Search laptops, brand, CPU, city" aria-label="Search stock">
 </form>
 </div>
-</div></div></div>
 {results}
 <div class="modal fade" id="videoModal" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content" style="background:transparent;border:none;"><div class="modal-body p-0">
 <button type="button" class="close text-white" onclick="closeVideoModal()" style="position:absolute;right:8px;top:8px;z-index:2;font-size:32px;">&times;</button>
@@ -223,12 +178,12 @@ function playYouTubeVideo(videoId) {{
   if (!videoId) return;
   document.getElementById("youtubePlayer").src = "https://www.youtube.com/embed/" + videoId + "?autoplay=1&rel=0";
   var modal = document.getElementById("videoModal");
-  if (window.jQuery) jQuery(modal).modal("show");
+  if (modal) modal.classList.add("show");
 }}
 function closeVideoModal() {{
   var modal = document.getElementById("videoModal");
   document.getElementById("youtubePlayer").src = "";
-  if (window.jQuery) jQuery(modal).modal("hide");
+  if (modal) modal.classList.remove("show");
 }}
 function clearSearch() {{ window.location.href = "/api/vendor/search_products"; }}
 document.querySelectorAll(".jd-card[data-product-url]").forEach(function (card) {{

@@ -75,12 +75,12 @@ def _page(vendor: dict, source: str, error: str = "") -> Response:
         if days > 0:
             status = (
                 "<div class='subscription-status'><strong>Current Subscription</strong><br>"
-                f"Active till: <b>{html.escape(end.strftime('%d %b %Y'))}</b> ({days} din baaki)</div>"
+                f"Active till: <b>{html.escape(end.strftime('%d %b %Y'))}</b> ({days} days left)</div>"
             )
         else:
             status = (
                 "<div class='subscription-status subscription-expired'><strong>Subscription Expired</strong><br>"
-                "Aapke products hide hain. Renew karo activate karne ke liye.</div>"
+                "Your products are hidden until you renew.</div>"
             )
     title = "Renew Subscription" if renewal else "Activate Subscription"
     button = f"Renew — ₹{price}" if renewal else f"Subscribe Now — ₹{price}"
@@ -89,26 +89,25 @@ def _page(vendor: dict, source: str, error: str = "") -> Response:
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Activate Subscription — MyLaptopMarket</title>
 <style>
-body{{background:#f4f6f9;font-family:Arial,Helvetica,sans-serif;color:#222}}
-.subscription-box{{max-width:480px;margin:60px auto}}
-.plan-card{{border:2px solid #007bff;border-radius:12px;padding:30px;text-align:center;background:#fff}}
-.price-tag{{font-size:3rem;font-weight:bold;color:#007bff}}
-.price-tag small{{font-size:1rem;color:#666}}
-.feature-list{{list-style:none;padding:0;margin:20px 0}}
-.feature-list li{{padding:6px 0;color:#444}}
-.feature-list li::before{{content:"✅ "}}
-.subscription-status{{border-left:4px solid #28a745;background:#f0fff4;padding:12px 16px;border-radius:6px;margin-bottom:20px}}
-.subscription-expired{{border-left-color:#dc3545;background:#fff5f5}}
-.alert{{background:#fff5f5;color:#991b1b;border:1px solid #fca5a5;padding:10px 12px;border-radius:6px;margin-bottom:16px}}
-button{{background:#007bff;color:#fff;border:0;border-radius:6px;padding:12px 16px;font-size:16px;width:100%;cursor:pointer}}
-.muted{{color:#666}} a{{color:#666}}
+body{{margin:0;background:#F5F8FC;font-family:ui-sans-serif,system-ui,sans-serif;color:#172033}}
+.subscription-box{{max-width:440px;margin:32px auto;padding:16px}}
+.plan-card{{border:1px solid #E0E6E9;border-radius:16px;padding:24px;background:#fff}}
+.price-tag{{font-size:40px;font-weight:650;color:#172033;font-variant-numeric:tabular-nums}}
+.price-tag small{{font-size:14px;color:#4E5D6C;font-weight:500}}
+.feature-list{{list-style:none;padding:0;margin:16px 0}}
+.feature-list li{{padding:6px 0;color:#172033}}
+.subscription-status{{background:#E8F6EE;color:#146C3A;padding:12px 14px;border-radius:12px;margin-bottom:16px}}
+.subscription-expired{{background:#FFF4E5;color:#7A4A00}}
+.alert{{background:#FFF1F0;color:#B42318;padding:10px 12px;border-radius:12px;margin-bottom:16px}}
+button{{background:#0767D8;color:#fff;border:0;border-radius:22px;padding:12px 16px;font-size:16px;width:100%;cursor:pointer;font-weight:650}}
+.muted{{color:#4E5D6C}} a{{color:#0767D8}}
 </style></head>
 <body><div class="subscription-box">
 <div style="text-align:center"><h2><b>MyLaptop</b>Market</h2><p class="muted">Vendor Subscription</p></div>
 {alert}{status}
-<div class="plan-card"><h4>{title}</h4><p class="muted">Apni dukaan online rakhein</p>
-<div class="price-tag">₹{price} <small>/30 din</small></div>
-<ul class="feature-list"><li>Unlimited Products List</li><li>Mobile App me Visibility</li><li>30 Din Ki Guarantee</li><li>Auto-renewal Option</li></ul>
+<div class="plan-card"><h1>{title}</h1><p class="muted">Keep your shop visible to buyers.</p>
+<div class="price-tag">₹{price} <small>/ 30 days</small></div>
+<ul class="feature-list"><li>Unlimited product listings</li><li>Visible in the mobile app</li><li>30 days</li><li>Renew from this page</li></ul>
 <button id="rzp-button">{button}</button>
 <p class="muted">Secured by Razorpay | UPI, Card, NetBanking accepted</p></div>
 </div>
@@ -143,7 +142,7 @@ document.getElementById('rzp-button').onclick = function(e) {{
       description: 'Vendor Subscription — 30 Days',
       order_id: data.order_id,
       prefill: {{name: {json.dumps(shop)}, contact: {json.dumps(mobile)}}},
-      theme: {{color: '#007bff'}},
+      theme: {{color: '#0767D8'}},
       handler: function(response) {{
         document.getElementById('razorpay_order_id').value = response.razorpay_order_id;
         document.getElementById('razorpay_payment_id').value = response.razorpay_payment_id;
@@ -320,7 +319,7 @@ def verify(req) -> Response:
     if source == "app":
         return app_success(vendor_id=int(vendor_raw), until=until)
     return Response(
-        f"Subscription activate ho gayi! Valid till: {until}",
+        f"Subscription is active. Valid till: {until}",
         mimetype="text/html",
     )
 
@@ -338,13 +337,13 @@ def app_success(req=None, vendor_id: int = 0, until: str = "") -> Response:
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Payment Successful — MyLaptopMarket</title>
 <style>
-body{{background:#f4f6f9;font-family:Arial,Helvetica,sans-serif}}
-.box{{max-width:420px;margin:80px auto;background:#fff;border-radius:16px;padding:32px 24px;text-align:center}}
-.ok{{font-size:56px}} .btn{{display:inline-block;margin-top:18px;background:#2563eb;color:#fff;padding:12px 22px;border-radius:10px;font-weight:700;text-decoration:none}}
-.hint{{color:#64748b;font-size:14px;margin-top:14px}}
-</style></head><body><div class="box"><div class="ok">✅</div>
-<h3>Payment successful</h3><p>Aapki subscription activate ho gayi hai.</p>{until_html}
+body{{margin:0;background:#F5F8FC;font-family:ui-sans-serif,system-ui,sans-serif;color:#172033}}
+.box{{max-width:420px;margin:48px auto;background:#fff;border:1px solid #E0E6E9;border-radius:16px;padding:32px 24px;text-align:center}}
+.btn{{display:inline-block;margin-top:18px;background:#0767D8;color:#fff;padding:12px 22px;border-radius:22px;font-weight:650;text-decoration:none}}
+.hint{{color:#4E5D6C;font-size:14px;margin-top:14px}}
+</style></head><body><div class="box">
+<h1>Payment successful</h1><p>Your subscription is active.</p>{until_html}
 <a class="btn" id="openApp" href="{html.escape(link)}">Open MyLaptopMarket App</a>
-<p class="hint">Agar app auto-open na ho, pehle browser band karke app kholo,<br>phir <b>Seller Verification → Refresh Status</b> dabao.</p>
+<p class="hint">If the app does not open, close this browser tab, open the app, then tap Seller verification and Refresh status.</p>
 </div><script>setTimeout(function(){{window.location.href={json.dumps(link)};}},600);</script></body></html>"""
     return Response(page, mimetype="text/html")

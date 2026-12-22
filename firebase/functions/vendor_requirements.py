@@ -154,9 +154,9 @@ def board(req) -> Response:
     )
     mine_items = "".join(posts) or '<li class="list-group-item text-muted">You have not posted any requirements.</li>'
     body = f"""
-<div class="d-flex justify-content-between align-items-center mb-3">
-<h3 class="mb-0">Requirements</h3>
-<a href="/api/vendor/requirements/create" class="btn btn-primary"><i class="fas fa-plus"></i> Post Requirement</a>
+<div class="section-head">
+<h1>Requirements</h1>
+<a href="/api/vendor/requirements/create" class="btn btn-primary">Post requirement</a>
 </div>
 {_alert(_text(req.args.get("notice")), _text(req.args.get("error")))}
 <p class="text-muted">Similar product needs are grouped into one card (same brand/series/model). Different models stay separate.</p>
@@ -188,8 +188,8 @@ def _create_form(req, error: str = "") -> str:
     quantity = _text(req.form.get("quantity") if req.form else "")
     description = _text(req.form.get("description") if req.form else "")
     return f"""
-<div class="d-flex justify-content-between align-items-center mb-3">
-<h3 class="mb-0">Post Requirement</h3>
+<div class="section-head">
+<h1>Post requirement</h1>
 <a href="/api/vendor/requirements" class="btn btn-secondary">Back to board</a>
 </div>
 {_alert(error=error)}

@@ -70,13 +70,12 @@ def invoice_list(req) -> Response:
             '<i class="fas fa-file-invoice"></i> View / Download</a></td>'
             "</tr>"
         )
-    table = "".join(body_rows) or '<tr><td colspan="5" class="text-center">No invoices found.</td></tr>'
+    table = "".join(body_rows) or '<tr><td colspan="5">No invoices yet.</td></tr>'
     body = f"""
-<h3>My Invoices 🧾</h3>
-<hr>
+<h1>Invoices</h1>
 <div class="card">
-<div class="card-body table-responsive p-0">
-<table class="table table-hover text-nowrap">
+<div class="card-body table-scroll">
+<table>
 <thead><tr>
 <th>Invoice #</th><th>Date</th><th>Amount</th><th>Payment ID</th><th>Action</th>
 </tr></thead>

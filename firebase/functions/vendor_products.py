@@ -9,7 +9,7 @@ from flask import Response
 from price_lot import stock_date_of
 from products_write import CATEGORIES, _delete_sheet_blob, _delete_stored_image, _file_name, _images_of, _uploads, read_stock_sheet
 from products_write import add_product, delete_stock_sheet, update_product, upload_stock_sheet
-from web_session import ASSET, _page, vendor_session
+from web_session import _page, vendor_session
 
 SITE = "https://mylaptopmarket.com/mylaptop"
 
@@ -120,20 +120,21 @@ def product_list(req) -> Response:
             "onclick=\"return confirm('Are you sure you want to delete this product?')\">Delete</a></td>"
             "</tr>"
         )
-    table = "".join(body_rows) or '<tr><td colspan="8" class="text-center">No products found. Add your first product.</td></tr>'
+    table = "".join(body_rows) or (
+        '<tr><td colspan="8">No lots yet. <a href="/api/vendor/add_product">Sell stock</a></td></tr>'
+    )
     body = f"""
-<link rel="stylesheet" href="{ASSET}/plugins/datatables-bs4/css/dataTables.bootstrap4.min.css">
-<div class="row mb-2">
-<div class="col-sm-6"><h1>Product List</h1></div>
-<div class="col-sm-6 text-right">
-<a href="/api/vendor/add_product" class="btn btn-primary"><i class="fas fa-plus"></i> Add Product</a>
-</div>
+<div class="section-head">
+<h1>My lots</h1>
+<a href="/api/vendor/add_product" class="btn btn-primary">Sell stock</a>
 </div>
 {_alert(notice, error)}
+<label class="page-search" style="margin-bottom:12px;">
+<input id="lotFilter" type="search" placeholder="Filter your lots" aria-label="Filter your lots">
+</label>
 <div class="card">
-<div class="card-header"><h3 class="card-title">Your Products</h3></div>
-<div class="card-body table-responsive">
-<table id="vendorTable" class="table table-bordered table-striped">
+<div class="card-body table-scroll">
+<table id="vendorTable">
 <thead><tr>
 <th>S.No</th><th>Product</th><th>Category</th><th>Stock</th><th>Price</th><th>Status</th><th>Images</th><th>Actions</th>
 </tr></thead>
@@ -142,20 +143,14 @@ def product_list(req) -> Response:
 </div>
 </div>
 """
-    scripts = f"""
-<script src="{ASSET}/plugins/datatables/jquery.dataTables.min.js"></script>
-<script src="{ASSET}/plugins/datatables-bs4/js/dataTables.bootstrap4.min.js"></script>
+    scripts = """
 <script>
-$(function () {{
-  if ($.fn.DataTable) {{
-    $("#vendorTable").DataTable({{
-      responsive: false,
-      autoWidth: false,
-      pageLength: 10,
-      order: []
-    }});
-  }}
-}});
+document.getElementById("lotFilter").addEventListener("input", function () {
+  var query = this.value.toLowerCase();
+  document.querySelectorAll("#vendorTable tbody tr").forEach(function (row) {
+    row.hidden = query !== "" && row.textContent.toLowerCase().indexOf(query) < 0;
+  });
+});
 </script>
 """
     return _page("Product List", body, wide=True, extra_scripts=scripts)
@@ -345,11 +340,9 @@ def _product_form(req, product: dict | None, notice: str = "", error: str = "") 
     inactive = " selected" if status == "0" else ""
     submit = "Update Product" if editing else "Save Product"
     return f"""
-<div class="row mb-2">
-<div class="col-sm-6"><h1>{heading}</h1></div>
-<div class="col-sm-6 text-right">
-<a href="/api/vendor/product_list" class="btn btn-secondary"><i class="fas fa-list"></i> Product List</a>
-</div>
+<div class="section-head">
+<h1>{heading}</h1>
+<a href="/api/vendor/product_list" class="btn btn-secondary">My lots</a>
 </div>
 {_alert(notice, error)}
 <div class="card card-primary">
@@ -615,16 +608,16 @@ def stock_sheet_page(req, product_id: int) -> Response:
     truncated = "<p>Showing the first rows and columns only.</p>" if payload.get("truncated") else ""
     body = f"""
 {back}
-<h2>Stock sheet</h2>
+<h1>Stock sheet</h1>
 <h3>{html.escape(name or "Listing")}</h3>
 <p><b>My Laptop Market</b></p>
 {f"<p>{html.escape(original)}</p>" if original else ""}
 <p>{html.escape(note)}</p>
 {truncated}
-<table>
+<div class="table-scroll"><table>
 <tr>{head}</tr>
 {"".join(body_rows)}
-</table>
+</table></div>
 """
     return _page("Stock sheet", body, wide=True)
 
