@@ -196,6 +196,13 @@ def _deactivate(vendor: dict) -> None:
     vendor["status"] = 0
 
 
+def _blocked_application(vendor: dict) -> bool:
+    app_status = _text(vendor.get("application_status")).strip().lower()
+    if app_status in {"rejected", "suspended", "deactivated"}:
+        return True
+    return int(vendor.get("login_disabled") or 0) == 1
+
+
 def _finish_login(vendor: dict) -> dict:
     today = date.today()
     if _expired(vendor, today):
@@ -208,7 +215,7 @@ def _finish_login(vendor: dict) -> dict:
             "vendor": vendor_payload(vendor),
         }
 
-    if int(vendor.get("status") or 0) != 1:
+    if _blocked_application(vendor) or int(vendor.get("status") or 0) != 1:
         return {
             "success": False,
             "code": "account_inactive",
@@ -343,6 +350,8 @@ def login_with_firebase(id_token: str, defer_create: bool = False) -> dict:
             "vendor": vendor_payload(vendor),
         }
     _link_firebase_uid(vendor, uid)
+    if _blocked_application(vendor):
+        return _finish_login(vendor)
     if profile_incomplete(vendor):
         return {
             "success": True,
@@ -408,6 +417,8 @@ def consume_app_handoff(code: str) -> dict:
     vendor = _vendor_by_id(int(data.get("vendor_id") or 0))
     if vendor is None:
         return {"success": False, "message": "Sign in with Google again."}
+    if _blocked_application(vendor):
+        return _finish_login(vendor)
     if profile_incomplete(vendor):
         return {
             "success": True,

@@ -249,6 +249,77 @@ class DealerAutoActivationTests(unittest.TestCase):
         self.assertIn("mlm_vendor=", resp.headers.get("Set-Cookie", ""))
         self.assertEqual(len(self.db._collections.get("vendor_sessions", {})), 1)
 
+    def test_blocked_incomplete_google_dealer_cannot_complete_profile_or_login(self):
+        for app_state in ("rejected", "suspended", "deactivated"):
+            self.db._collections.setdefault("vendors", {})["60"] = {
+                "id": 60,
+                "username": "blocked_google",
+                "shop_name": "",
+                "email": "blocked@example.com",
+                "mobile": "",
+                "status": 0,
+                "application_status": app_state,
+                "profile_complete": False,
+                "auth_provider": "google",
+            }
+            with (
+                mock.patch("accounts.firestore.client", return_value=self.db),
+                mock.patch("auth.firestore.client", return_value=self.db),
+                mock.patch("feature_flags.SHOW_VENDOR_OTP", False),
+                mock.patch(
+                    "auth.firebase_auth.verify_id_token",
+                    return_value={
+                        "uid": "uid-60",
+                        "email": "blocked@example.com",
+                        "name": "Blocked User",
+                        "firebase": {"sign_in_provider": "google.com"},
+                    },
+                ),
+            ):
+                google_res = auth.login_with_firebase("fake-token")
+                self.assertFalse(google_res["success"], msg=app_state)
+                self.assertEqual(google_res["code"], "account_inactive", msg=app_state)
+
+                complete_res = accounts.complete_google_profile(
+                    60,
+                    {
+                        "shop_name": "Try Bypass Shop",
+                        "username": "trybypass",
+                        "city": "Pune",
+                        "state": "Maharashtra",
+                        "mobile": "9876500000",
+                    },
+                )
+                self.assertFalse(complete_res["success"], msg=app_state)
+                self.assertEqual(complete_res["code"], "account_inactive", msg=app_state)
+                self.assertEqual(self.db._collections["vendors"]["60"]["status"], 0)
+
+    def test_register_respects_show_vendor_payment_flag(self):
+        with (
+            mock.patch("accounts.firestore.client", return_value=self.db),
+            mock.patch("accounts._next_vendor_id", return_value=104),
+            mock.patch("accounts.hold_vendor_keys", return_value=None),
+            mock.patch("feature_flags.SHOW_VENDOR_OTP", False),
+            mock.patch("subscription.SHOW_VENDOR_PAYMENT", True),
+            mock.patch("admin_notify.notify_registration"),
+        ):
+            reg = accounts.register(
+                {
+                    "shop_name": "Paid Gate Laptops",
+                    "username": "paidgatelaptops",
+                    "city": "Surat",
+                    "state": "Gujarat",
+                    "mobile": "9876543299",
+                    "email": "paidgate@example.com",
+                    "password": "secretpassword",
+                }
+            )
+            self.assertTrue(reg["success"])
+            stored = self.db._collections["vendors"]["104"]
+            self.assertEqual(stored["status"], 0)
+            self.assertEqual(stored["application_status"], "pending")
+            self.assertIsNone(stored["approved_at"])
+
 
 if __name__ == "__main__":
     unittest.main()

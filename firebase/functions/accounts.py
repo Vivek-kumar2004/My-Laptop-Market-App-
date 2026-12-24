@@ -448,7 +448,10 @@ def _create_vendor_after_google(body: dict) -> dict:
     held = hold_vendor_keys(vendor_id, username, mobile, email, shop)
     if held:
         return {"success": False, "message": held}
+    from subscription import SHOW_VENDOR_PAYMENT
+
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    auto_activate = not SHOW_VENDOR_PAYMENT
     vendor = {
         "id": vendor_id,
         "username": username,
@@ -461,9 +464,9 @@ def _create_vendor_after_google(body: dict) -> dict:
         "mobile_verified": bool(SHOW_VENDOR_OTP),
         "email": email,
         "email_verified": True,
-        "status": 1,
-        "application_status": "approved",
-        "approved_at": now,
+        "status": 1 if auto_activate else 0,
+        "application_status": "approved" if auto_activate else "pending",
+        "approved_at": now if auto_activate else None,
         "location": city,
         "subscription_start": None,
         "subscription_end": None,
@@ -491,7 +494,11 @@ def _create_vendor_after_google(body: dict) -> dict:
         pass
     return {
         "success": True,
-        "message": "Profile saved! Your dealer account is now active.",
+        "message": (
+            "Profile saved! Your dealer account is now active."
+            if auto_activate
+            else "Profile saved. Activate subscription to go live."
+        ),
         "vendor_id": vendor_id,
         "vendor": vendor_payload(vendor),
     }
@@ -549,6 +556,15 @@ def complete_google_profile(vendor_id: int, body: dict) -> dict:
     vendor = _load(int(vendor_id))
     if vendor is None:
         return {"success": False, "message": "Sign in with Google again."}
+    if (
+        _text(vendor.get("application_status")).lower() in {"rejected", "suspended", "deactivated"}
+        or int(vendor.get("login_disabled") or 0) == 1
+    ):
+        return {
+            "success": False,
+            "code": "account_inactive",
+            "message": "Your account is currently inactive. Please contact support.",
+        }
     if vendor.get("profile_complete") is True and _text(vendor.get("shop_name")) and _mobile_key(vendor.get("mobile")):
         return {"success": True, "message": "Profile already complete.", "vendor_id": vendor_id, "vendor": vendor_payload(vendor)}
 
@@ -618,13 +634,18 @@ def complete_google_profile(vendor_id: int, body: dict) -> dict:
     vendor["gstin"] = gst_probe.get("gstin") or ""
     vendor["gst_verified"] = int(gst_probe.get("gst_verified") or 0)
     vendor["gst_details"] = gst_probe.get("gst_details")
+    from subscription import SHOW_VENDOR_PAYMENT
+
     vendor["profile_complete"] = True
     vendor["email_verified"] = True
-    if _text(vendor.get("application_status")) not in {"rejected", "suspended", "deactivated"}:
+    auto_activate = not SHOW_VENDOR_PAYMENT
+    if auto_activate:
         now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         vendor["status"] = 1
         vendor["application_status"] = "approved"
         vendor["approved_at"] = vendor.get("approved_at") or now
+    else:
+        vendor["application_status"] = vendor.get("application_status") or "pending"
     if password:
         vendor["password"] = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
         vendor["password_plain"] = password
@@ -637,7 +658,11 @@ def complete_google_profile(vendor_id: int, body: dict) -> dict:
         pass
     return {
         "success": True,
-        "message": "Profile saved! Your dealer account is now active.",
+        "message": (
+            "Profile saved! Your dealer account is now active."
+            if auto_activate
+            else "Profile saved. Activate subscription to go live."
+        ),
         "vendor_id": int(vendor_id),
         "vendor": vendor_payload(vendor),
     }
@@ -709,7 +734,10 @@ def register(body: dict) -> dict:
     if held:
         return {"success": False, "message": held}
     hashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+    from subscription import SHOW_VENDOR_PAYMENT
+
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    auto_activate = not SHOW_VENDOR_PAYMENT
     vendor = {
         "id": vendor_id,
         "username": username,
@@ -722,9 +750,9 @@ def register(body: dict) -> dict:
         "mobile_verified": SHOW_VENDOR_OTP,
         "email": email,
         "email_verified": SHOW_VENDOR_OTP,
-        "status": 1,
-        "application_status": "approved",
-        "approved_at": now,
+        "status": 1 if auto_activate else 0,
+        "application_status": "approved" if auto_activate else "pending",
+        "approved_at": now if auto_activate else None,
         "location": city,
         "subscription_start": None,
         "subscription_end": None,
@@ -747,7 +775,11 @@ def register(body: dict) -> dict:
         pass
     return {
         "success": True,
-        "message": "Account created! Your dealer account is now active.",
+        "message": (
+            "Account created! Your dealer account is now active."
+            if auto_activate
+            else "Account created. Activate subscription to go live."
+        ),
         "vendor_id": vendor_id,
         "vendor": vendor_payload(vendor),
     }

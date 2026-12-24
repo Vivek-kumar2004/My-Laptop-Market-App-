@@ -324,7 +324,21 @@ class ApiAuthRepository {
                 setBody(request)
             }.body()
             if (response.success && response.vendor != null) {
-                Result.success(response.vendor.toSession(daysLeft = 0))
+                val session = response.vendor.toSession(daysLeft = 0)
+                if (SHOW_VENDOR_PAYMENT && !session.isVerified) {
+                    Result.failure(
+                        AuthPendingException(
+                            message = response.message ?: "Activate subscription to go live.",
+                            pending = AuthPending(
+                                vendorId = session.id,
+                                code = "pending_payment",
+                                message = response.message ?: "Activate subscription to go live."
+                            )
+                        )
+                    )
+                } else {
+                    Result.success(session)
+                }
             } else if (response.success && response.vendor_id != null) {
                 getVendorStatus(response.vendor_id)
             } else {
@@ -343,7 +357,21 @@ class ApiAuthRepository {
             }.body()
 
             if (response.success && response.vendor != null) {
-                Result.success(response.vendor.toSession(daysLeft = 0))
+                val session = response.vendor.toSession(daysLeft = 0)
+                if (SHOW_VENDOR_PAYMENT && !session.isVerified) {
+                    Result.failure(
+                        AuthPendingException(
+                            message = response.message ?: "Activate subscription to go live.",
+                            pending = AuthPending(
+                                vendorId = session.id,
+                                code = "pending_payment",
+                                message = response.message ?: "Activate subscription to go live."
+                            )
+                        )
+                    )
+                } else {
+                    Result.success(session)
+                }
             } else if (response.success && response.vendor_id != null) {
                 getVendorStatus(response.vendor_id)
             } else {
