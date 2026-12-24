@@ -286,11 +286,7 @@ fun HomeScreen(
                     selected = false,
                     onClick = {
                         scope.launch { drawerState.close() }
-                        when {
-                            session == null -> onLoginClick()
-                            !session!!.isVerified -> onSellerVerificationClick()
-                            else -> onAddProductClick()
-                        }
+                        if (session != null) onAddProductClick() else onLoginClick()
                     },
                     icon = { Icon(Icons.Default.AddCircleOutline, null) },
                     shape = RoundedCornerShape(12.dp),
@@ -302,11 +298,7 @@ fun HomeScreen(
                     selected = false,
                     onClick = {
                         scope.launch { drawerState.close() }
-                        when {
-                            session == null -> onLoginClick()
-                            !session!!.isVerified -> onSellerVerificationClick()
-                            else -> onMyListingsClick()
-                        }
+                        if (session != null) onMyListingsClick() else onLoginClick()
                     },
                     icon = { Icon(Icons.AutoMirrored.Filled.List, null) },
                     shape = RoundedCornerShape(12.dp),

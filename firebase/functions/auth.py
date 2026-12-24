@@ -211,8 +211,8 @@ def _finish_login(vendor: dict) -> dict:
     if int(vendor.get("status") or 0) != 1:
         return {
             "success": False,
-            "code": "pending_verification",
-            "message": "Aapka account pending approval hai. Please subscription activate karein.",
+            "code": "account_inactive",
+            "message": "Your account is currently inactive. Please contact support.",
             "vendor_id": int(vendor.get("id") or 0),
             "vendor": vendor_payload(vendor),
         }
@@ -463,11 +463,11 @@ def vendor_status(vendor_id: str) -> tuple[dict, int]:
     today = date.today()
     verified = int(vendor.get("status") or 0) == 1
     if verified:
-        message = "Seller verified. Subscription active."
-    elif not _text(vendor.get("subscription_start")).strip():
-        message = "Pending verification. Activate subscription to go live."
+        message = "Dealer account is active."
+    elif _expired(vendor, today):
+        message = "Subscription expired. Renew to reactivate your account."
     else:
-        message = "Subscription expired. Renew to get verified again."
+        message = "Account is currently inactive. Contact support for assistance."
     return {
         "success": True,
         "vendor": vendor_payload(vendor),

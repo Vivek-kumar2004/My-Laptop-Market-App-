@@ -586,12 +586,9 @@ def login_auth(req) -> Response:
     password = _field(req, "password")
     result = login(username, password)
     if not result.get("success"):
-        vendor = result.get("vendor") or {}
         vendor_id = int(result.get("vendor_id") or 0)
         message = result.get("message") or "Invalid username or password."
-        if result.get("code") == "pending_verification" and vendor.get("subscription_start"):
-            message = "Aapka account inactive hai."
-        show_id = vendor_id if result.get("code") in {"expired", "pending_verification"} else 0
+        show_id = vendor_id if result.get("code") == "expired" else 0
         return login_page(message, show_id)
     vendor = result.get("vendor") or {}
     response = Response("", status=302)
@@ -968,9 +965,9 @@ def complete_profile_store(req) -> Response:
         response.headers["Location"] = (
             f"/api/subscription/checkout?vendor_id={int(result.get('vendor_id') or 0)}&source=web"
         )
-    else:
-        response.headers["Location"] = "dashboard"
-    return response
+        return response
+    response.headers["Location"] = "dashboard"
+    return attach_vendor_cookie(response, result.get("vendor") or vendor)
 
 
 def _register_values(req) -> dict:
@@ -1056,9 +1053,14 @@ def register_store(req) -> Response:
     response = Response("", status=302)
     if SHOW_VENDOR_PAYMENT:
         response.headers["Location"] = f"/api/subscription/checkout?vendor_id={int(result.get('vendor_id') or 0)}&source=web"
-    else:
-        response.headers["Location"] = "login"
-    return response
+        return response
+    vendor = result.get("vendor") or {
+        "id": int(result.get("vendor_id") or 0),
+        "username": body.get("username"),
+        "shop_name": body.get("shop_name"),
+    }
+    response.headers["Location"] = "dashboard"
+    return attach_vendor_cookie(response, vendor)
 
 
 def forgot_page(email: str = "", error: str = "", success: str = "") -> Response:

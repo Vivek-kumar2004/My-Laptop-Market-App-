@@ -448,6 +448,7 @@ def _create_vendor_after_google(body: dict) -> dict:
     held = hold_vendor_keys(vendor_id, username, mobile, email, shop)
     if held:
         return {"success": False, "message": held}
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     vendor = {
         "id": vendor_id,
         "username": username,
@@ -460,7 +461,9 @@ def _create_vendor_after_google(body: dict) -> dict:
         "mobile_verified": bool(SHOW_VENDOR_OTP),
         "email": email,
         "email_verified": True,
-        "status": 0,
+        "status": 1,
+        "application_status": "approved",
+        "approved_at": now,
         "location": city,
         "subscription_start": None,
         "subscription_end": None,
@@ -473,7 +476,7 @@ def _create_vendor_after_google(body: dict) -> dict:
         "firebase_uid": _text(signup.get("firebase_uid")),
         "auth_provider": "google",
         "profile_complete": True,
-        "created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+        "created_at": now,
     }
     if password:
         vendor["password"] = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
@@ -488,7 +491,7 @@ def _create_vendor_after_google(body: dict) -> dict:
         pass
     return {
         "success": True,
-        "message": "Profile saved. Activate subscription to go live.",
+        "message": "Profile saved! Your dealer account is now active.",
         "vendor_id": vendor_id,
         "vendor": vendor_payload(vendor),
     }
@@ -617,6 +620,11 @@ def complete_google_profile(vendor_id: int, body: dict) -> dict:
     vendor["gst_details"] = gst_probe.get("gst_details")
     vendor["profile_complete"] = True
     vendor["email_verified"] = True
+    if _text(vendor.get("application_status")) not in {"rejected", "suspended", "deactivated"}:
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        vendor["status"] = 1
+        vendor["application_status"] = "approved"
+        vendor["approved_at"] = vendor.get("approved_at") or now
     if password:
         vendor["password"] = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
         vendor["password_plain"] = password
@@ -629,7 +637,7 @@ def complete_google_profile(vendor_id: int, body: dict) -> dict:
         pass
     return {
         "success": True,
-        "message": "Profile saved. Activate subscription to go live.",
+        "message": "Profile saved! Your dealer account is now active.",
         "vendor_id": int(vendor_id),
         "vendor": vendor_payload(vendor),
     }
@@ -701,6 +709,7 @@ def register(body: dict) -> dict:
     if held:
         return {"success": False, "message": held}
     hashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     vendor = {
         "id": vendor_id,
         "username": username,
@@ -713,7 +722,9 @@ def register(body: dict) -> dict:
         "mobile_verified": SHOW_VENDOR_OTP,
         "email": email,
         "email_verified": SHOW_VENDOR_OTP,
-        "status": 0,
+        "status": 1,
+        "application_status": "approved",
+        "approved_at": now,
         "location": city,
         "subscription_start": None,
         "subscription_end": None,
@@ -725,7 +736,7 @@ def register(body: dict) -> dict:
         "admin_warning": "",
         "profile_complete": True,
         "auth_provider": "password",
-        "created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+        "created_at": now,
     }
     firestore.client().collection("vendors").document(str(vendor_id)).set(vendor)
     try:
@@ -736,7 +747,7 @@ def register(body: dict) -> dict:
         pass
     return {
         "success": True,
-        "message": "Account ban gaya! Ab subscription activate karke seller verify karein.",
+        "message": "Account created! Your dealer account is now active.",
         "vendor_id": vendor_id,
         "vendor": vendor_payload(vendor),
     }

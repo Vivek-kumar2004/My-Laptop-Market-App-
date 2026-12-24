@@ -157,6 +157,7 @@ class AuthViewModel(private val repository: ApiAuthRepository) : ViewModel() {
         viewModelScope.launch {
             _isLoading.value = true
             _errorMessage.value = null
+            _loginSuccess.value = false
             _pendingVerification.value = null
 
             val trimmedGst = gstin.trim()
@@ -184,8 +185,9 @@ class AuthViewModel(private val repository: ApiAuthRepository) : ViewModel() {
                     gstin = trimmedGst
                 )
             )
-            result.onSuccess { pending ->
-                _pendingVerification.value = pending
+            result.onSuccess { session ->
+                SessionManager.login(session, promptShopTrust = false)
+                _loginSuccess.value = true
             }.onFailure { error ->
                 _errorMessage.value = error.message ?: "Registration failed"
             }
@@ -208,6 +210,7 @@ class AuthViewModel(private val repository: ApiAuthRepository) : ViewModel() {
         viewModelScope.launch {
             _isLoading.value = true
             _errorMessage.value = null
+            _loginSuccess.value = false
             _pendingVerification.value = null
 
             val trimmedGst = gstin.trim()
@@ -234,8 +237,9 @@ class AuthViewModel(private val repository: ApiAuthRepository) : ViewModel() {
                     gstin = trimmedGst
                 )
             )
-            result.onSuccess { pending ->
-                _pendingVerification.value = pending
+            result.onSuccess { session ->
+                SessionManager.login(session, promptShopTrust = false)
+                _loginSuccess.value = true
             }.onFailure { error ->
                 _errorMessage.value = error.message ?: "Could not save profile"
             }
