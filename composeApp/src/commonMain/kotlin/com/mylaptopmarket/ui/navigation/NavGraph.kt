@@ -225,11 +225,7 @@ fun NavGraph(navController: NavHostController) {
                 }
             }
             TourPlace.Search -> feature("search")
-            TourPlace.Sell -> when {
-                session == null -> feature(Screen.Login.route)
-                !session.isVerified -> feature(Screen.SellerVerification.createRoute())
-                else -> feature(Screen.AddProduct.route)
-            }
+            TourPlace.Sell -> if (session == null) feature(Screen.Login.route) else feature(Screen.AddProduct.route)
             TourPlace.Requirements -> if (session == null) feature(Screen.Login.route) else feature(Screen.Requirements.route)
             TourPlace.Favorites -> feature(Screen.FavoriteDealers.route)
             TourPlace.Listings -> if (session == null) feature(Screen.Login.route) else feature(Screen.MyListings.route)
@@ -328,9 +324,10 @@ fun NavGraph(navController: NavHostController) {
             val viewModel = remember { AuthViewModel(authRepository) }
             RegisterScreen(
                 viewModel = viewModel,
-                onRegistered = { id ->
-                    navController.navigate(Screen.SellerVerification.createRoute(id)) {
-                        popUpTo(Screen.CompleteProfile.route) { inclusive = true }
+                onRegistered = {
+                    navController.navigate(Screen.Home.route) {
+                        popUpTo(Screen.Home.route) { inclusive = true }
+                        launchSingleTop = true
                     }
                 },
                 onLoginClick = { navController.popBackStack() },
@@ -356,9 +353,10 @@ fun NavGraph(navController: NavHostController) {
             val viewModel = remember { AuthViewModel(authRepository) }
             RegisterScreen(
                 viewModel = viewModel,
-                onRegistered = { vendorId ->
-                    navController.navigate(Screen.SellerVerification.createRoute(vendorId)) {
-                        popUpTo(Screen.Register.route) { inclusive = true }
+                onRegistered = {
+                    navController.navigate(Screen.Home.route) {
+                        popUpTo(Screen.Home.route) { inclusive = true }
+                        launchSingleTop = true
                     }
                 },
                 onLoginClick = { navController.popBackStack() },

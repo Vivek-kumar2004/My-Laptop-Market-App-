@@ -54,6 +54,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mylaptopmarket.network.SessionManager
 import com.mylaptopmarket.ui.components.indianStates
 import com.mylaptopmarket.ui.theme.TextPrimary
 import com.mylaptopmarket.util.SHOW_VENDOR_OTP
@@ -96,7 +97,7 @@ fun CompleteProfileScreen(
     val infoMessage by viewModel.infoMessage.collectAsState()
     val otpMobile by viewModel.registerOtpMobile.collectAsState()
     val verifiedMobile by viewModel.verifiedMobile.collectAsState()
-    val pending by viewModel.pendingVerification.collectAsState()
+    val loginSuccess by viewModel.loginSuccess.collectAsState()
     val suggestedUsername by viewModel.suggestedUsername.collectAsState()
     val usernameStatus by viewModel.usernameStatus.collectAsState()
     val gstStatus by viewModel.gstStatus.collectAsState()
@@ -119,11 +120,9 @@ fun CompleteProfileScreen(
     LaunchedEffect(gstin) {
         viewModel.checkGst(gstin)
     }
-    LaunchedEffect(pending) {
-        val id = pending?.vendorId
-        if (id != null && id > 0) {
-            onCompleted(id)
-            viewModel.clearPending()
+    LaunchedEffect(loginSuccess) {
+        if (loginSuccess) {
+            onCompleted(SessionManager.currentSession.value?.id ?: 0)
         }
     }
 

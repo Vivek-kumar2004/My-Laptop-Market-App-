@@ -65,6 +65,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mylaptopmarket.network.SessionManager
 import com.mylaptopmarket.ui.components.StateField
 import com.mylaptopmarket.util.SHOW_VENDOR_OTP
 import com.mylaptopmarket.util.openUrl
@@ -150,7 +151,7 @@ fun RegisterScreen(
     val verifiedOtp by viewModel.verifiedOtp.collectAsState()
     val otpMobile by viewModel.registerOtpMobile.collectAsState()
     val verifiedMobile by viewModel.verifiedMobile.collectAsState()
-    val pending by viewModel.pendingVerification.collectAsState()
+    val loginSuccess by viewModel.loginSuccess.collectAsState()
     val suggestedUsername by viewModel.suggestedUsername.collectAsState()
     val usernameStatus by viewModel.usernameStatus.collectAsState()
     val gstStatus by viewModel.gstStatus.collectAsState()
@@ -178,11 +179,9 @@ fun RegisterScreen(
     LaunchedEffect(gstin) {
         viewModel.checkGst(gstin)
     }
-    LaunchedEffect(pending) {
-        val vendorId = pending?.vendorId
-        if (vendorId != null && vendorId > 0) {
-            onRegistered(vendorId)
-            viewModel.clearPending()
+    LaunchedEffect(loginSuccess) {
+        if (loginSuccess) {
+            onRegistered(SessionManager.currentSession.value?.id ?: 0)
         }
     }
 

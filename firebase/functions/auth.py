@@ -196,6 +196,13 @@ def _deactivate(vendor: dict) -> None:
     vendor["status"] = 0
 
 
+def _blocked_application(vendor: dict) -> bool:
+    app_status = _text(vendor.get("application_status")).strip().lower()
+    if app_status in {"rejected", "suspended", "deactivated"}:
+        return True
+    return int(vendor.get("login_disabled") or 0) == 1
+
+
 def _finish_login(vendor: dict) -> dict:
     today = date.today()
     if _expired(vendor, today):
@@ -208,11 +215,11 @@ def _finish_login(vendor: dict) -> dict:
             "vendor": vendor_payload(vendor),
         }
 
-    if int(vendor.get("status") or 0) != 1:
+    if _blocked_application(vendor) or int(vendor.get("status") or 0) != 1:
         return {
             "success": False,
-            "code": "pending_verification",
-            "message": "Aapka account pending approval hai. Please subscription activate karein.",
+            "code": "account_inactive",
+            "message": "Your account is currently inactive. Please contact support.",
             "vendor_id": int(vendor.get("id") or 0),
             "vendor": vendor_payload(vendor),
         }
@@ -343,6 +350,8 @@ def login_with_firebase(id_token: str, defer_create: bool = False) -> dict:
             "vendor": vendor_payload(vendor),
         }
     _link_firebase_uid(vendor, uid)
+    if _blocked_application(vendor):
+        return _finish_login(vendor)
     if profile_incomplete(vendor):
         return {
             "success": True,
@@ -408,6 +417,8 @@ def consume_app_handoff(code: str) -> dict:
     vendor = _vendor_by_id(int(data.get("vendor_id") or 0))
     if vendor is None:
         return {"success": False, "message": "Sign in with Google again."}
+    if _blocked_application(vendor):
+        return _finish_login(vendor)
     if profile_incomplete(vendor):
         return {
             "success": True,
@@ -463,11 +474,11 @@ def vendor_status(vendor_id: str) -> tuple[dict, int]:
     today = date.today()
     verified = int(vendor.get("status") or 0) == 1
     if verified:
-        message = "Seller verified. Subscription active."
-    elif not _text(vendor.get("subscription_start")).strip():
-        message = "Pending verification. Activate subscription to go live."
+        message = "Dealer account is active."
+    elif _expired(vendor, today):
+        message = "Subscription expired. Renew to reactivate your account."
     else:
-        message = "Subscription expired. Renew to get verified again."
+        message = "Account is currently inactive. Contact support for assistance."
     return {
         "success": True,
         "vendor": vendor_payload(vendor),

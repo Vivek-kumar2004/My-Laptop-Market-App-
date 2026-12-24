@@ -263,17 +263,13 @@ class ApiAuthRepository {
         }
         return when {
             success && vendor != null -> Result.success(vendor.toSession(daysLeft = 0))
-            code == "pending_verification" || code == "expired" -> Result.failure(
+            code == "expired" && SHOW_VENDOR_PAYMENT -> Result.failure(
                 AuthPendingException(
-                    message = message ?: "Seller verification pending",
+                    message = message ?: "Subscription expired. Please renew to continue.",
                     pending = AuthPending(
                         vendorId = vendor_id ?: vendor?.id ?: 0,
-                        code = code ?: "pending_verification",
-                        message = message ?: if (SHOW_VENDOR_PAYMENT) {
-                            "Activate subscription to get verified."
-                        } else {
-                            "Seller verification pending"
-                        }
+                        code = code ?: "expired",
+                        message = message ?: "Subscription expired. Please renew to continue."
                     )
                 )
             )
@@ -321,24 +317,30 @@ class ApiAuthRepository {
         }
     }
 
-    suspend fun completeProfile(request: CompleteProfileRequest): Result<AuthPending> {
+    suspend fun completeProfile(request: CompleteProfileRequest): Result<VendorSession> {
         return try {
             val response: LoginResponse = client.post("$baseUrl/vendor/complete-profile") {
                 contentType(ContentType.Application.Json)
                 setBody(request)
             }.body()
-            if (response.success && (response.vendor_id != null || response.vendor != null)) {
-                Result.success(
-                    AuthPending(
-                        vendorId = response.vendor_id ?: response.vendor!!.id,
-                        code = "pending_verification",
-                        message = response.message ?: if (SHOW_VENDOR_PAYMENT) {
-                            "Profile saved. Activate subscription to go live."
-                        } else {
-                            "Profile saved."
-                        }
+            if (response.success && response.vendor != null) {
+                val session = response.vendor.toSession(daysLeft = 0)
+                if (SHOW_VENDOR_PAYMENT && !session.isVerified) {
+                    Result.failure(
+                        AuthPendingException(
+                            message = response.message ?: "Activate subscription to go live.",
+                            pending = AuthPending(
+                                vendorId = session.id,
+                                code = "pending_payment",
+                                message = response.message ?: "Activate subscription to go live."
+                            )
+                        )
                     )
-                )
+                } else {
+                    Result.success(session)
+                }
+            } else if (response.success && response.vendor_id != null) {
+                getVendorStatus(response.vendor_id)
             } else {
                 Result.failure(Exception(response.message ?: "Could not save profile"))
             }
@@ -347,25 +349,31 @@ class ApiAuthRepository {
         }
     }
 
-    suspend fun register(request: RegisterRequest): Result<AuthPending> {
+    suspend fun register(request: RegisterRequest): Result<VendorSession> {
         return try {
             val response: LoginResponse = client.post("$baseUrl/vendor/register") {
                 contentType(ContentType.Application.Json)
                 setBody(request)
             }.body()
 
-            if (response.success && (response.vendor_id != null || response.vendor != null)) {
-                Result.success(
-                    AuthPending(
-                        vendorId = response.vendor_id ?: response.vendor!!.id,
-                        code = "pending_verification",
-                        message = response.message ?: if (SHOW_VENDOR_PAYMENT) {
-                            "Account created. Activate subscription to get verified."
-                        } else {
-                            "Account created."
-                        }
+            if (response.success && response.vendor != null) {
+                val session = response.vendor.toSession(daysLeft = 0)
+                if (SHOW_VENDOR_PAYMENT && !session.isVerified) {
+                    Result.failure(
+                        AuthPendingException(
+                            message = response.message ?: "Activate subscription to go live.",
+                            pending = AuthPending(
+                                vendorId = session.id,
+                                code = "pending_payment",
+                                message = response.message ?: "Activate subscription to go live."
+                            )
+                        )
                     )
-                )
+                } else {
+                    Result.success(session)
+                }
+            } else if (response.success && response.vendor_id != null) {
+                getVendorStatus(response.vendor_id)
             } else {
                 Result.failure(Exception(response.message ?: "Registration failed"))
             }
