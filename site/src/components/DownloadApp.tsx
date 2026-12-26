@@ -15,20 +15,20 @@ const shots = [
   {
     key: "dashboard",
     src: images.appDashboard,
-    label: "Dealer dashboard",
-    caption: "See stock, leads and activity in one place.",
+    label: "Market",
+    caption: "Browse live refurbished stock from verified dealers.",
   },
   {
     key: "products",
     src: images.appProducts,
-    label: "Product listings",
-    caption: "Browse refurbished inventory from verified dealers.",
+    label: "Stock details",
+    caption: "Open a lot, check specs, and message the dealer.",
   },
   {
     key: "search",
     src: images.appSearch,
-    label: "Search & filter",
-    caption: "Find units by brand, city, condition and quantity.",
+    label: "Sell stock",
+    caption: "List a lot with quantity, specs, and condition.",
   },
   {
     key: "messages",
@@ -120,7 +120,7 @@ export function DownloadApp() {
                 <div className="mb-8 hidden w-[38%] overflow-hidden rounded-[22px] border border-white/15 bg-white/95 shadow-[0_28px_60px_-20px_rgba(0,0,0,0.55)] rotate-[-7deg] sm:block">
                   <img
                     src={images.appSearch}
-                    alt="Search refurbished IT stock in the app"
+                    alt="Sell stock in the My Laptop Market app"
                     className="aspect-[9/16] h-auto w-full object-cover object-top"
                     loading="lazy"
                   />
@@ -128,10 +128,9 @@ export function DownloadApp() {
                 <div className="relative z-10 w-[62%] max-w-[260px] sm:w-[52%]">
                   <div className="rounded-[36px] border-[3px] border-white/25 bg-[#050d1a] p-[10px] shadow-[0_34px_80px_-22px_rgba(0,0,0,0.7)]">
                     <div className="relative overflow-hidden rounded-[28px] bg-mist">
-                      <div className="absolute left-1/2 top-2 z-10 h-[22px] w-[88px] -translate-x-1/2 rounded-full bg-[#050d1a]" />
                       <img
                         src={images.appDashboard}
-                        alt="My Laptop Market dealer dashboard on mobile"
+                        alt="My Laptop Market dealer market on mobile"
                         className="aspect-[9/19] h-auto w-full object-cover object-top"
                         loading="eager"
                       />
@@ -141,7 +140,7 @@ export function DownloadApp() {
                 <div className="mb-10 hidden w-[38%] overflow-hidden rounded-[22px] border border-white/15 bg-white shadow-[0_28px_60px_-20px_rgba(0,0,0,0.55)] rotate-[7deg] sm:block">
                   <img
                     src={images.appProducts}
-                    alt="Product listings in the My Laptop Market app"
+                    alt="Stock details in the My Laptop Market app"
                     className="aspect-[9/16] h-auto w-full object-cover object-top"
                     loading="lazy"
                   />
@@ -161,7 +160,7 @@ export function DownloadApp() {
                 See the dealer app in action.
               </h2>
               <p className="mt-3 max-w-[460px] text-[14px] leading-relaxed text-slate-ink">
-                Dashboard, listings, search and messaging — the same B2B workflow you use on the web, designed for mobile.
+                Market, stock details, selling and messaging — the same B2B workflow you use on the web, designed for mobile.
               </p>
             </Reveal>
             <Reveal delay={80}>
@@ -175,7 +174,6 @@ export function DownloadApp() {
                 <div className="mx-auto w-full max-w-[280px]">
                   <div className="rounded-[32px] border-[3px] border-navy/90 bg-[#050d1a] p-[9px] shadow-soft">
                     <div className="relative overflow-hidden rounded-[24px] bg-white">
-                      <div className="absolute left-1/2 top-2 z-10 h-[20px] w-[80px] -translate-x-1/2 rounded-full bg-[#050d1a]" />
                       <img
                         key={current.key}
                         src={current.src}

@@ -206,7 +206,7 @@ export function AppPromoModal({ blocked = false }: { blocked?: boolean }) {
               <div className="relative mx-auto mt-4 flex w-full max-w-[340px] flex-1 items-center justify-center">
                 <div className="absolute -left-2 top-8 z-0 w-[58%] overflow-hidden rounded-2xl border border-white/15 bg-white/95 shadow-[0_24px_50px_-18px_rgba(0,0,0,0.55)] rotate-[-8deg]">
                   <img
-                    src={images.appDashboard}
+                    src={images.webDashboard}
                     alt="My Laptop Market dealer dashboard"
                     className="aspect-[4/3] h-auto w-full object-cover object-top"
                     loading="lazy"
@@ -215,8 +215,8 @@ export function AppPromoModal({ blocked = false }: { blocked?: boolean }) {
 
                 <div className="absolute -right-1 bottom-10 z-0 w-[52%] overflow-hidden rounded-2xl border border-white/15 bg-white shadow-[0_24px_50px_-18px_rgba(0,0,0,0.55)] rotate-[7deg]">
                   <img
-                    src={images.appProducts}
-                    alt="My Laptop Market product listings"
+                    src={images.webMarket}
+                    alt="My Laptop Market dealer market"
                     className="aspect-[4/3] h-auto w-full object-cover object-top"
                     loading="lazy"
                   />
@@ -225,48 +225,12 @@ export function AppPromoModal({ blocked = false }: { blocked?: boolean }) {
                 <div className="app-promo-phone relative z-10 w-[210px] shrink-0">
                   <div className="rounded-[36px] border-[3px] border-white/25 bg-[#050d1a] p-[9px] shadow-[0_30px_70px_-20px_rgba(0,0,0,0.7)]">
                     <div className="relative overflow-hidden rounded-[28px] bg-mist">
-                      <div className="absolute left-1/2 top-2 z-10 h-[22px] w-[88px] -translate-x-1/2 rounded-full bg-[#050d1a]" />
-                      <div className="relative bg-gradient-to-b from-navy to-[#0c2550] px-3.5 pb-3 pt-8 text-white">
-                        <div className="flex items-center justify-between">
-                          <img src={images.logoMark} alt="" className="h-7 w-7 rounded-lg object-cover" />
-                          <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-white/70">
-                            Dealer app
-                          </span>
-                          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10">
-                            <Icon name="bell" size={12} className="text-white/80" />
-                          </span>
-                        </div>
-                        <p className="mt-3 text-[11px] font-bold leading-tight tracking-[-0.02em]">
-                          Trade refurbished IT on the go
-                        </p>
-                        <div className="mt-2.5 grid grid-cols-2 gap-1.5">
-                          <span className="rounded-lg bg-verified px-2 py-1.5 text-center text-[9px] font-bold">
-                            Buy stock
-                          </span>
-                          <span className="rounded-lg bg-brand px-2 py-1.5 text-center text-[9px] font-bold">
-                            Sell stock
-                          </span>
-                        </div>
-                      </div>
-                      <div className="space-y-2 bg-white p-2.5 pb-3">
-                        {[
-                          { img: images.dell, name: "Dell Latitude 5420", meta: "40 units · Bengaluru" },
-                          { img: images.hp, name: "HP EliteBook 840", meta: "24 units · Mumbai" },
-                          { img: images.thinkpad, name: "ThinkPad T14 Gen 3", meta: "12 units · Delhi" },
-                        ].map((row) => (
-                          <div
-                            key={row.name}
-                            className="flex items-center gap-2 rounded-xl border border-line bg-mist/70 p-1.5"
-                          >
-                            <img src={row.img} alt="" className="h-9 w-9 rounded-lg object-cover" />
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-[9.5px] font-bold text-navy">{row.name}</p>
-                              <p className="truncate text-[8px] text-slate-ink">{row.meta}</p>
-                            </div>
-                            <Icon name="badge" size={11} className="shrink-0 text-verified" />
-                          </div>
-                        ))}
-                      </div>
+                      <img
+                        src={images.appDashboard}
+                        alt="My Laptop Market dealer app market"
+                        className="aspect-[9/19] h-auto w-full object-cover object-top"
+                        loading="lazy"
+                      />
                     </div>
                   </div>
                 </div>
@@ -314,9 +278,9 @@ export function AppPromoModal({ blocked = false }: { blocked?: boolean }) {
                 </p>
               </div>
               <img
-                src={images.appMessages}
+                src={images.appDashboard}
                 alt=""
-                className="hidden h-[72px] w-[96px] rounded-xl border border-white/15 object-cover object-top opacity-90 sm:block"
+                className="hidden h-[72px] w-[40px] rounded-xl border border-white/15 object-cover object-top opacity-90 sm:block"
                 loading="lazy"
               />
             </div>
