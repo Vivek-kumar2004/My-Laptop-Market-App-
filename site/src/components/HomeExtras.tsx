@@ -3,7 +3,7 @@ import { Icon, type IconName } from "./Icon";
 import { SITE_ORIGIN } from "../lib/api";
 
 const stats = [
-  { value: 1200, suffix: "+", label: "Verified IT businesses" },
+  { value: 10000, suffix: "+", label: "Verified IT businesses" },
   { value: 85, suffix: "+", label: "Indian cities covered" },
   { value: 40, suffix: "+", label: "Product categories" },
   { value: 100, suffix: "%", label: "B2B focused platform" },

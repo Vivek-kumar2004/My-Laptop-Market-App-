@@ -452,7 +452,7 @@ private fun BusinessStep(
         Text("✓", color = Success, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-            "Join 1,200+ verified IT businesses across 85+ cities. Zero commission.",
+            "Join 10,000+ verified IT businesses across 85+ cities. Zero commission.",
             color = Muted,
             fontSize = 13.sp,
             lineHeight = 18.sp

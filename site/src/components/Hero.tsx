@@ -37,7 +37,7 @@ export function Hero({
                 <span className="text-[11.5px] font-bold tracking-[0.01em] text-navy">India&apos;s B2B marketplace for refurbished IT</span>
                 <span className="hidden h-1 w-1 rounded-full bg-navy/20 sm:block" />
                 <span className="hidden items-center gap-1 text-[11px] font-semibold text-slate-ink sm:flex">
-                  <span className="h-1.5 w-1.5 rounded-full bg-verified" /> 1,200+ verified
+                  <span className="h-1.5 w-1.5 rounded-full bg-verified" /> 10,000+ verified
                 </span>
               </div>
             </Reveal>
@@ -164,12 +164,12 @@ export function Hero({
                       </span>
                     ))}
                     <span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-sky text-[9px] font-bold text-brand">
-                      +1k
+                      +10k
                     </span>
                   </div>
                   <div className="text-[11.5px] leading-tight">
                     <p className="font-bold text-navy">
-                      <CountUp value={1200} suffix="+" /> businesses
+                      <CountUp value={10000} suffix="+" /> businesses
                     </p>
                     <p className="text-slate-ink">Verified and trading every day</p>
                   </div>

@@ -262,7 +262,7 @@ export const steps = [
       "Our team reviews your business so corporate buyers and fellow dealers know exactly who they are trading with.",
     icon: "shield" as IconName,
     bullets: ["Business document review", "Verified badge on your profile", "Stronger response rates"],
-    metric: "1,200+",
+    metric: "10,000+",
     metricLabel: "Verified businesses",
   },
   {
@@ -367,7 +367,7 @@ export const faqs = [
 ];
 
 export const stats = [
-  { value: 1200, suffix: "+", label: "Verified IT businesses" },
+  { value: 10000, suffix: "+", label: "Verified IT businesses" },
   { value: 85, suffix: "+", label: "Indian cities covered" },
   { value: 40, suffix: "+", label: "Product categories" },
 ];

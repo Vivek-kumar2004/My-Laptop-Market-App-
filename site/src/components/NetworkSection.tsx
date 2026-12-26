@@ -66,7 +66,7 @@ export function NetworkSection({ onRegister }: { onRegister: () => void }) {
                     </span>
                     Live network map
                   </p>
-                  <h3 className="mt-2 font-display text-[21px] font-bold tracking-[-0.02em]">1,200+ businesses. One channel.</h3>
+                  <h3 className="mt-2 font-display text-[21px] font-bold tracking-[-0.02em]">10,000+ businesses. One channel.</h3>
                 </div>
                 <div className="flex items-center gap-3 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[9.5px] font-medium text-white/60">
                   <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-verified" /> Active</span>

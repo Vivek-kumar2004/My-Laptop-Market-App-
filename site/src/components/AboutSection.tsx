@@ -114,7 +114,7 @@ export function AboutSection({ onRegister }: { onRegister: () => void }) {
 
             <div className="grid gap-3.5 sm:grid-cols-2 lg:col-span-5 lg:grid-cols-1">
               {[
-                { value: 1200, suffix: "+", label: "IT business connections" },
+                { value: 10000, suffix: "+", label: "IT business connections" },
                 { value: 85, suffix: "+", label: "Indian cities covered" },
                 { value: 40, suffix: "+", label: "IT categories covered" },
               ].map((stat, index) => (

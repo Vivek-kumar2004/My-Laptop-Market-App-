@@ -104,7 +104,7 @@ export function RegisterDialog({
             <ul className="relative mt-7 space-y-3">
               {(isVendor
                 ? ["Free business profile, no listing fee", "Verified badge after review", "Direct enquiries, zero commission"]
-                : ["Live stock from 1,200+ verified businesses", "Bulk quantities and MOQ in plain sight", "Replies from real dealers, usually within 4 hours"]
+                : ["Live stock from 10,000+ verified businesses", "Bulk quantities and MOQ in plain sight", "Replies from real dealers, usually within 4 hours"]
               ).map((item) => (
                 <li key={item} className="flex items-start gap-2.5 text-[11px] leading-snug text-white/80">
                   <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-white/15">

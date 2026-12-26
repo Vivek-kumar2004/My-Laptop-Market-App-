@@ -82,11 +82,11 @@ export function VendorsSection({ onRegister }: { onRegister: () => void }) {
                   ),
                 )}
                 <span className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-sky text-[8.5px] font-bold text-brand">
-                  +1k
+                  +10k
                 </span>
               </div>
               <div className="text-[11px] leading-tight">
-                <p className="font-bold text-navy"><CountUp value={1200} suffix="+" /> verified businesses</p>
+                <p className="font-bold text-navy"><CountUp value={10000} suffix="+" /> verified businesses</p>
                 <p className="text-slate-ink">Across 85+ Indian cities</p>
               </div>
             </div>

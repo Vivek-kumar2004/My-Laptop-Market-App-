@@ -236,17 +236,19 @@ export function AppPromoModal({ blocked = false }: { blocked?: boolean }) {
                 </div>
               </div>
 
-              <div className="mt-5 flex items-center justify-center gap-4 text-center">
+              <div className="mt-5 grid grid-cols-[1.4fr_auto_0.7fr_auto_0.6fr] items-start gap-3 text-center">
                 <div>
-                  <p className="font-display text-[18px] font-bold tracking-[-0.03em] text-white">1,200+</p>
-                  <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-white/45">Dealers</p>
+                  <p className="font-display text-[18px] font-bold tracking-[-0.03em] text-white">10,000+</p>
+                  <p className="mx-auto max-w-[92px] text-[8.5px] font-semibold uppercase leading-tight tracking-[0.08em] text-white/45">
+                    Verified IT businesses
+                  </p>
                 </div>
-                <span className="h-8 w-px bg-white/15" />
+                <span className="mt-1 h-8 w-px bg-white/15" />
                 <div>
                   <p className="font-display text-[18px] font-bold tracking-[-0.03em] text-white">85+</p>
                   <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-white/45">Cities</p>
                 </div>
-                <span className="h-8 w-px bg-white/15" />
+                <span className="mt-1 h-8 w-px bg-white/15" />
                 <div>
                   <p className="font-display text-[18px] font-bold tracking-[-0.03em] text-white">B2B</p>
                   <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-white/45">Only</p>

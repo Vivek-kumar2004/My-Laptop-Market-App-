@@ -121,7 +121,7 @@ export function CtaSection({
               <div>
                 <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-[9.5px] font-bold uppercase tracking-[0.14em] backdrop-blur">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#7cffa1]" />
-                  Join 1,200+ verified businesses
+                  Join 10,000+ verified businesses
                 </span>
                 <h2 className="display mt-5 max-w-[620px] text-[clamp(2.2rem,5vw,3.8rem)] text-white">
                   Your next deal is already in the network.

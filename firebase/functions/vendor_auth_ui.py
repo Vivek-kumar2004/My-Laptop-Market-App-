@@ -475,7 +475,7 @@ def register_main(error: str = "", values: dict | None = None, success: str = ""
 <div class="or-line" style="margin:16px 0 24px">or</div>
 <form class="vendor-register" id="registerForm" action="registerStore" method="post" novalidate>
 <section class="step-panel" data-step="1">
-  <p class="auth-trust">{ICON_CHECK} Join 1,200+ verified IT businesses across 85+ cities. Zero commission.</p>
+  <p class="auth-trust">{ICON_CHECK} Join 10,000+ verified IT businesses across 85+ cities. Zero commission.</p>
   <h1 class="auth-title">Tell us about your business</h1>
   <p class="auth-sub">Takes about 2 minutes. Or start with Google above — then add shop details.</p>
   <div style="margin-top:24px">
