@@ -15,6 +15,8 @@
     badge: document.getElementById("detailBadge"),
     thumbs: document.getElementById("detailThumbs"),
     name: document.getElementById("detailName"),
+    kicker: document.getElementById("detailKicker"),
+    chips: document.getElementById("detailChips"),
     price: document.getElementById("detailPrice"),
     facts: document.getElementById("detailFacts"),
     description: document.getElementById("detailDescription"),
@@ -152,11 +154,50 @@
     });
   }
 
+  function unitLabel(stock) {
+    const count = Number(stock);
+    if (!isFinite(count)) return "";
+    if (count <= 0) return "Out of stock";
+    return count === 1 ? "1 unit" : count + " units";
+  }
+
   function renderFacts(product) {
+    if (els.kicker) {
+      els.kicker.textContent = product.category || "Stock details";
+    }
+
+    if (els.chips) {
+      const stockText = unitLabel(product.stock);
+      const chips = [];
+      if (product.category) {
+        chips.push('<span class="detail-chip">' + escapeHtml(product.category) + "</span>");
+      }
+      if (stockText) {
+        chips.push(
+          '<span class="detail-chip' +
+            (Number(product.stock) > 0 ? "" : " out") +
+            '">' +
+            escapeHtml(stockText) +
+            "</span>"
+        );
+      }
+      els.chips.innerHTML = chips.join("");
+    }
+
     const facts = [
+      { label: "Brand", value: product.brand },
+      { label: "Processor", value: product.processor },
+      { label: "Generation", value: product.generation },
+      { label: "RAM", value: product.ram },
+      { label: "Storage", value: product.ssd },
+      { label: "Condition", value: product.condition },
       { label: "Category", value: product.category },
-      { label: "Stock", value: product.stock == null ? null : product.stock + " units" },
-      { label: "Listing ID", value: "#" + product.id },
+      { label: "Available", value: unitLabel(product.stock) },
+      {
+        label: "Minimum order",
+        value: Number(product.min_order) > 0 ? unitLabel(product.min_order) : "",
+      },
+      { label: "Listing ID", value: product.id ? "#" + product.id : "" },
     ];
 
     if (isAuthenticated && product.vendor_location) {
@@ -165,7 +206,7 @@
 
     els.facts.innerHTML = facts
       .filter(function (f) {
-        return f.value !== null && f.value !== undefined && f.value !== "";
+        return f.value !== null && f.value !== undefined && String(f.value).trim() !== "";
       })
       .map(function (f) {
         return (
@@ -200,33 +241,38 @@
   function renderVendor(product) {
     if (isAuthenticated && product.vendor_name) {
       const canMessage = canMessageVendor(product);
+      const logo = product.vendor_logo_url || "";
       els.vendor.innerHTML =
         '<div class="vendor-section">' +
         '<div class="vendor-details">' +
-        '<span class="vendor-name"><i class="fa-solid fa-store"></i> ' +
+        '<div class="vendor-head">' +
+        (logo
+          ? '<img class="vendor-logo" src="' +
+            escapeHtml(logo) +
+            '" alt="">'
+          : '<span class="vendor-logo" aria-hidden="true"></span>') +
+        "<div>" +
+        '<span class="vendor-name">' +
         escapeHtml(product.vendor_name) +
         (product.vendor_shop_trusted ? ' <span class="vendor-verified">Verified</span>' : "") +
         "</span>" +
         (product.vendor_location
-          ? '<span class="vendor-info"><i class="fa-solid fa-location-dot"></i> ' +
-            escapeHtml(product.vendor_location) +
-            "</span>"
+          ? '<span class="vendor-info">' + escapeHtml(product.vendor_location) + "</span>"
           : "") +
+        "</div></div>" +
         (product.vendor_number
-          ? '<span class="vendor-info"><i class="fa-solid fa-phone"></i> ' +
-            escapeHtml(product.vendor_number) +
-            "</span>"
+          ? '<span class="vendor-info">' + escapeHtml(product.vendor_number) + "</span>"
           : "") +
         '<div class="vendor-cta">' +
         (product.vendor_number
           ? '<a href="tel:' +
             escapeHtml(product.vendor_number) +
-            '" class="vendor-call-btn"><i class="fa-solid fa-phone"></i> Call Vendor</a>'
+            '" class="vendor-call-btn"><i class="fa-solid fa-phone"></i> Call dealer</a>'
           : "") +
         (canMessage
           ? '<a href="' +
             escapeHtml(messageHref(product)) +
-            '" class="vendor-msg-btn"><i class="fa-solid fa-comment-dots"></i> Message Vendor</a>'
+            '" class="vendor-msg-btn"><i class="fa-solid fa-comment-dots"></i> Message dealer</a>'
           : "") +
         "</div></div></div>";
       return;
@@ -236,7 +282,7 @@
       '<div class="vendor-section locked">' +
       '<div class="vendor-locked-overlay">' +
       '<i class="fa-solid fa-lock"></i>' +
-      "<p>Vendor details are available after login</p>" +
+      "<p>Dealer details are available after login</p>" +
       '<a href="' +
       VENDOR_LOGIN_URL +
       '">Vendor Login</a>' +
@@ -255,7 +301,7 @@
       els.sheetBody.innerHTML =
         '<div class="detail-sheet-login">' +
         '<i class="fa-solid fa-lock"></i>' +
-        "<p>Stock sheet rows are visible only to logged-in vendors.</p>" +
+        "<p>Stock sheet rows are visible only to logged-in dealers.</p>" +
         '<a href="' +
         VENDOR_LOGIN_URL +
         '">Vendor Login</a>' +
@@ -406,7 +452,7 @@
     els.name.textContent = product.product_name || "Product";
     els.price.innerHTML = priceHtml(product) + lotMeta(product);
     els.description.textContent =
-      product.description || "No description provided by the vendor.";
+      product.description || "The dealer has not added a written description for this stock.";
 
     renderGallery(product);
     renderFacts(product);

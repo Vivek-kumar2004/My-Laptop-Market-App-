@@ -275,6 +275,43 @@ hr { border: 0; border-top: 1px solid var(--line); }
 .thumb-wrapper { display: flex; gap: 8px; flex-wrap: wrap; }
 .jd-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; }
 .shop-line { display: flex; flex-wrap: wrap; gap: 8px; color: var(--muted); font-size: 13px; margin-top: 8px; }
+.lot-detail { display: grid; gap: 16px; }
+.lot-back { display: inline-flex; align-items: center; min-height: 40px; font-weight: 650; }
+.lot-stage { display: grid; gap: 16px; }
+.lot-photo {
+  background: #E7EEF5; border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
+  aspect-ratio: 4 / 3;
+}
+.lot-photo img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.lot-thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
+.lot-thumbs button {
+  width: 64px; height: 52px; padding: 0; border: 1px solid var(--line); border-radius: 10px;
+  overflow: hidden; background: #E7EEF5; cursor: pointer;
+}
+.lot-thumbs button.active { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(7, 103, 216, 0.16); }
+.lot-thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lot-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+.lot-kicker { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
+.lot-panel h1 { margin: 0 0 8px; font-size: 24px; }
+.lot-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.lot-price s { color: var(--muted); font-size: 15px; font-weight: 500; }
+.lot-meta { margin: 6px 0 12px; color: var(--muted); font-size: 13px; }
+.lot-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.lot-specs { list-style: none; margin: 0 0 16px; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.lot-specs li { display: grid; grid-template-columns: 132px 1fr; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.lot-specs li:last-child { border-bottom: 0; }
+.lot-specs span { color: var(--muted); font-size: 13px; }
+.lot-specs strong { font-weight: 650; }
+.lot-copy { margin: 0 0 16px; color: var(--muted); white-space: pre-line; }
+.lot-dealer { display: grid; gap: 8px; padding: 12px; border-radius: 12px; background: var(--page); }
+.lot-dealer-head { display: flex; align-items: center; gap: 10px; }
+.lot-dealer img { width: 44px; height: 44px; border-radius: 12px; object-fit: cover; background: var(--blue-soft); }
+.lot-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.lot-video { position: relative; padding-top: 56.25%; border-radius: 12px; overflow: hidden; background: #000; margin: 0 0 16px; }
+.lot-video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+@media (min-width: 900px) {
+  .lot-stage { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); align-items: start; }
+}
 .messages-wrapper { min-height: 420px; }
 .conversations-panel, .chat-panel {
   background: var(--surface); border: 1px solid var(--line); border-radius: 16px; min-height: 420px;
@@ -417,7 +454,7 @@ JS = """
 
 def _screen(current: str) -> str:
     path = (current or "").rstrip("/")
-    if path.endswith("/search_products"):
+    if path.endswith("/search_products") or "/lot/" in path:
         return "market"
     if path.endswith("/add_product") or "/product_edit/" in path:
         return "sell"

@@ -56,7 +56,7 @@ def _card(row: dict, viewer: int, sheets: set[int]) -> str:
     phone = _text(row.get("vendor_number"))
     price = html.escape(_text(row.get("price")) or "0")
     description = html.escape(_words(row.get("description")))
-    detail = f"{SITE}/product.html?id={product_id}"
+    detail = f"/api/vendor/lot/{product_id}"
     images = _images(row)
     main = html.escape(images[0] if images else FALLBACK)
     thumbs = "".join(
@@ -112,18 +112,18 @@ def _card(row: dict, viewer: int, sheets: set[int]) -> str:
 <article class="card jd-card" data-product-url="{detail}">
 <div class="card-body">
 <div>
-<a href="{detail}" target="_blank" rel="noopener"><img src="{main}" class="jd-main-image" alt=""></a>
+<a href="{detail}"><img src="{main}" class="jd-main-image" alt=""></a>
 <div class="thumb-wrapper">{thumbs}</div>
 </div>
 <div>
-<h2 class="product-title"><a href="{detail}" target="_blank" rel="noopener">{name}</a></h2>
+<h2 class="product-title"><a href="{detail}">{name}</a></h2>
 <p class="product-desc">{description}</p>
 <div class="info-box">
 <div class="info-item"><div class="info-label">Price</div><div class="info-value">₹ {price}</div></div>
 <div class="info-item"><div class="info-label">Availability</div><div class="info-value">{html.escape(stock_text)}</div></div>
 </div>
 <p class="shop-line">{seller}{shop}{stamp} · {location}</p>
-<a href="{detail}" target="_blank" rel="noopener" class="btn btn-outline-primary">View lot</a>
+<a href="{detail}" class="btn btn-outline-primary">View lot</a>
 </div>
 <div class="right-panel">
 {video}{call}{sheet}{message}
@@ -190,9 +190,187 @@ document.querySelectorAll(".jd-card[data-product-url]").forEach(function (card) 
   card.addEventListener("click", function (event) {{
     if (event.target.closest("a, button, .modal")) return;
     var url = card.getAttribute("data-product-url");
-    if (url) window.open(url, "_blank", "noopener");
+    if (url) window.location.href = url;
   }});
 }});
 </script>
 """
     return _page("Search Products", body, wide=True)
+
+
+def _count(value) -> int:
+    try:
+        return int(float(value or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _money(value) -> str:
+    amount = _count(value)
+    if amount <= 0:
+        return "Ask for price"
+    return "₹" + f"{amount:,}"
+
+
+def _units(value) -> str:
+    count = _count(value)
+    if count <= 0:
+        return "Out of stock"
+    return "1 unit" if count == 1 else f"{count} units"
+
+
+def _listed(value) -> str:
+    text = _text(value)[:10]
+    months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    parts = text.split("-")
+    if len(parts) != 3 or not parts[1].isdigit():
+        return ""
+    month = months[int(parts[1]) - 1] if 1 <= int(parts[1]) <= 12 else ""
+    if not month or not parts[2].isdigit() or not parts[0].isdigit():
+        return ""
+    return f"{int(parts[2])} {month} {parts[0]}"
+
+
+def _spec_rows(row: dict) -> str:
+    items = [
+        ("Brand", _text(row.get("brand"))),
+        ("Processor", _text(row.get("processor"))),
+        ("Generation", _text(row.get("generation"))),
+        ("RAM", _text(row.get("ram"))),
+        ("Storage", _text(row.get("ssd"))),
+        ("Condition", _text(row.get("condition"))),
+        ("Category", _text(row.get("category"))),
+        ("Available", _units(row.get("stock"))),
+        ("Minimum order", _units(row.get("min_order")) if _count(row.get("min_order")) > 0 else ""),
+        ("Location", _text(row.get("vendor_location"))),
+        ("Listing ID", f"#{int(row.get('id') or 0)}" if row.get("id") else ""),
+    ]
+    return "".join(
+        f"<li><span>{html.escape(label)}</span><strong>{html.escape(value)}</strong></li>"
+        for label, value in items
+        if value
+    )
+
+
+def lot_markup(row: dict, viewer: int, has_sheet: bool) -> str:
+    product_id = int(row.get("id") or 0)
+    vendor_id = int(row.get("vendor_id") or 0)
+    name = html.escape(_text(row.get("product_name")) or "Stock")
+    category = html.escape(_text(row.get("category")) or "Live stock")
+    images = _images(row)
+    main = html.escape(images[0] if images else FALLBACK)
+    thumbs = "".join(
+        f'<button type="button" class="{"active" if index == 0 else ""}" data-src="{html.escape(src)}">'
+        f'<img src="{html.escape(src)}" alt=""></button>'
+        for index, src in enumerate(images)
+    )
+    selling = _money(row.get("price"))
+    original = _count(row.get("original_price"))
+    price_html = html.escape(selling)
+    if original > _count(row.get("price")) > 0:
+        price_html = f"<s>{html.escape(_money(original))}</s> {html.escape(selling)}"
+    listed = html.escape(_listed(row.get("stock_date")))
+    meta = []
+    if row.get("is_new"):
+        meta.append("NEW")
+    if listed:
+        meta.append(f"Added {listed}")
+    meta_html = f'<p class="lot-meta">{html.escape(" · ".join(meta))}</p>' if meta else ""
+    stock_count = _count(row.get("stock"))
+    chip_stock = (
+        f'<span class="stock-badge">{html.escape(_units(stock_count))}</span>'
+        if stock_count > 0
+        else '<span class="stock-badge out-stock">Out of stock</span>'
+    )
+    youtube = _youtube_id(row.get("youtube_video"))
+    video = ""
+    if youtube:
+        video = (
+            '<h2>Shorts</h2><div class="lot-video">'
+            f'<iframe src="https://www.youtube.com/embed/{html.escape(youtube)}" title="Shorts" allowfullscreen loading="lazy"></iframe>'
+            "</div>"
+        )
+    sheet = ""
+    if has_sheet or row.get("has_stock_sheet"):
+        sheet = (
+            f'<p><a class="btn btn-secondary" href="/api/vendor/stock-sheet/{product_id}">View stock sheet</a></p>'
+        )
+    logo = _text(row.get("vendor_logo_url"))
+    logo_html = (
+        f'<img src="{html.escape(logo)}" alt="">'
+        if logo.startswith("http")
+        else ""
+    )
+    shop = html.escape(_text(row.get("vendor_name")) or "Dealer")
+    location = html.escape(_text(row.get("vendor_location")))
+    phone = _text(row.get("vendor_number"))
+    stamp = ' <span class="badge badge-success">Verified</span>' if row.get("vendor_shop_trusted") else ""
+    actions = []
+    if phone:
+        actions.append(f'<a class="btn btn-success" href="tel:{html.escape(phone)}">Call dealer</a>')
+    if vendor_id and vendor_id != viewer:
+        actions.append(
+            f'<a class="btn btn-primary" href="/api/vendor/messages?contact={vendor_id}&product={product_id}">Message dealer</a>'
+        )
+    if vendor_id == viewer:
+        actions.append(f'<a class="btn btn-outline-primary" href="/api/vendor/product_edit/{product_id}">Edit stock</a>')
+    description = html.escape(_text(row.get("description")) or "The dealer has not added a written description for this stock.")
+    thumb_block = f'<div class="lot-thumbs" id="lotThumbs">{thumbs}</div>' if len(images) > 1 else ""
+    return f"""
+<div class="lot-detail">
+<a class="lot-back" href="/api/vendor/search_products">Back to market</a>
+<div class="lot-stage">
+<div>
+<div class="lot-photo"><img id="lotMain" src="{main}" alt="{name}"></div>
+{thumb_block}
+</div>
+<div class="lot-panel">
+<p class="lot-kicker">{category}</p>
+<h1>{name}</h1>
+<div class="lot-price">{price_html}</div>
+{meta_html}
+<div class="lot-chips"><span class="chip">{category}</span>{chip_stock}</div>
+<ul class="lot-specs">{_spec_rows(row)}</ul>
+<h2>Description</h2>
+<p class="lot-copy">{description}</p>
+{video}{sheet}
+<div class="lot-dealer">
+<div class="lot-dealer-head">{logo_html}<div><strong>{shop}</strong>{stamp}<div class="text-muted">{location}</div></div></div>
+<div class="lot-actions">{"".join(actions)}</div>
+</div>
+</div>
+</div>
+</div>
+<script>
+(function () {{
+  var main = document.getElementById("lotMain");
+  var thumbs = document.getElementById("lotThumbs");
+  if (!main || !thumbs) return;
+  thumbs.addEventListener("click", function (event) {{
+    var btn = event.target.closest("button[data-src]");
+    if (!btn) return;
+    main.src = btn.getAttribute("data-src");
+    thumbs.querySelectorAll("button").forEach(function (item) {{ item.classList.remove("active"); }});
+    btn.classList.add("active");
+  }});
+}})();
+</script>
+"""
+
+
+def lot_page(req, product_id: int) -> Response:
+    session = vendor_session(req)
+    if session is None:
+        return _redirect("login")
+    viewer = int(session.get("vendor_id") or 0)
+    products, _matches = list_products(include_vendor=True, for_web=True)
+    row = next((item for item in products if int(item.get("id") or 0) == product_id), None)
+    if row is None:
+        body = (
+            '<div class="empty"><h1>This stock is no longer available</h1>'
+            '<p><a class="btn" href="/api/vendor/search_products">Back to market</a></p></div>'
+        )
+        return _page("Stock", body)
+    sheets = {int(doc.id) for doc in firestore.client().collection("stock_sheets").stream() if str(doc.id).isdigit()}
+    title = _text(row.get("product_name")) or "Stock"
+    return _page(title, lot_markup(row, viewer, product_id in sheets), wide=True)

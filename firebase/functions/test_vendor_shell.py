@@ -41,6 +41,8 @@ class VendorShellTest(unittest.TestCase):
         messages = _html("/api/vendor/messages")
         self.assertIn('data-screen="messages"', messages)
         self.assertIn('href="/api/vendor/messages" aria-current="page"', messages)
+        lot = _html("/vendor/lot/340", unread=0)
+        self.assertIn('data-screen="market"', lot)
 
     def test_shop_name_is_escaped(self):
         page = render_shell(

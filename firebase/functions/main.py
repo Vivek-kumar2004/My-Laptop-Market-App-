@@ -165,6 +165,7 @@ from vendor_invoices import invoice_page as vendor_invoice_page
 from vendor_messages import inbox as vendor_messages
 from vendor_messages import poll as vendor_message_poll
 from vendor_requirements import board as vendor_requirements
+from vendor_search import lot_page as vendor_lot_page
 from vendor_search import search_page as vendor_search_page
 from vendor_requirements import close_post as vendor_requirement_close
 from vendor_requirements import create_page as vendor_requirement_create
@@ -668,6 +669,9 @@ def api(req: Request) -> Response:
         return vendor_verification_store(req)
     if req.method == "GET" and path == "/vendor/search_products":
         return vendor_search_page(req)
+    lot_view = re.fullmatch(r"/vendor/lot/(\d+)", path)
+    if req.method == "GET" and lot_view:
+        return vendor_lot_page(req, int(lot_view.group(1)))
     if req.method == "GET" and path == "/vendor/requirements":
         return vendor_requirements(req)
     if req.method == "GET" and path == "/vendor/requirements/create":

@@ -193,11 +193,11 @@ def inbox(req) -> Response:
         hidden_product = ""
         if product:
             product_name = html.escape(_text(product.get("product_name")) or "Listing")
-            product_link = f"{SITE}/product.html?id={int(product.get('id') or 0)}"
+            product_link = f"/api/vendor/lot/{int(product.get('id') or 0)}"
             banner = (
                 '<div class="chat-product-banner"><i class="fas fa-box-open"></i><div>'
                 '<div class="small text-uppercase" style="letter-spacing:.06em;color:#64748b;">Product enquiry</div>'
-                f'<a href="{product_link}" target="_blank" rel="noopener">{product_name}</a></div></div>'
+                f'<a href="{product_link}">{product_name}</a></div></div>'
             )
             hidden_product = f'<input type="hidden" name="product_id" value="{int(product.get("id") or 0)}">'
         chat_panel = f"""
