@@ -2,8 +2,10 @@ package com.mylaptopmarket.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -12,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
@@ -143,18 +146,31 @@ fun ListingDate(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (isNew) {
-            Text(
-                "NEW",
-                color = Color.White,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
+            Box(
                 modifier = Modifier
+                    .defaultMinSize(minWidth = 36.dp, minHeight = 20.dp)
                     .background(Color(0xFF0B7A32), RoundedCornerShape(99.dp))
-                    .padding(horizontal = 7.dp, vertical = 3.dp)
-            )
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "NEW",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                )
+            }
         }
         if (label.isNotBlank()) {
-            Text(label, color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text(
+                label,
+                color = TextMuted,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+            )
         }
     }
 }

@@ -19,7 +19,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -121,7 +123,7 @@ fun LogoMark() {
         painter = painterResource(Res.drawable.app_icon),
         contentDescription = "My Laptop Market",
         contentScale = ContentScale.Fit,
-        modifier = Modifier.size(36.dp),
+        modifier = Modifier.size(32.dp),
     )
 }
 
@@ -130,7 +132,7 @@ fun AppHeader(store: PreviewStore, savedAction: Boolean = false) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(start = 8.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
@@ -158,15 +160,17 @@ fun AppHeader(store: PreviewStore, savedAction: Boolean = false) {
             Text(
                 "My Laptop Market",
                 fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
+                fontSize = 16.sp,
                 color = PreviewColor.Ink,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+                overflow = TextOverflow.Visible,
+                modifier = Modifier.weight(1f),
             )
         }
         HeaderIcon(Icons.Outlined.Search, "Search stock") { store.searchOpen = true }
         HeaderIcon(Icons.Outlined.FavoriteBorder, "Saved lots") { store.open(PreviewRoute.Saved) }
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(2.dp))
         BadgedBox(
             badge = {
                 val label = unreadBadgeLabel(store.unreadNotifications)
@@ -308,12 +312,12 @@ private fun MenuRow(
 private fun HeaderIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(48.dp)
+            .size(44.dp)
             .clip(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = label, tint = PreviewColor.Ink)
+        Icon(icon, contentDescription = label, tint = PreviewColor.Ink, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -517,21 +521,33 @@ fun LaptopArt(brand: String, modifier: Modifier = Modifier, onPlay: (() -> Unit)
 fun ConditionBadge(condition: String, modifier: Modifier = Modifier) {
     val label = conditionBadgeLabel(condition)
     if (label.isBlank()) return
-    Text(
-        label,
-        color = Color.White,
-        fontWeight = FontWeight.Bold,
-        fontSize = 10.sp,
+    Box(
         modifier = modifier
+            .defaultMinSize(minWidth = 22.dp, minHeight = 20.dp)
             .clip(RoundedCornerShape(6.dp))
             .background(conditionColor(condition))
             .padding(horizontal = 6.dp, vertical = 3.dp)
             .semantics { contentDescription = "Condition $condition" },
-    )
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            maxLines = 1,
+        )
+    }
 }
 
 @Composable
-fun LotGallery(lot: Lot, modifier: Modifier = Modifier, onPlay: (() -> Unit)? = null) {
+fun LotGallery(
+    lot: Lot,
+    modifier: Modifier = Modifier,
+    onPlay: (() -> Unit)? = null,
+    onPageChange: (Int) -> Unit = {},
+) {
     val photos = lot.imageUrls.ifEmpty { listOfNotNull(lot.imageUrl.takeIf { it.isNotBlank() }) }
     if (photos.isEmpty()) {
         Box(modifier) {
@@ -541,6 +557,9 @@ fun LotGallery(lot: Lot, modifier: Modifier = Modifier, onPlay: (() -> Unit)? = 
         return
     }
     val pagerState = rememberPagerState(pageCount = { photos.size })
+    androidx.compose.runtime.LaunchedEffect(pagerState.currentPage) {
+        onPageChange(pagerState.currentPage)
+    }
     Box(modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFFE7EEF6))) {
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
             AsyncImage(
@@ -662,7 +681,7 @@ fun LotPhoto(lot: Lot, modifier: Modifier = Modifier, onPlay: (() -> Unit)? = nu
     }
 }
 
-val LotCardHeight = 318.dp
+val LotCardHeight = 328.dp
 
 @Composable
 fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
@@ -671,7 +690,7 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
     val highlighted = store.highlightLotId == lot.id
     Column(
         modifier = modifier
-            .height(LotCardHeight)
+            .heightIn(min = LotCardHeight)
             .clip(RoundedCornerShape(16.dp))
             .background(PreviewColor.White)
             .border(
@@ -701,7 +720,7 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
             )
         }
         Spacer(Modifier.height(8.dp))
-        Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 22.dp), contentAlignment = Alignment.CenterStart) {
             if (lot.stockDate.isNotBlank() || lot.isNewLot) {
                 ListingDate(lot.stockDate, lot.isNewLot)
             }

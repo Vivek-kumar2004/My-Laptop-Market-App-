@@ -1,9 +1,6 @@
 package com.mylaptopmarket.designpreview
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -155,8 +152,16 @@ import com.mylaptopmarket.viewmodel.AuthViewModel
 import com.mylaptopmarket.viewmodel.ProfileViewModel
 import com.mylaptopmarket.util.ExcelPicker
 import io.ktor.http.encodeURLParameter
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -338,7 +343,7 @@ fun MarketScreen(store: PreviewStore, savedOnly: Boolean) {
                     ChoiceChip(store.t("Available Stock", "उपलब्ध स्टॉक"), store.marketPane == "stock") { store.marketPane = "stock" }
                     ChoiceChip(store.t("Buyer Requirements", "खरीदार ज़रूरतें"), store.marketPane == "requirements") { store.marketPane = "requirements" }
                     Spacer(Modifier.weight(1f))
-                    FilterButton(store)
+                    if (!store.searchOpen) FilterButton(store)
                 }
             }
             androidx.compose.animation.AnimatedVisibility(visible = !headerCollapsed) {
@@ -563,17 +568,23 @@ fun SellScreen(store: PreviewStore) {
     val session by SessionManager.currentSession.collectAsState()
     val scope = rememberCoroutineScope()
     val products = remember { ApiProductRepository() }
-    var saving by remember { mutableStateOf(false) }
+    val saving = store.sellSaving
     var uploadProgress by remember { mutableStateOf(0f) }
     var imageProgress by remember { mutableStateOf(listOf<Float>()) }
     var imageErrors by remember { mutableStateOf(listOf<String>()) }
     var uploadedImageUrls by remember { mutableStateOf(listOf<String>()) }
+    var uploadStatus by remember { mutableStateOf("") }
     var numberPadOpen by remember { mutableStateOf(false) }
     val submitGuard = remember { com.mylaptopmarket.util.ListingSubmitGuard() }
     var attempted by remember { mutableStateOf(false) }
     val problem = sellProblem(form, store.hindi)
     val sellScroll = rememberScrollState()
     val imageSection = remember { BringIntoViewRequester() }
+    LaunchedEffect(sellScroll.isScrollInProgress) {
+        if (sellScroll.isScrollInProgress) {
+            com.mylaptopmarket.util.hideKeyboard()
+        }
+    }
     Column(Modifier.fillMaxSize().background(PreviewColor.Page)) {
         Row(
             Modifier
@@ -596,6 +607,7 @@ fun SellScreen(store: PreviewStore) {
             Modifier
                 .weight(1f)
                 .verticalScroll(sellScroll)
+                .dismissKeyboardOnTap()
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -610,7 +622,7 @@ fun SellScreen(store: PreviewStore) {
                 SellField(form.name, { form.name = it }, "e.g. HP EliteBook 840 G7")
                 Text(
                     com.mylaptopmarket.util.listingTitleCounter(form.name),
-                    color = if (com.mylaptopmarket.util.listingWordCount(form.name) > 50) PreviewColor.Danger else SellMuted,
+                    color = if (com.mylaptopmarket.util.listingWordCount(form.name) > com.mylaptopmarket.util.LISTING_TITLE_MAX_WORDS) PreviewColor.Danger else SellMuted,
                     fontSize = 12.sp,
                 )
                 val titleProblem = com.mylaptopmarket.util.listingTitleProblem(form.name, store.hindi)
@@ -631,7 +643,10 @@ fun SellScreen(store: PreviewStore) {
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         SellLabel("Category")
-                        SellCategoryPicker(form.category) { form.category = it }
+                        SellCategoryPicker(form.category) {
+                            com.mylaptopmarket.util.hideKeyboard()
+                            form.category = it
+                        }
                     }
                 }
                 SellLabel("Processor")
@@ -649,7 +664,10 @@ fun SellScreen(store: PreviewStore) {
                 SellLabel("SSD")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ssdOptions.forEach { option ->
-                        ChoiceChip(option, form.ssd == option) { form.ssd = option }
+                        ChoiceChip(option, form.ssd == option) {
+                            com.mylaptopmarket.util.hideKeyboard()
+                            form.ssd = option
+                        }
                     }
                 }
                 if (form.ssd == "Other / Custom") {
@@ -664,6 +682,17 @@ fun SellScreen(store: PreviewStore) {
                     "CPU, RAM, SSD, battery health, and adapter details...",
                     singleLine = false,
                 )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Text(
+                        "Done",
+                        color = SellBlue,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        modifier = Modifier
+                            .clickable { com.mylaptopmarket.util.hideKeyboard() }
+                            .padding(vertical = 4.dp),
+                    )
+                }
                 if (attempted && form.description.isBlank()) Text("Add a description", color = PreviewColor.Danger, fontSize = 12.sp)
             }
             Column(
@@ -701,7 +730,10 @@ fun SellScreen(store: PreviewStore) {
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(if (on) tone else Color.White)
                                 .border(1.dp, tone, RoundedCornerShape(999.dp))
-                                .clickable { form.condition = option }
+                                .clickable {
+                                com.mylaptopmarket.util.hideKeyboard()
+                                form.condition = option
+                            }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                     }
@@ -759,9 +791,13 @@ fun SellScreen(store: PreviewStore) {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
             SellSection("Photos & Video") {
-                SellLabel(store.t("Product Images *", "प्रोडक्ट फोटो *"))
+                SellLabel(stockPhotoSummary(form.imageBytes.size, form.frontBytes != null))
                 Text(
-                    store.t("At least one product image is required.", "कम से कम एक प्रोडक्ट फोटो ज़रूरी है।"),
+                    if (form.imageBytes.isNotEmpty() || form.frontBytes != null) {
+                        "One photo is enough. Extra photos are optional."
+                    } else {
+                        store.t("At least one product image is required.", "कम से कम एक प्रोडक्ट फोटो ज़रूरी है।")
+                    },
                     color = SellMuted,
                     fontSize = 12.sp,
                 )
@@ -781,10 +817,13 @@ fun SellScreen(store: PreviewStore) {
                             SellMediaTile(
                                 icon = if (form.frontPhoto) Icons.Outlined.Check else Icons.Outlined.AddAPhoto,
                                 title = "Front photo",
-                                status = if (form.frontPhoto) "Front photo added" else "Optional",
+                                status = if (form.frontPhoto) "✓ Primary photo added" else "Optional",
                                 added = form.frontPhoto,
                                 modifier = Modifier.fillMaxWidth(),
-                                onClick = openPicker,
+                                onClick = {
+                                    com.mylaptopmarket.util.hideKeyboard()
+                                    openPicker()
+                                },
                             )
                         }
                     }
@@ -799,11 +838,18 @@ fun SellScreen(store: PreviewStore) {
                         }) { openPicker ->
                             SellMediaTile(
                                 icon = if (form.images > 0) Icons.Outlined.Check else Icons.Outlined.AddPhotoAlternate,
-                                title = store.t("Product Images *", "प्रोडक्ट फोटो *"),
-                                status = if (form.images > 0) "${form.images} image(s) selected" else store.t("Required", "ज़रूरी"),
-                                added = form.images > 0,
+                                title = "More photos",
+                                status = if (form.images > 0) {
+                                    "${form.images} extra photo(s)"
+                                } else {
+                                    stockPhotoAction(form.imageBytes.size, form.frontBytes != null)
+                                },
+                                added = form.images > 0 || form.frontBytes != null,
                                 modifier = Modifier.fillMaxWidth(),
-                                onClick = openPicker,
+                                onClick = {
+                                    com.mylaptopmarket.util.hideKeyboard()
+                                    openPicker()
+                                },
                             )
                         }
                     }
@@ -859,6 +905,13 @@ fun SellScreen(store: PreviewStore) {
                                         val vendorId = session?.id ?: return@clickable
                                         scope.launch {
                                             imageErrors = imageErrors.toMutableList().also { if (index in it.indices) it[index] = "" }
+                                            if (!products.productImageUploadReady()) {
+                                                imageErrors = imageErrors.toMutableList().also {
+                                                    if (index in it.indices) it[index] = ""
+                                                }
+                                                store.show("This photo will upload when you publish the listing.")
+                                                return@launch
+                                            }
                                             val uploaded = products.uploadProductImage(vendorId, bytes) { sent, total ->
                                                 val fraction = if (total != null && total > 0L) sent.toFloat() / total.toFloat() else 0.1f
                                                 imageProgress = imageProgress.toMutableList().also {
@@ -965,7 +1018,7 @@ fun SellScreen(store: PreviewStore) {
                     modifier = Modifier.fillMaxWidth(),
                     color = SellBlue,
                 )
-                Text("Uploading photos and saving this listing…", color = SellMuted, fontSize = 12.sp)
+                Text(uploadStatus.ifBlank { "Publishing stock..." }, color = SellMuted, fontSize = 12.sp)
             }
             Box(
                 Modifier
@@ -989,14 +1042,15 @@ fun SellScreen(store: PreviewStore) {
                             return@clickable
                         }
                         if (!submitGuard.tryStart()) return@clickable
-                        saving = true
+                        store.sellSaving = true
                         uploadProgress = 0.08f
                         com.mylaptopmarket.util.hideKeyboard()
-                        scope.launch {
+                        com.mylaptopmarket.util.UploadTrace.start("publish_pressed")
+                        store.listingScope.launch {
                             val images = form.imageBytes.filter { it.isNotEmpty() }
                             val front = form.frontBytes?.takeIf { it.isNotEmpty() }
                             if (stockImageProblem(images.size, front != null, store.hindi) != null) {
-                                saving = false
+                                store.sellSaving = false
                                 submitGuard.finish()
                                 store.show(stockImageProblem(0, false, store.hindi).orEmpty())
                                 return@launch
@@ -1004,92 +1058,180 @@ fun SellScreen(store: PreviewStore) {
                             val oversized = images.firstOrNull { it.size > com.mylaptopmarket.util.PRODUCT_IMAGE_UPLOAD_MAX_BYTES }
                                 ?: front?.takeIf { it.size > com.mylaptopmarket.util.PRODUCT_IMAGE_UPLOAD_MAX_BYTES }
                             if (oversized != null) {
-                                saving = false
+                                store.sellSaving = false
                                 submitGuard.finish()
                                 store.show("Each photo must be 8 MB or smaller after compression.")
                                 return@launch
                             }
+                            uploadStatus = "Preparing photos..."
                             imageProgress = List(images.size) { index -> if (uploadedImageUrls.getOrNull(index).orEmpty().isNotBlank()) 1f else 0f }
                             imageErrors = List(images.size) { "" }
                             val uploadedUrls = MutableList(images.size) { index -> uploadedImageUrls.getOrNull(index).orEmpty() }
-                            var directUploadOk = true
-                            images.forEachIndexed { index, bytes ->
-                                if (uploadedUrls[index].isNotBlank()) return@forEachIndexed
-                                val uploaded = products.uploadProductImage(vendorId, bytes) { sent, total ->
-                                    val fraction = if (total != null && total > 0L) sent.toFloat() / total.toFloat() else 0.1f
-                                    imageProgress = imageProgress.toMutableList().also {
-                                        if (index in it.indices) it[index] = fraction.coerceIn(0.05f, 0.99f)
-                                    }
-                                    uploadProgress = ((index + fraction) / images.size.coerceAtLeast(1)).coerceIn(0.08f, 0.9f)
+                            var directUploadOk = products.productImageUploadReady()
+                            if (directUploadOk) {
+                                val uploadLock = Mutex()
+                                val limiter = Semaphore(3)
+                                var finished = uploadedUrls.count { it.isNotBlank() }
+                                coroutineScope {
+                                    images.mapIndexed { index, bytes ->
+                                        async {
+                                            if (uploadedUrls[index].isNotBlank()) return@async
+                                            limiter.withPermit {
+                                                uploadLock.withLock {
+                                                    uploadStatus = "Uploading ${finished + 1} of ${images.size}..."
+                                                }
+                                                val uploaded = products.uploadProductImage(vendorId, bytes) { sent, total ->
+                                                    val fraction = if (total != null && total > 0L) sent.toFloat() / total.toFloat() else 0.1f
+                                                    imageProgress = imageProgress.toMutableList().also {
+                                                        if (index in it.indices) it[index] = fraction.coerceIn(0.05f, 0.99f)
+                                                    }
+                                                }
+                                                uploaded.onSuccess { url ->
+                                                    uploadedUrls[index] = url
+                                                    imageProgress = imageProgress.toMutableList().also {
+                                                        if (index in it.indices) it[index] = 1f
+                                                    }
+                                                    uploadLock.withLock {
+                                                        finished += 1
+                                                        uploadStatus = "Uploading $finished of ${images.size}..."
+                                                        uploadProgress = (finished.toFloat() / images.size.coerceAtLeast(1)).coerceIn(0.08f, 0.9f)
+                                                    }
+                                                }.onFailure { error ->
+                                                    directUploadOk = false
+                                                    imageErrors = imageErrors.toMutableList().also {
+                                                        if (index in it.indices) it[index] = error.message ?: "Upload failed"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }.awaitAll()
                                 }
-                                uploaded.onSuccess { url ->
-                                    uploadedUrls[index] = url
-                                    imageProgress = imageProgress.toMutableList().also {
-                                        if (index in it.indices) it[index] = 1f
-                                    }
-                                }.onFailure { error ->
-                                    directUploadOk = false
-                                    imageErrors = imageErrors.toMutableList().also {
-                                        if (index in it.indices) it[index] = error.message ?: "Upload failed"
-                                    }
-                                }
-                                if (!directUploadOk) return@forEachIndexed
                             }
                             uploadedImageUrls = uploadedUrls
                             val readyUrls = uploadedUrls.filter { it.isNotBlank() }
                             if (!directUploadOk && readyUrls.isEmpty()) {
-                                // Older servers may not have per-image upload yet.
                                 directUploadOk = false
                             } else if (!directUploadOk || readyUrls.size != images.size) {
-                                saving = false
+                                store.sellSaving = false
+                                uploadStatus = ""
                                 submitGuard.finish()
                                 store.show("A photo failed to upload. Your details are still here. Tap Retry on that photo.")
                                 return@launch
                             }
-                            val listed = products.addProduct(
-                                vendorId = vendorId,
-                                productName = form.name.trim(),
-                                category = form.category,
-                                description = form.description.trim(),
-                                price = form.sellingPrice.toDoubleOrNull() ?: 0.0,
-                                originalPrice = form.originalPrice.toDoubleOrNull()?.takeIf { it > 0 },
-                                stock = form.quantity.toIntOrNull() ?: 0,
-                                youtubeVideo = null,
-                                status = 1,
-                                images = if (directUploadOk && readyUrls.size == images.size) emptyList() else images,
-                                imageUrls = if (directUploadOk && readyUrls.size == images.size) readyUrls else emptyList(),
-                                frontImage = front,
-                                stockSheetName = form.sheetName,
-                                stockSheetBytes = form.sheetBytes,
-                                ssd = if (form.ssd == "Other / Custom") form.customSsd.trim() else form.ssd,
-                                condition = form.condition,
-                                priceType = form.priceType,
-                                processor = form.processor.trim(),
-                                generation = form.generation.trim(),
-                                ram = form.ram.trim(),
-                                minOrder = form.minOrder.toIntOrNull(),
-                                clientRequestId = form.requestId,
-                                uploadProgress = { sent, total ->
-                                    if (total != null && total > 0L) {
-                                        uploadProgress = (sent.toFloat() / total.toFloat()).coerceIn(0.08f, 0.98f)
+                            uploadStatus = "Publishing stock..."
+                            val submittedId = form.requestId
+                            val submittedName = form.name.trim()
+                            val submittedPrice = form.sellingPrice.toIntOrNull() ?: 0
+                            val submittedStock = form.quantity.toIntOrNull() ?: 0
+                            val beforeIds = runCatching {
+                                products.getMyListings(vendorId.toString()).first().map { it.id }.toSet()
+                            }.getOrDefault(emptySet())
+                            com.mylaptopmarket.util.UploadTrace.mark("snapshot_my_listings_${beforeIds.size}")
+                            val listed = coroutineScope {
+                                val pending = async {
+                                    products.addProduct(
+                                        vendorId = vendorId,
+                                        productName = submittedName,
+                                        category = form.category,
+                                        description = form.description.trim(),
+                                        price = form.sellingPrice.toDoubleOrNull() ?: 0.0,
+                                        originalPrice = form.originalPrice.toDoubleOrNull()?.takeIf { it > 0 },
+                                        stock = submittedStock,
+                                        youtubeVideo = null,
+                                        status = 1,
+                                        images = if (directUploadOk && readyUrls.size == images.size) emptyList() else images,
+                                        imageUrls = if (directUploadOk && readyUrls.size == images.size) readyUrls else emptyList(),
+                                        frontImage = front,
+                                        stockSheetName = form.sheetName,
+                                        stockSheetBytes = form.sheetBytes,
+                                        ssd = if (form.ssd == "Other / Custom") form.customSsd.trim() else form.ssd,
+                                        condition = form.condition,
+                                        priceType = form.priceType,
+                                        processor = form.processor.trim(),
+                                        generation = form.generation.trim(),
+                                        ram = form.ram.trim(),
+                                        minOrder = form.minOrder.toIntOrNull(),
+                                        clientRequestId = submittedId,
+                                        uploadProgress = { sent, total ->
+                                            if (total != null && total > 0L) {
+                                                uploadProgress = (sent.toFloat() / total.toFloat()).coerceIn(0.08f, 0.98f)
+                                            }
+                                        },
+                                    )
+                                }
+                                var confirmed: String? = null
+                                var lastError: String? = null
+                                var failedRecoveries = 0
+                                val deadline = com.mylaptopmarket.util.currentTimeMillis() + 180_000
+                                while (confirmed.isNullOrBlank() && com.mylaptopmarket.util.currentTimeMillis() < deadline) {
+                                    if (pending.isCompleted) {
+                                        val result = pending.await()
+                                        result.onSuccess { confirmed = it.takeIf { id -> id.isNotBlank() } }
+                                        result.onFailure { lastError = it.message }
+                                        if (!confirmed.isNullOrBlank()) break
                                     }
-                                },
-                            )
-                            saving = false
+                                    val recovered = products.listingByRequest(vendorId, submittedId)
+                                        ?: runCatching {
+                                            products.getMyListings(vendorId.toString()).first().firstOrNull { row ->
+                                                row.id !in beforeIds &&
+                                                    row.name == submittedName &&
+                                                    row.stockCount == submittedStock &&
+                                                    row.price?.toDoubleOrNull()?.toInt() == submittedPrice
+                                            }?.id
+                                        }.getOrNull()
+                                    if (!recovered.isNullOrBlank()) {
+                                        com.mylaptopmarket.util.UploadTrace.mark("recovered_listing_$recovered")
+                                        confirmed = recovered
+                                        break
+                                    }
+                                    if (pending.isCompleted) {
+                                        failedRecoveries += 1
+                                        if (failedRecoveries >= 3) break
+                                    }
+                                    delay(1_500)
+                                }
+                                if (!confirmed.isNullOrBlank()) Result.success(confirmed) else {
+                                    pending.takeIf { it.isCompleted }?.await()
+                                        ?: Result.failure(Exception(lastError ?: "Could not confirm this listing. Your details are still here. Tap List stock to retry."))
+                                }
+                            }
+                            store.sellSaving = false
                             uploadProgress = 0f
+                            uploadStatus = ""
                             submitGuard.finish()
                             listed.onSuccess { productId ->
-                                form.reset()
                                 imageProgress = emptyList()
                                 imageErrors = emptyList()
                                 uploadedImageUrls = emptyList()
-                                store.highlightLotId = productId.takeIf { it.isNotBlank() }
-                                store.marketPane = "stock"
-                                store.query = ""
                                 store.clearFilters()
-                                store.successBanner = "Stock published successfully!" to "Your listing is now available in the marketplace."
-                                store.retry()
-                                store.tab(PreviewRoute.Market)
+                                com.mylaptopmarket.util.UploadTrace.mark("publish_confirmed_$productId")
+                                store.completeListing(
+                                    productId,
+                                    updated = false,
+                                    submittedRequestId = submittedId,
+                                    saved = Lot(
+                                        id = productId,
+                                        brand = form.processor.ifBlank { submittedName },
+                                        name = submittedName,
+                                        cpu = form.processor,
+                                        generation = form.generation,
+                                        ram = form.ram,
+                                        storage = form.ssd,
+                                        gradeA = 0,
+                                        gradeB = 0,
+                                        units = submittedStock,
+                                        price = submittedPrice,
+                                        city = session?.location.orEmpty(),
+                                        dealerId = vendorId.toString(),
+                                        description = form.description.trim(),
+                                        category = form.category,
+                                        originalPrice = form.originalPrice.toIntOrNull() ?: 0,
+                                        ssd = form.ssd,
+                                        condition = form.condition,
+                                        priceType = form.priceType,
+                                        minOrder = form.minOrder.toIntOrNull() ?: 0,
+                                    ),
+                                )
                             }.onFailure { error ->
                                 store.show(dealerSafeError(error.message).ifBlank { "Could not list this stock. Your details are still here. Tap List stock to retry." })
                             }
@@ -1455,7 +1597,6 @@ private fun VideoFeed(store: PreviewStore, lots: List<Lot>, onAdd: () -> Unit, h
     val startId = (store.route as? PreviewRoute.Videos)?.startId
     val initial = lots.indexOfFirst { it.id == startId }.let { if (it < 0) 0 else it }
     val pagerState = rememberPagerState(initialPage = initial, pageCount = { lots.size })
-    val progress = remember { Animatable(0f) }
     var paused by remember { mutableStateOf(false) }
     var muted by remember { mutableStateOf(false) }
     val foreground = com.mylaptopmarket.ui.adaptive.rememberIsAppForeground()
@@ -1463,42 +1604,25 @@ private fun VideoFeed(store: PreviewStore, lots: List<Lot>, onAdd: () -> Unit, h
         if (!foreground) paused = true
     }
     val rooted = store.stack.size == 1
-    val playingVideo = isUploadedShort(lots.getOrNull(pagerState.currentPage)?.videoUrl.orEmpty())
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose { paused = true }
     }
-    // Do not restart this when currentPage changes. That used to cancel the
-    // scroll halfway, at the moment the next short became the current page.
     LaunchedEffect(startId) {
         val index = lots.indexOfFirst { it.id == startId }
         if (startId != null && index >= 0 && index != pagerState.currentPage) {
             pagerState.scrollToPage(index)
         }
     }
-    LaunchedEffect(paused, hold, playingVideo) {
-        if (paused || hold || playingVideo) return@LaunchedEffect
-        while (true) {
-            val pageAtStart = pagerState.currentPage
-            progress.snapTo(0f)
-            progress.animateTo(1f, tween(durationMillis = 7000, easing = LinearEasing))
-            if (lots.size <= 1) continue
-            if (pagerState.isScrollInProgress || pagerState.currentPage != pageAtStart) continue
-            val next = (pageAtStart + 1) % lots.size
-            pagerState.animateScrollToPage(next)
-        }
-    }
     Box(Modifier.fillMaxSize().background(Color(0xFF0B1220))) {
         VerticalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().clip(androidx.compose.ui.graphics.RectangleShape),
             beyondViewportPageCount = 1,
         ) { page ->
             ShortPage(
                 store = store,
                 item = lots[page],
                 page = page,
-                pageCount = lots.size,
-                progress = if (page == pagerState.currentPage) progress.value else if (page < pagerState.currentPage) 1f else 0f,
                 paused = paused,
                 muted = muted,
                 active = page == pagerState.currentPage && !hold,
@@ -1517,8 +1641,6 @@ private fun ShortPage(
     store: PreviewStore,
     item: Lot,
     page: Int,
-    pageCount: Int,
-    progress: Float,
     paused: Boolean,
     muted: Boolean,
     active: Boolean,
@@ -1596,30 +1718,6 @@ private fun ShortPage(
                 .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                repeat(pageCount) { index ->
-                    val fraction = when {
-                        index < page -> 1f
-                        index > page -> 0f
-                        else -> progress.coerceIn(0f, 1f)
-                    }
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Color.White.copy(alpha = 0.28f)),
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(fraction)
-                                .background(Color.White),
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (rooted) {
                     Box(
@@ -1677,7 +1775,7 @@ private fun ShortPage(
                         WindowInsets.navigationBars.union(WindowInsets.displayCutout),
                     ),
                 )
-                .padding(start = 16.dp, end = 72.dp, bottom = 20.dp),
+                .padding(start = 16.dp, end = 72.dp, bottom = if (rooted) 28.dp else 20.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1730,7 +1828,7 @@ private fun ShortPage(
         Column(
             Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = 28.dp),
+                .padding(end = 12.dp, bottom = if (rooted) 108.dp else 88.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -1747,7 +1845,7 @@ private fun ShortPage(
                 store.saved = if (saved) store.saved - item.id else store.saved + item.id
                 store.show(if (saved) "Removed from saved" else "Saved for later")
             }
-            ShortAction(Icons.Outlined.Share, "WhatsApp") {
+            ShortAction(WhatsAppShareIcon, "WhatsApp") {
                 val lotId = item.linkedLotId.ifBlank { item.id }
                 val link = if (item.independentShort) {
                     "mylaptopmarket://shorts?id=${item.id}"
@@ -1849,6 +1947,21 @@ private fun ShortsAddRow(onAdd: () -> Unit) {
         AddShortButton(onDark = false, onClick = onAdd)
     }
 }
+
+private val WhatsAppShareIcon: ImageVector = ImageVector.Builder(
+    name = "WhatsApp",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).apply {
+    addPath(
+        pathData = androidx.compose.ui.graphics.vector.PathParser().parsePathString(
+            "M12.04 2C6.58 2 2.15 6.4 2.15 11.83c0 1.74.46 3.44 1.33 4.94L2 22l5.39-1.41a10.1 10.1 0 0 0 4.65 1.18h.01c5.46 0 9.89-4.4 9.89-9.84C21.94 6.4 17.5 2 12.04 2zm5.76 13.98c-.24.68-1.4 1.3-1.94 1.38-.5.07-1.13.1-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.26-4.79-4.2-4.93-4.39-.14-.19-1.15-1.53-1.15-2.92 0-1.39.73-2.07.99-2.35.26-.28.57-.35.76-.35h.55c.17 0 .41-.07.64.49.24.58.81 2 .88 2.14.07.14.12.31.02.5-.1.19-.14.31-.28.48-.14.17-.3.37-.42.5-.14.14-.28.29-.12.56.16.28.71 1.17 1.53 1.9 1.05.93 1.94 1.22 2.21 1.36.28.14.44.12.6-.07.17-.19.7-.81.89-1.09.19-.28.37-.23.64-.14.26.1 1.66.78 1.95.92.28.14.47.21.54.33.07.12.07.68-.17 1.36z",
+        ).toNodes(),
+        fill = androidx.compose.ui.graphics.SolidColor(Color.White),
+    )
+}.build()
 
 @Composable
 private fun ShortAction(icon: ImageVector, label: String, onClick: () -> Unit) {
@@ -2071,6 +2184,7 @@ private fun AddShortSheet(store: PreviewStore, onClose: () -> Unit) {
 fun LotDetailScreen(store: PreviewStore, item: Lot) {
     val seller = store.dealer(item.dealerId)
     var zoomed by remember { mutableStateOf(false) }
+    var galleryPage by remember(item.id) { mutableStateOf(0) }
     LaunchedEffect(store.photoViewerId, item.id) {
         if (store.photoViewerId == item.id) {
             zoomed = true
@@ -2083,7 +2197,12 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
         Column(Modifier.weight(1f)) {
         Page {
             Box(Modifier.fillMaxWidth().height(220.dp).clickable { zoomed = true }) {
-                LotGallery(item, Modifier.fillMaxSize()) { store.open(PreviewRoute.Videos(item.id)) }
+                LotGallery(
+                    item,
+                    Modifier.fillMaxSize(),
+                    onPlay = { store.open(PreviewRoute.Videos(item.id)) },
+                    onPageChange = { galleryPage = it },
+                )
             }
             Text(item.category.ifBlank { "Live stock" }, color = PreviewColor.Muted, fontSize = 12.sp)
             Text(item.name, fontWeight = FontWeight.Bold, fontSize = 22.sp)
@@ -2209,6 +2328,7 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
         ProductImageViewer(
             photos = photos,
             title = item.name,
+            startIndex = galleryPage,
             onClose = { zoomed = false },
             onShare = {
                 com.mylaptopmarket.util.sharePlainText("${item.name} · ${priceLabel(item.price, item.priceType)}")
@@ -3585,10 +3705,12 @@ fun EditLotScreen(store: PreviewStore, item: Lot) {
             SellField(name, { name = it }, "Product name")
             Text(
                 com.mylaptopmarket.util.listingTitleCounter(name),
-                color = if (com.mylaptopmarket.util.listingWordCount(name) > 50) PreviewColor.Danger else PreviewColor.Muted,
+                color = if (com.mylaptopmarket.util.listingWordCount(name) > com.mylaptopmarket.util.LISTING_TITLE_MAX_WORDS &&
+                    com.mylaptopmarket.util.listingWords(name) != com.mylaptopmarket.util.listingWords(item.name)
+                ) PreviewColor.Danger else PreviewColor.Muted,
                 fontSize = 12.sp,
             )
-            com.mylaptopmarket.util.listingTitleProblem(name, store.hindi)?.takeIf { name.isNotBlank() }?.let {
+            com.mylaptopmarket.util.listingTitleProblem(name, store.hindi, previousTitle = item.name)?.takeIf { name.isNotBlank() }?.let {
                 Text(it, color = PreviewColor.Danger, fontSize = 12.sp)
             }
             SellField(quantity, { quantity = it.filter(Char::isDigit) }, "Quantity", number = true)
@@ -3658,7 +3780,7 @@ fun EditLotScreen(store: PreviewStore, item: Lot) {
                     store.show("This listing could not be updated because its ID is missing.")
                     return@PrimaryButton
                 }
-                val titleProblem = com.mylaptopmarket.util.listingTitleProblem(name, store.hindi)
+                val titleProblem = com.mylaptopmarket.util.listingTitleProblem(name, store.hindi, previousTitle = item.name)
                 if (titleProblem != null) {
                     store.show(titleProblem)
                     return@PrimaryButton
@@ -3694,11 +3816,7 @@ fun EditLotScreen(store: PreviewStore, item: Lot) {
                         generation = generation,
                         ram = ram,
                     ).onSuccess {
-                        store.retry()
-                        store.highlightLotId = item.id
-                        store.successBanner = "Stock updated successfully!" to "Your changes have been saved."
-                        store.marketPane = "stock"
-                        store.tab(PreviewRoute.Market)
+                        store.completeListing(item.id, updated = true)
                     }.onFailure { store.show(dealerSafeError(it.message).ifBlank { "Could not update this stock. Your details are still here." }) }
                     saving = false
                     submitGuard.finish()

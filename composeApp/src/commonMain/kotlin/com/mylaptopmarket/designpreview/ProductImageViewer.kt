@@ -2,22 +2,25 @@ package com.mylaptopmarket.designpreview
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -37,6 +40,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +49,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +59,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext as CoilPlatformContext
+import coil3.request.ImageRequest
+import coil3.SingletonImageLoader
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 @Composable
@@ -82,10 +91,26 @@ fun ProductImageViewer(
                     pageCount = { images.size },
                 )
                 var pageZoomed by remember { mutableStateOf(false) }
+                val scope = rememberCoroutineScope()
+                val platformContext = CoilPlatformContext.current
+                LaunchedEffect(pagerState.currentPage, images) {
+                    pageZoomed = false
+                    val loader = SingletonImageLoader.get(platformContext)
+                    listOf(pagerState.currentPage - 1, pagerState.currentPage + 1)
+                        .filter { it in images.indices }
+                        .forEach { index ->
+                            loader.enqueue(
+                                ImageRequest.Builder(platformContext)
+                                    .data(images[index])
+                                    .build(),
+                            )
+                        }
+                }
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize(),
                     userScrollEnabled = !pageZoomed,
+                    beyondViewportPageCount = 1,
                 ) { page ->
                     ZoomablePhoto(
                         url = images[page],
@@ -96,9 +121,6 @@ fun ProductImageViewer(
                         },
                         onDismiss = onClose,
                     )
-                }
-                LaunchedEffect(pagerState.currentPage) {
-                    pageZoomed = false
                 }
                 ViewerChrome(
                     index = pagerState.currentPage,
@@ -118,10 +140,13 @@ fun ProductImageViewer(
                         repeat(images.size) { page ->
                             Box(
                                 Modifier
-                                    .padding(horizontal = 3.dp)
-                                    .size(if (page == pagerState.currentPage) 8.dp else 6.dp)
+                                    .padding(horizontal = 4.dp)
+                                    .size(if (page == pagerState.currentPage) 10.dp else 8.dp)
                                     .clip(CircleShape)
-                                    .background(if (page == pagerState.currentPage) Color.White else Color.White.copy(alpha = 0.45f)),
+                                    .background(if (page == pagerState.currentPage) Color.White else Color.White.copy(alpha = 0.45f))
+                                    .clickable {
+                                        scope.launch { pagerState.animateScrollToPage(page) }
+                                    },
                             )
                         }
                     }
@@ -245,16 +270,27 @@ private fun ZoomablePhoto(
                 )
             }
             .pointerInput(url) {
-                detectTransformGestures { centroid, pan, zoom, _ ->
-                    val next = (scale * zoom).coerceIn(1f, 5f)
-                    val focus = Offset(centroid.x - viewport.width / 2f, centroid.y - viewport.height / 2f)
-                    val zoomedOffset = if (next == scale) {
-                        offset + pan
-                    } else {
-                        (offset + focus) * (next / scale) - focus + pan
-                    }
-                    scale = next
-                    offset = if (next <= 1.01f) Offset.Zero else zoomedOffset.bounded(next, viewport)
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val pressed = event.changes.count { it.pressed }
+                        val zoom = event.calculateZoom()
+                        val pan = event.calculatePan()
+                        val consume = galleryConsumesDrag(scale, pressed, zoom != 1f)
+                        if (consume) {
+                            val next = (scale * zoom).coerceIn(1f, 5f)
+                            scale = next
+                            offset = if (next <= 1.01f) {
+                                Offset.Zero
+                            } else {
+                                (offset + pan).bounded(next, viewport)
+                            }
+                            event.changes.forEach { change ->
+                                if (change.positionChanged()) change.consume()
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
                 }
             }
             .pointerInput(scale) {

@@ -1008,6 +1008,13 @@ def api(req: Request) -> Response:
 
         return _json(maybe_run_daily_summary())
 
+    if req.method == "POST" and path == "/api/internal/listing-notifications":
+        if not _scheduler_ok(req):
+            return _json({"success": False, "message": "Scheduler authentication required."}, 401)
+        from products_write import process_listing_notification_jobs
+
+        return _json(process_listing_notification_jobs())
+
     if path in {"/api/admin/search", "/api/admin/official/poll", "/api/admin/dealers/suggest", "/api/admin/dealers/places"}:
         from admin_web import admin_session
 
@@ -1546,6 +1553,16 @@ def api(req: Request) -> Response:
 
     if req.method == "POST" and path == "/api/products/add":
         body, status = add_product(req)
+        return _json(body, status)
+
+    if req.method == "GET" and path == "/api/products/by-request":
+        vendor_raw = (req.args.get("vendor_id") or "").strip()
+        request_key = (req.args.get("client_request_id") or "").strip()
+        if not vendor_raw.isdigit() or not request_key:
+            return _json({"status": False, "message": "Listing not found"}, 404)
+        from products_write import listing_by_request
+
+        body, status = listing_by_request(int(vendor_raw), request_key)
         return _json(body, status)
 
     update_match = re.fullmatch(r"/api/products/update/(\d+)", path)

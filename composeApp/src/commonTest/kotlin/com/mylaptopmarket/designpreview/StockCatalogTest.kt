@@ -40,6 +40,9 @@ class StockCatalogTest {
         )
         assertEquals(null, stockImageProblem(productImages = 1, hasFrontPhoto = false, hindi = false))
         assertEquals(null, stockImageProblem(productImages = 0, hasFrontPhoto = true, hindi = false))
+        assertEquals("✓ Primary photo added", stockPhotoSummary(productImages = 0, hasFrontPhoto = true))
+        assertEquals("+ Add more photos (optional)", stockPhotoAction(productImages = 0, hasFrontPhoto = true))
+        assertEquals("Required", stockPhotoAction(productImages = 0, hasFrontPhoto = false))
         assertEquals(
             "Please upload at least one product image to continue.",
             stockImageProblem(productImages = 0, hasFrontPhoto = false, hindi = false, sheetOnly = true),

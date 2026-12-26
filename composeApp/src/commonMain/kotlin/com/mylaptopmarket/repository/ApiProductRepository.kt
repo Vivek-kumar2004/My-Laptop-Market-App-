@@ -11,6 +11,7 @@ import io.ktor.client.plugins.onUpload
 import io.ktor.client.plugins.timeout
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
+import io.ktor.http.isSuccess
 import io.ktor.http.Parameters
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -292,11 +293,12 @@ class ApiProductRepository : ProductRepository {
         imageUrls: List<String>,
     ): Result<String> {
         return try {
+            com.mylaptopmarket.util.UploadTrace.mark("add_product_start images=${images.size} front=${frontImage != null}")
             val response: AddProductResponse = KtorClient.httpClient.post("${KtorClient.getBaseUrl()}api/products/add") {
                 timeout {
-                    connectTimeoutMillis = 20_000
-                    requestTimeoutMillis = 180_000
-                    socketTimeoutMillis = 180_000
+                    connectTimeoutMillis = 15_000
+                    requestTimeoutMillis = 90_000
+                    socketTimeoutMillis = 90_000
                 }
                 if (uploadProgress != null) {
                     onUpload { sent, total -> uploadProgress(sent, total) }
@@ -353,6 +355,7 @@ class ApiProductRepository : ProductRepository {
                     )
                 )
             }.body()
+            com.mylaptopmarket.util.UploadTrace.mark("add_product_response status=${response.status} id=${response.data?.id}")
             if (!response.status) {
                 return Result.failure(Exception(response.message ?: "Failed"))
             }
@@ -366,7 +369,13 @@ class ApiProductRepository : ProductRepository {
             }
             Result.success(productId?.toString().orEmpty())
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             e.printStackTrace()
+            val recovered = if (!clientRequestId.isNullOrBlank()) listingByRequest(vendorId, clientRequestId) else null
+            if (!recovered.isNullOrBlank()) {
+                com.mylaptopmarket.util.UploadTrace.mark("add_product_recovered_$recovered")
+                return Result.success(recovered)
+            }
             Result.failure(e)
         }
     }
@@ -471,17 +480,73 @@ class ApiProductRepository : ProductRepository {
         }
     }
 
+    suspend fun productImageUploadReady(): Boolean {
+        if (!sharedProductImageUploadGate.shouldAttempt()) return false
+        return try {
+            com.mylaptopmarket.util.UploadTrace.mark("probe_product_image_start")
+            val response = KtorClient.httpClient.post("${KtorClient.getBaseUrl()}api/media/product-image") {
+                timeout {
+                    connectTimeoutMillis = 3_000
+                    requestTimeoutMillis = 3_000
+                    socketTimeoutMillis = 3_000
+                }
+            }
+            com.mylaptopmarket.util.UploadTrace.mark("probe_product_image_status_${response.status.value}")
+            if (response.status.value == 404 || response.status.value == 405) {
+                sharedProductImageUploadGate.markUnavailable()
+                false
+            } else if (response.status.value in 200..299 || response.status.value in setOf(400, 401, 403, 422)) {
+                sharedProductImageUploadGate.markAvailable()
+                true
+            } else {
+                sharedProductImageUploadGate.markUnavailable()
+                false
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            com.mylaptopmarket.util.UploadTrace.mark("probe_product_image_failed")
+            sharedProductImageUploadGate.markUnavailable()
+            false
+        }
+    }
+
+    suspend fun listingByRequest(vendorId: Int, requestId: String): String? {
+        if (requestId.isBlank()) return null
+        return try {
+            val response = KtorClient.httpClient.get("${KtorClient.getBaseUrl()}api/products/by-request") {
+                timeout {
+                    connectTimeoutMillis = 8_000
+                    requestTimeoutMillis = 8_000
+                    socketTimeoutMillis = 8_000
+                }
+                parameter("vendor_id", vendorId.toString())
+                parameter("client_request_id", requestId)
+            }
+            if (response.status.value == 404 || response.status.value == 405) return null
+            val payload: AddProductResponse = response.body()
+            payload.data?.id?.toString()?.takeIf { payload.status && it.isNotBlank() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun uploadProductImage(
         vendorId: Int,
         bytes: ByteArray,
         uploadProgress: ((sent: Long, total: Long?) -> Unit)? = null,
     ): Result<String> {
         return try {
+            if (!sharedProductImageUploadGate.shouldAttempt()) {
+                return Result.failure(Exception("This photo could not be uploaded."))
+            }
             if (bytes.isEmpty()) return Result.failure(Exception("This photo could not be uploaded."))
             if (bytes.size > com.mylaptopmarket.util.PRODUCT_IMAGE_UPLOAD_MAX_BYTES) {
                 return Result.failure(Exception("Each photo must be 8 MB or smaller after compression."))
             }
-            val response: ProductImageUploadResponse = KtorClient.httpClient.post(
+            val http = KtorClient.httpClient.post(
                 "${KtorClient.getBaseUrl()}api/media/product-image"
             ) {
                 timeout {
@@ -507,11 +572,17 @@ class ApiProductRepository : ProductRepository {
                         },
                     ),
                 )
-            }.body()
+            }
+            if (http.status.value == 404 || http.status.value == 405) {
+                sharedProductImageUploadGate.markUnavailable()
+                return Result.failure(Exception("This photo could not be uploaded."))
+            }
+            val response: ProductImageUploadResponse = http.body()
             val url = response.data?.url?.takeIf { it.isNotBlank() }
             if (!response.status || url == null) {
                 Result.failure(Exception(response.message ?: "This photo could not be uploaded."))
             } else {
+                sharedProductImageUploadGate.markAvailable()
                 Result.success(url)
             }
         } catch (e: CancellationException) {

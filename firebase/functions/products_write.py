@@ -29,7 +29,7 @@ IMAGE_TYPES = {
 }
 MAX_BYTES = 8 * 1024 * 1024
 MAX_VIDEO_BYTES = 100 * 1024 * 1024
-MAX_TITLE_WORDS = 50
+MAX_TITLE_WORDS = 10
 VIDEO_TYPES = {
     "video/mp4": "mp4",
     "video/quicktime": "mov",
@@ -522,12 +522,70 @@ def title_word_count(name: str) -> int:
     return len([word for word in name.split() if word.strip()])
 
 
-def title_problem(name: str) -> str:
+def title_problem(name: str, previous: str = "") -> str:
     if name == "":
         return "Check product name, category, description, price and stock."
     if title_word_count(name) > MAX_TITLE_WORDS:
-        return "Product title can be at most 50 words."
+        unchanged = previous and name.split() == previous.split() and title_word_count(previous) > MAX_TITLE_WORDS
+        if not unchanged:
+            return "Product name cannot exceed 10 words."
     return ""
+
+
+def queue_product_notification(vendor_id: int, product_name: str, product_id: int, status: int) -> None:
+    firestore.client().collection("listing_notification_jobs").document(str(product_id)).set(
+        {
+            "vendor_id": int(vendor_id),
+            "product_name": product_name,
+            "product_id": int(product_id),
+            "status": int(status),
+            "state": "queued",
+        }
+    )
+    try:
+        import threading
+
+        threading.Thread(
+            target=deliver_listing_notification,
+            args=(vendor_id, product_name, product_id, status),
+            daemon=True,
+        ).start()
+    except Exception:
+        return
+
+
+def deliver_listing_notification(vendor_id: int, product_name: str, product_id: int, status: int) -> None:
+    from alerts import product_posted
+
+    product_posted(vendor_id, product_name, product_id, status)
+    try:
+        firestore.client().collection("listing_notification_jobs").document(str(product_id)).set(
+            {"state": "sent"},
+            merge=True,
+        )
+    except Exception:
+        return
+
+
+def process_listing_notification_jobs(limit: int = 20) -> dict:
+    sent = 0
+    for doc in firestore.client().collection("listing_notification_jobs").where("state", "==", "queued").limit(limit).stream():
+        row = doc.to_dict() or {}
+        deliver_listing_notification(
+            int(row.get("vendor_id") or 0),
+            str(row.get("product_name") or ""),
+            int(row.get("product_id") or 0),
+            int(row.get("status") or 0),
+        )
+        sent += 1
+    return {"status": True, "sent": sent}
+
+
+def listing_by_request(vendor_id: int, request_key: str) -> tuple[dict, int]:
+    product_id = _claimed_listing_id(vendor_id, request_key)
+    if not product_id:
+        return {"status": False, "message": "Listing not found"}, 404
+    return {"status": True, "message": "Product added successfully", "data": {"id": product_id}}, 200
 
 
 def add_product(req, vendor_id: int | None = None) -> tuple[dict, int]:
@@ -613,9 +671,10 @@ def add_product(req, vendor_id: int | None = None) -> tuple[dict, int]:
         return {"status": False, "message": IMAGE_REQUIRED_MESSAGE}, 422
     firestore.client().collection("products").document(str(product_id)).set(doc)
     _store_listing_request(vendor_id, request_key, product_id)
-    from alerts import product_posted
-
-    product_posted(vendor_id, name, product_id, int(doc["status"]))
+    try:
+        queue_product_notification(vendor_id, name, product_id, int(doc["status"]))
+    except Exception:
+        pass
     return {"status": True, "message": "Product added successfully", "data": {"id": product_id}}, 200
 
 
@@ -636,7 +695,7 @@ def update_product(req, product_id: int, vendor_id: int | None = None, as_admin:
     description = _field(req, "description")
     price = _field(req, "price")
     stock = _field(req, "stock")
-    title_error = title_problem(name)
+    title_error = title_problem(name, _text(product.get("product_name")))
     if title_error and name != "":
         return {"status": False, "message": title_error}, 422
     if name == "" or category == "" or description == "" or price == "" or stock == "":

@@ -251,6 +251,10 @@ class PreviewStore {
     var liveRequirements by mutableStateOf(emptyList<Requirement>())
     var orderSide by mutableStateOf("Buying")
     val sell = SellWizard()
+    var sellSaving by mutableStateOf(false)
+    val listingScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main,
+    )
 
     val route: PreviewRoute get() = stack.last()
 
@@ -273,6 +277,36 @@ class PreviewStore {
 
     fun tab(route: PreviewRoute) {
         stack = listOf(route)
+    }
+
+    fun completeListing(
+        productId: String?,
+        updated: Boolean,
+        submittedRequestId: String? = null,
+        saved: Lot? = null,
+        pendingApproval: Boolean = false,
+    ) {
+        val sameDraft = submittedRequestId.isNullOrBlank() || sell.requestId == submittedRequestId
+        if (!updated && sameDraft) sell.reset()
+        if (saved != null) mergeLots(listOf(saved))
+        highlightLotId = productId?.takeIf { it.isNotBlank() }
+        marketPane = "stock"
+        query = ""
+        searchOpen = false
+        sellSaving = false
+        successBanner = when {
+            pendingApproval && updated -> "Stock updated successfully!" to "Your changes are waiting for approval."
+            pendingApproval -> "Stock published successfully!" to "Your listing is waiting for approval."
+            updated -> "Stock updated successfully!" to "Your changes have been saved."
+            else -> "Stock published successfully!" to "Your listing is now available in the marketplace."
+        }
+        tab(PreviewRoute.Market)
+    }
+
+    fun refreshQuietly() {
+        failed = false
+        loadError = ""
+        reload += 1
     }
 
     fun rememberSearch(value: String) {

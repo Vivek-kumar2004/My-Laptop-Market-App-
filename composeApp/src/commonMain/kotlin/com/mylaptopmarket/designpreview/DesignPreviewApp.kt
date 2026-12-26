@@ -3,6 +3,7 @@ package com.mylaptopmarket.designpreview
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -356,7 +357,7 @@ private fun DesignPreviewContent(
     }
     LaunchedEffect(store.successBanner) {
         if (store.successBanner != null) {
-            delay(4200)
+            delay(3000)
             store.successBanner = null
         }
     }
@@ -510,18 +511,30 @@ private fun DesignPreviewContent(
                 )
             }
             com.mylaptopmarket.update.AppUpdateHost(store.hindi)
-            store.successBanner?.let { (title, body) ->
-                Column(
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(start = 16.dp, end = 16.dp, top = 10.dp)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF0B7A32))
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                ) {
-                    Text("✓ $title", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text(body, color = Color.White, fontSize = 13.sp)
+            androidx.compose.animation.AnimatedVisibility(
+                visible = store.successBanner != null,
+                enter = androidx.compose.animation.slideInVertically { -it } + androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.slideOutVertically { -it } + androidx.compose.animation.fadeOut(),
+                modifier = Modifier.align(Alignment.TopCenter),
+            ) {
+                val banner = store.successBanner
+                if (banner != null) {
+                    Row(
+                        Modifier
+                            .padding(start = 16.dp, end = 16.dp, top = 10.dp)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF0B7A32))
+                            .clickable { store.successBanner = null }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("✓", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                            Text(banner.first, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text(banner.second, color = Color.White, fontSize = 13.sp)
+                        }
+                    }
                 }
             }
             store.toast?.let { message ->

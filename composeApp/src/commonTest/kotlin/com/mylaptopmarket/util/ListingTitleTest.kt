@@ -11,15 +11,27 @@ class ListingTitleTest {
         assertEquals(2, listingWordCount("HP  EliteBook"))
         assertEquals(3, listingWordCount("  एचपी एलीट बुक "))
         assertEquals(0, listingWordCount("   "))
-        assertEquals("2/50 words", listingTitleCounter("HP EliteBook"))
+        assertEquals("2/10 words", listingTitleCounter("HP EliteBook"))
     }
 
     @Test
-    fun rejectsTitlesOverFiftyWords() {
-        val title = (1..51).joinToString(" ") { "word$it" }
-        assertEquals("Product title can be at most 50 words.", listingTitleProblem(title))
-        assertEquals(50, listingWordCount(clampListingTitle(title)))
-        assertNull(listingTitleProblem("HP EliteBook 840 G7"))
+    fun rejectsTitlesOverTenWords() {
+        val ten = (1..10).joinToString(" ") { "word$it" }
+        val eleven = (1..11).joinToString(" ") { "word$it" }
+        assertNull(listingTitleProblem(ten))
+        assertEquals("Product name cannot exceed 10 words.", listingTitleProblem(eleven))
+        assertEquals("Product name cannot exceed 10 words.", listingTitleProblem("  $eleven  "))
         assertTrue(listingTitleProblem("", hindi = true)!!.contains("नाम"))
+        assertEquals(10, listingWordCount(ten))
+    }
+
+    @Test
+    fun historicalTitleMayStayLongerWhenUnchanged() {
+        val historical = (1..14).joinToString(" ") { "old$it" }
+        assertNull(listingTitleProblem(historical, previousTitle = historical))
+        assertEquals(
+            "Product name cannot exceed 10 words.",
+            listingTitleProblem("$historical extra", previousTitle = historical),
+        )
     }
 }

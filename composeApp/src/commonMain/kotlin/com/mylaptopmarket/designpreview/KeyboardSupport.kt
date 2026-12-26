@@ -89,7 +89,6 @@ fun NumericKeyboardDoneBar(visible: Boolean) {
     Box(
         Modifier
             .fillMaxWidth()
-            .imePadding()
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.CenterEnd,
     ) {

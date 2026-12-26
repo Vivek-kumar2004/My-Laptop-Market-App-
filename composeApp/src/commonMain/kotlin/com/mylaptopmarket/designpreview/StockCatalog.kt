@@ -55,6 +55,14 @@ fun stockImageProblem(
     return if (hindi) STOCK_IMAGE_REQUIRED_HI else STOCK_IMAGE_REQUIRED_EN
 }
 
+fun stockPhotoSummary(productImages: Int, hasFrontPhoto: Boolean): String {
+    return if (productImages > 0 || hasFrontPhoto) "✓ Primary photo added" else "Add a primary photo"
+}
+
+fun stockPhotoAction(productImages: Int, hasFrontPhoto: Boolean): String {
+    return if (productImages > 0 || hasFrontPhoto) "+ Add more photos (optional)" else "Required"
+}
+
 fun conditionBadgeLabel(raw: String): String {
     val value = raw.trim()
     if (value.isBlank() || value.equals("Not Specified", ignoreCase = true)) return ""
