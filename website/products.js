@@ -278,7 +278,9 @@
 
     els.productsGrid.innerHTML = products
       .map(function (p) {
-        const href = "product.html?id=" + encodeURIComponent(p.id);
+        const href = isAuthenticated
+          ? "https://mylaptopmarket.com/api/vendor/lot/" + encodeURIComponent(p.id)
+          : "product.html?id=" + encodeURIComponent(p.id);
         return (
           '<article class="product-card">' +
           '<a class="product-card-image" href="' +

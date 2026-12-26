@@ -490,6 +490,12 @@
     .then(function (data) {
       isAuthenticated = !!data.authenticated;
       currentVendorId = data.vendor && data.vendor.id ? data.vendor.id : null;
+      if (isAuthenticated) {
+        window.location.replace(
+          "https://mylaptopmarket.com/api/vendor/lot/" + encodeURIComponent(productId)
+        );
+        return;
+      }
       const all = data.data || [];
       const product = all.find(function (p) {
         return String(p.id) === String(productId);
