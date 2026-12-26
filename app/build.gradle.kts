@@ -21,8 +21,8 @@ android {
         applicationId = "com.mylaptopmarket"
         minSdk = 24
         targetSdk = 36
-        versionCode = 39
-        versionName = "1.1.23"
+        versionCode = 38
+        versionName = "1.1.24"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

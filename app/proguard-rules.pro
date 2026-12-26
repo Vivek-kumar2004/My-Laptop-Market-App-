@@ -26,6 +26,12 @@
     <fields>;
 }
 
+# Play Console scans the release DEX for enableEdgeToEdge. R8 full mode can
+# inline and rename that helper, which then looks like missing edge-to-edge support.
+-keep class androidx.activity.EdgeToEdge {
+    public static void enable(...);
+}
+
 # Manifest and reflection entry points
 -keep class com.mylaptopmarket.MainActivity { *; }
 -keep class com.mylaptopmarket.AdminActivity { *; }

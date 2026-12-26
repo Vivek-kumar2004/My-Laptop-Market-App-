@@ -40,10 +40,10 @@ class ListingSubmitTest {
     }
 
     @Test
-    fun iosNeverUsesTheDarkPalette() {
+    fun vendorAppsAlwaysUseTheLightPalette() {
         assertFalse(useDarkPalette(systemDark = true, ios = true))
         assertFalse(useDarkPalette(systemDark = false, ios = true))
-        assertTrue(useDarkPalette(systemDark = true, ios = false))
+        assertFalse(useDarkPalette(systemDark = true, ios = false))
         assertFalse(useDarkPalette(systemDark = false, ios = false))
     }
 

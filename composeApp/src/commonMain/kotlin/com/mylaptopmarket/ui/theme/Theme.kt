@@ -4,7 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 
-fun useDarkPalette(systemDark: Boolean, ios: Boolean): Boolean = systemDark && !ios
+fun useDarkPalette(systemDark: Boolean, ios: Boolean): Boolean = false
 
 private val UltraModernLightColorScheme = lightColorScheme(
     primary = PrimaryBlue,
