@@ -3,5 +3,7 @@ venv.mac.bak/
 __pycache__/
 *.pyc
 .venv/
-*.pyc
 .git/
+idb-*/
+test_*.py
+*.md

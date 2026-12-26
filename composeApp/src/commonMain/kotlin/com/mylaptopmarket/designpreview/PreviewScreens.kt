@@ -1068,6 +1068,11 @@ fun SellScreen(store: PreviewStore) {
                             imageErrors = List(images.size) { "" }
                             val uploadedUrls = MutableList(images.size) { index -> uploadedImageUrls.getOrNull(index).orEmpty() }
                             var directUploadOk = products.productImageUploadReady()
+                            var frontUrl = ""
+                            if (directUploadOk && front != null) {
+                                val uploadedFront = products.uploadProductImage(vendorId, front)
+                                uploadedFront.onSuccess { frontUrl = it }.onFailure { directUploadOk = false }
+                            }
                             if (directUploadOk) {
                                 val uploadLock = Mutex()
                                 val limiter = Semaphore(3)
@@ -1127,8 +1132,8 @@ fun SellScreen(store: PreviewStore) {
                                 products.getMyListings(vendorId.toString()).first().map { it.id }.toSet()
                             }.getOrDefault(emptySet())
                             com.mylaptopmarket.util.UploadTrace.mark("snapshot_my_listings_${beforeIds.size}")
-                            val listed = coroutineScope {
-                                val pending = async {
+                            val listed = run {
+                                val pending = store.listingScope.async {
                                     products.addProduct(
                                         vendorId = vendorId,
                                         productName = submittedName,
@@ -1141,7 +1146,8 @@ fun SellScreen(store: PreviewStore) {
                                         status = 1,
                                         images = if (directUploadOk && readyUrls.size == images.size) emptyList() else images,
                                         imageUrls = if (directUploadOk && readyUrls.size == images.size) readyUrls else emptyList(),
-                                        frontImage = front,
+                                        frontImage = if (frontUrl.isNotBlank()) null else front,
+                                        frontImageUrl = frontUrl.ifBlank { null },
                                         stockSheetName = form.sheetName,
                                         stockSheetBytes = form.sheetBytes,
                                         ssd = if (form.ssd == "Other / Custom") form.customSsd.trim() else form.ssd,

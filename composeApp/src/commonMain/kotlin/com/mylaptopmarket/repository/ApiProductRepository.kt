@@ -291,6 +291,7 @@ class ApiProductRepository : ProductRepository {
         clientRequestId: String?,
         uploadProgress: ((sent: Long, total: Long?) -> Unit)?,
         imageUrls: List<String>,
+        frontImageUrl: String?,
     ): Result<String> {
         return try {
             com.mylaptopmarket.util.UploadTrace.mark("add_product_start images=${images.size} front=${frontImage != null}")
@@ -331,6 +332,9 @@ class ApiProductRepository : ProductRepository {
                             if (imageUrls.isNotEmpty()) {
                                 append("image_urls", json.encodeToString(imageUrls))
                             }
+                            if (!frontImageUrl.isNullOrBlank()) {
+                                append("front_image_url", frontImageUrl)
+                            }
                             images.forEachIndexed { index, bytes ->
                                 append(
                                     "images[]",
@@ -341,7 +345,7 @@ class ApiProductRepository : ProductRepository {
                                     }
                                 )
                             }
-                            if (frontImage != null && frontImage.isNotEmpty()) {
+                            if (frontImageUrl.isNullOrBlank() && frontImage != null && frontImage.isNotEmpty()) {
                                 append(
                                     "front_image",
                                     frontImage,

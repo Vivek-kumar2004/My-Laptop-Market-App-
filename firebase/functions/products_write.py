@@ -29,7 +29,7 @@ IMAGE_TYPES = {
 }
 MAX_BYTES = 8 * 1024 * 1024
 MAX_VIDEO_BYTES = 100 * 1024 * 1024
-MAX_TITLE_WORDS = 10
+MAX_TITLE_WORDS = 50
 VIDEO_TYPES = {
     "video/mp4": "mp4",
     "video/quicktime": "mov",
@@ -350,6 +350,13 @@ def _uploads(req) -> list:
     return [item for item in files if item and item.filename]
 
 
+def stored_front_url(req) -> str:
+    url = _field(req, "front_image_url")
+    if url.startswith(MEDIA_BASE + "/"):
+        return url
+    return ""
+
+
 def stored_image_urls(req) -> list[str]:
     raw = _field(req, "image_urls")
     if not raw:
@@ -396,6 +403,9 @@ def _store_front(req, current: str = "") -> tuple[str, str | None]:
         if current and current != url:
             _delete_stored_image(current)
         return url, None
+    pending = stored_front_url(req)
+    if pending:
+        return pending, None
     if _field(req, "remove_front_image") in {"1", "true", "on"}:
         if current:
             _delete_stored_image(current)
@@ -525,11 +535,11 @@ def title_word_count(name: str) -> int:
 def title_problem(name: str, previous: str = "") -> str:
     if name == "":
         return "Check product name, category, description, price and stock."
-    if title_word_count(name) > MAX_TITLE_WORDS:
-        unchanged = previous and name.split() == previous.split() and title_word_count(previous) > MAX_TITLE_WORDS
-        if not unchanged:
-            return "Product name cannot exceed 10 words."
     return ""
+
+
+WORKER_URL = "https://api-cpdjr5brxa-el.a.run.app/api/internal/listing-notifications"
+WORKER_SA = "260494254228-compute@developer.gserviceaccount.com"
 
 
 def queue_product_notification(vendor_id: int, product_name: str, product_id: int, status: int) -> None:
@@ -540,42 +550,97 @@ def queue_product_notification(vendor_id: int, product_name: str, product_id: in
             "product_id": int(product_id),
             "status": int(status),
             "state": "queued",
+            "updated_at": time.time(),
         }
     )
-    try:
-        import threading
 
-        threading.Thread(
-            target=deliver_listing_notification,
-            args=(vendor_id, product_name, product_id, status),
-            daemon=True,
-        ).start()
-    except Exception:
-        return
+
+def enqueue_listing_notification_worker() -> None:
+    from google.cloud import tasks_v2
+
+    client = tasks_v2.CloudTasksClient()
+    parent = client.queue_path("mylaptopmarket-app", "asia-south1", "mlm-listing-notifications")
+    client.create_task(
+        parent=parent,
+        task={
+            "http_request": {
+                "http_method": tasks_v2.HttpMethod.POST,
+                "url": WORKER_URL,
+                "oidc_token": {
+                    "service_account_email": WORKER_SA,
+                    "audience": WORKER_URL,
+                },
+            }
+        },
+    )
+
+
+def claim_listing_notification_job(store: dict, product_id) -> bool:
+    row = store.get(str(product_id))
+    if not row or row.get("state") != "queued":
+        return False
+    row["state"] = "sending"
+    return True
+
+
+def _claim_queued_job(product_id: int) -> dict | None:
+    ref = firestore.client().collection("listing_notification_jobs").document(str(product_id))
+
+    @firestore.transactional
+    def claim(transaction):
+        snap = ref.get(transaction=transaction)
+        if not snap.exists:
+            return None
+        row = snap.to_dict() or {}
+        if row.get("state") != "queued":
+            return None
+        transaction.set(ref, {"state": "sending", "updated_at": time.time()}, merge=True)
+        return row
+
+    return claim(firestore.client().transaction())
 
 
 def deliver_listing_notification(vendor_id: int, product_name: str, product_id: int, status: int) -> None:
-    from alerts import product_posted
-
-    product_posted(vendor_id, product_name, product_id, status)
+    job = firestore.client().collection("listing_notification_jobs").document(str(product_id))
     try:
-        firestore.client().collection("listing_notification_jobs").document(str(product_id)).set(
-            {"state": "sent"},
-            merge=True,
-        )
+        if int(status) == 1:
+            from notification_engine import notify_new_lot
+
+            snap = firestore.client().collection("products").document(str(product_id)).get()
+            product = snap.to_dict() or {
+                "id": product_id,
+                "vendor_id": vendor_id,
+                "product_name": product_name,
+                "status": status,
+            }
+            notify_new_lot(product)
+        job.set({"state": "sent", "updated_at": time.time()}, merge=True)
     except Exception:
-        return
+        job.set({"state": "queued", "updated_at": time.time()}, merge=True)
 
 
-def process_listing_notification_jobs(limit: int = 20) -> dict:
-    sent = 0
-    for doc in firestore.client().collection("listing_notification_jobs").where("state", "==", "queued").limit(limit).stream():
+def _requeue_stale_notification_jobs(now: float | None = None) -> None:
+    cutoff = (now or time.time()) - 180
+    for doc in firestore.client().collection("listing_notification_jobs").where("state", "==", "sending").limit(20).stream():
         row = doc.to_dict() or {}
+        updated = float(row.get("updated_at") or 0)
+        if updated and updated > cutoff:
+            continue
+        doc.reference.set({"state": "queued", "updated_at": time.time()}, merge=True)
+
+
+def process_listing_notification_jobs(limit: int = 8) -> dict:
+    sent = 0
+    _requeue_stale_notification_jobs()
+    for doc in firestore.client().collection("listing_notification_jobs").where("state", "==", "queued").limit(limit).stream():
+        claimed = _claim_queued_job(int((doc.to_dict() or {}).get("product_id") or doc.id or 0))
+        if not claimed:
+            continue
         deliver_listing_notification(
-            int(row.get("vendor_id") or 0),
-            str(row.get("product_name") or ""),
-            int(row.get("product_id") or 0),
-            int(row.get("status") or 0),
+            int(claimed.get("vendor_id") or 0),
+            str(claimed.get("product_name") or ""),
+            int(claimed.get("product_id") or 0),
+            int(claimed.get("status") or 0),
         )
         sent += 1
     return {"status": True, "sent": sent}
@@ -608,7 +673,8 @@ def add_product(req, vendor_id: int | None = None) -> tuple[dict, int]:
     except ValueError:
         return {"status": False, "message": "Price and stock must be numbers."}, 422
     pending_urls = stored_image_urls(req)
-    if not _uploads(req) and not _front_upload_present(req) and not pending_urls:
+    pending_front = stored_front_url(req)
+    if not _uploads(req) and not _front_upload_present(req) and not pending_urls and not pending_front:
         return {"status": False, "message": IMAGE_REQUIRED_MESSAGE}, 422
     vendor_id = int(vendor_raw)
     if _vendor(vendor_id) is None:
@@ -671,10 +737,23 @@ def add_product(req, vendor_id: int | None = None) -> tuple[dict, int]:
         return {"status": False, "message": IMAGE_REQUIRED_MESSAGE}, 422
     firestore.client().collection("products").document(str(product_id)).set(doc)
     _store_listing_request(vendor_id, request_key, product_id)
-    try:
-        queue_product_notification(vendor_id, name, product_id, int(doc["status"]))
-    except Exception:
-        pass
+    queued = False
+    for _ in range(3):
+        try:
+            queue_product_notification(vendor_id, name, product_id, int(doc["status"]))
+            queued = True
+            break
+        except Exception:
+            time.sleep(0.05)
+    if queued:
+        try:
+            enqueue_listing_notification_worker()
+        except Exception:
+            pass
+    else:
+        from alerts import product_posted
+
+        product_posted(vendor_id, name, product_id, int(doc["status"]))
     return {"status": True, "message": "Product added successfully", "data": {"id": product_id}}, 200
 
 

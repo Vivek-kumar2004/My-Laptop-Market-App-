@@ -288,8 +288,27 @@ def _scheduler_ok(req: Request) -> bool:
         from google.auth.transport import requests as google_requests
         from google.oauth2 import id_token
 
-        audience = (req.url or "").split("?", 1)[0]
-        info = id_token.verify_oauth2_token(token, google_requests.Request(), audience=audience)
+        audiences = []
+        raw = (req.url or "").split("?", 1)[0]
+        path = req.path or ""
+        for candidate in (
+            raw,
+            ("https://" + raw[7:]) if raw.startswith("http://") else "",
+            "https://api-cpdjr5brxa-el.a.run.app" + path,
+            "https://asia-south1-mylaptopmarket-app.cloudfunctions.net/api" + path,
+        ):
+            if candidate and candidate not in audiences:
+                audiences.append(candidate)
+        info = None
+        last_error = None
+        for audience in audiences:
+            try:
+                info = id_token.verify_oauth2_token(token, google_requests.Request(), audience=audience)
+                break
+            except Exception as error:
+                last_error = error
+        if info is None:
+            raise last_error or ValueError("Scheduler token audience mismatch")
         email = str(info.get("email") or "")
         return email.endswith(".gserviceaccount.com")
     except Exception:
