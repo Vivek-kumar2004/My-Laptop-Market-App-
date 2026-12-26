@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
 import java.io.File
@@ -16,21 +17,28 @@ import kotlinx.coroutines.withContext
 @Composable
 actual fun VideoCapture(
     onVideoSelected: (bytes: ByteArray, mime: String) -> Unit,
+    onRejected: (String) -> Unit,
     content: @Composable (openCamera: () -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val selected = rememberUpdatedState(onVideoSelected)
+    val rejected = rememberUpdatedState(onRejected)
     val output = remember { mutableListOf<Uri>() }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()) { success ->
         val uri = output.firstOrNull()
         if (!success || uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val picked = withContext(Dispatchers.IO) {
-                val mime = context.contentResolver.getType(uri) ?: "video/mp4"
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                if (bytes == null || bytes.isEmpty()) null else bytes to mime
+            val result = withContext(Dispatchers.IO) {
+                runCatching { readVideoBytes(context, uri) }
             }
-            if (picked != null) onVideoSelected(picked.first, picked.second)
+            result.exceptionOrNull()?.let { error ->
+                rejected.value(error.message ?: SHORT_VIDEO_OVER_LIMIT)
+                return@launch
+            }
+            val picked = result.getOrNull()
+            if (picked != null) selected.value(picked.first, picked.second)
+            else rejected.value("Could not read this video. Record it again.")
         }
     }
     content {

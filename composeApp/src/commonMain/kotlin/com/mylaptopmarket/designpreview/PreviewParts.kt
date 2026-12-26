@@ -662,23 +662,28 @@ fun LotPhoto(lot: Lot, modifier: Modifier = Modifier, onPlay: (() -> Unit)? = nu
     }
 }
 
-val LotCardHeight = 268.dp
+val LotCardHeight = 318.dp
 
 @Composable
 fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
     val dealer = store.dealer(lot.dealerId)
     val saved = lot.id in store.saved
+    val highlighted = store.highlightLotId == lot.id
     Column(
         modifier = modifier
             .height(LotCardHeight)
             .clip(RoundedCornerShape(16.dp))
             .background(PreviewColor.White)
-            .border(1.dp, PreviewColor.Line, RoundedCornerShape(16.dp))
+            .border(
+                if (highlighted) 2.dp else 1.dp,
+                if (highlighted) PreviewColor.Blue else PreviewColor.Line,
+                RoundedCornerShape(16.dp),
+            )
             .clickable { store.open(PreviewRoute.LotDetail(lot.id)) }
             .padding(8.dp),
     ) {
         Box {
-            LotPhoto(lot, Modifier.fillMaxWidth().height(112.dp))
+            LotPhoto(lot, Modifier.fillMaxWidth().height(118.dp))
             ConditionBadge(lot.condition, Modifier.align(Alignment.TopStart).padding(6.dp))
             Icon(
                 if (saved) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
@@ -686,8 +691,8 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
                 tint = if (saved) PreviewColor.Danger else PreviewColor.Muted,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .size(22.dp)
+                    .padding(4.dp)
+                    .size(28.dp)
                     .clickable {
                         com.mylaptopmarket.ui.adaptive.hapticSelect()
                         store.saved = if (saved) store.saved - lot.id else store.saved + lot.id
@@ -695,8 +700,8 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
                     },
             )
         }
-        Spacer(Modifier.height(6.dp))
-        Box(Modifier.fillMaxWidth().height(18.dp), contentAlignment = Alignment.CenterStart) {
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.CenterStart) {
             if (lot.stockDate.isNotBlank() || lot.isNewLot) {
                 ListingDate(lot.stockDate, lot.isNewLot)
             }
@@ -705,46 +710,57 @@ fun LotCard(store: PreviewStore, lot: Lot, modifier: Modifier = Modifier) {
         Text(
             lot.name,
             fontWeight = FontWeight.Bold,
-            fontSize = 14.sp,
-            lineHeight = 18.sp,
+            fontSize = 15.sp,
+            lineHeight = 19.sp,
             color = PreviewColor.Ink,
             minLines = 2,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(4.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(priceLabel(lot.price, lot.priceType), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = PreviewColor.Ink, maxLines = 1)
-            if (lot.units > 0) {
-                Text(unitCountLabel(lot.units), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = PreviewColor.Blue, maxLines = 1)
-            }
-        }
         Spacer(Modifier.height(6.dp))
+        Text(
+            priceLabel(lot.price, lot.priceType),
+            fontWeight = FontWeight.Bold,
+            fontSize = 16.sp,
+            color = PreviewColor.Ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (lot.units > 0) {
+            Text(
+                com.mylaptopmarket.util.unitCountLabel(lot.units),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = PreviewColor.Blue,
+                maxLines = 1,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { store.open(PreviewRoute.DealerProfile(dealer.id)) },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            DealerLogo(dealer)
+            DealerLogo(dealer, 24.dp)
             Spacer(Modifier.width(6.dp))
             Text(
                 dealer.name,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = PreviewColor.Ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier.weight(1f),
             )
             if (dealer.verified) {
                 Spacer(Modifier.width(4.dp))
                 com.mylaptopmarket.ui.components.GstBlueTick()
             }
+        }
+        val city = lot.city.substringBefore(',').trim()
+        if (city.isNotBlank() && city != "India") {
+            Text(city, fontSize = 12.sp, color = PreviewColor.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

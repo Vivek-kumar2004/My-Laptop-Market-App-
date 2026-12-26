@@ -3,11 +3,7 @@ package com.mylaptopmarket.util
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.interop.LocalUIViewController
-import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.convert
-import kotlinx.cinterop.usePinned
-import platform.Foundation.NSData
+import platform.Foundation.NSURL
 import platform.PhotosUI.PHPickerConfiguration
 import platform.PhotosUI.PHPickerFilter
 import platform.PhotosUI.PHPickerResult
@@ -19,28 +15,34 @@ import platform.UIKit.UIWindow
 import platform.UIKit.UIWindowScene
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_global_queue
 import platform.darwin.dispatch_get_main_queue
-import platform.posix.memcpy
+import platform.posix.QOS_CLASS_USER_INITIATED
 
 private var retainedVideoDelegate: NSObject? = null
 
 @Composable
 actual fun VideoPicker(
     onVideoSelected: (bytes: ByteArray, mime: String) -> Unit,
+    onRejected: (String) -> Unit,
     content: @Composable (openGallery: () -> Unit) -> Unit
 ) {
     val host = LocalUIViewController.current
-    val callback = rememberUpdatedState(onVideoSelected)
+    val selected = rememberUpdatedState(onVideoSelected)
+    val rejected = rememberUpdatedState(onRejected)
     content {
-        presentVideoLibrary(host) { bytes, mime ->
-            if (bytes.isNotEmpty()) callback.value(bytes, mime)
-        }
+        presentVideoLibrary(
+            host,
+            onPicked = { bytes, mime -> selected.value(bytes, mime) },
+            onRejected = { reason -> rejected.value(reason) },
+        )
     }
 }
 
 private fun presentVideoLibrary(
     preferredHost: UIViewController,
-    onPicked: (ByteArray, String) -> Unit
+    onPicked: (ByteArray, String) -> Unit,
+    onRejected: (String) -> Unit,
 ) {
     dispatch_async(dispatch_get_main_queue()) {
         val host = topVideoController() ?: preferredHost
@@ -48,16 +50,16 @@ private fun presentVideoLibrary(
         configuration.selectionLimit = 1
         configuration.filter = PHPickerFilter.videosFilter()
         val picker = PHPickerViewController(configuration = configuration)
-        val delegate = VideoPickerDelegate(onPicked)
+        val delegate = VideoPickerDelegate(onPicked, onRejected)
         retainedVideoDelegate = delegate
         picker.delegate = delegate
         host.presentViewController(picker, animated = true, completion = null)
     }
 }
 
-@OptIn(ExperimentalForeignApi::class)
 private class VideoPickerDelegate(
-    private val onPicked: (ByteArray, String) -> Unit
+    private val onPicked: (ByteArray, String) -> Unit,
+    private val onRejected: (String) -> Unit,
 ) : NSObject(), PHPickerViewControllerDelegateProtocol {
 
     override fun picker(picker: PHPickerViewController, didFinishPicking: List<*>) {
@@ -68,16 +70,28 @@ private class VideoPickerDelegate(
             return
         }
         val provider = result.itemProvider
-        val mime = if (provider.hasItemConformingToTypeIdentifier("com.apple.quicktime-movie")) {
-            "video/quicktime"
-        } else {
-            "video/mp4"
+        val typeId = when {
+            provider.hasItemConformingToTypeIdentifier("com.apple.quicktime-movie") -> "com.apple.quicktime-movie"
+            provider.hasItemConformingToTypeIdentifier("public.mpeg-4") -> "public.mpeg-4"
+            else -> "public.movie"
         }
-        provider.loadDataRepresentationForTypeIdentifier("public.movie") { data, _ ->
-            val bytes = (data as? NSData)?.toVideoBytes() ?: ByteArray(0)
-            dispatch_async(dispatch_get_main_queue()) {
-                if (bytes.isNotEmpty()) onPicked(bytes, mime)
-                retainedVideoDelegate = null
+        provider.loadFileRepresentationForTypeIdentifier(typeId) { url, _ ->
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED.toLong(), 0u)) {
+                val outcome = runCatching {
+                    val fileUrl = url as? NSURL
+                    if (fileUrl == null) null else readVideoUrl(fileUrl)
+                }
+                dispatch_async(dispatch_get_main_queue()) {
+                    val error = outcome.exceptionOrNull()
+                    val picked = outcome.getOrNull()
+                    when {
+                        error is VideoTooLargeException -> onRejected(SHORT_VIDEO_OVER_LIMIT)
+                        error != null -> onRejected("Could not read this video. Choose another file.")
+                        picked == null -> onRejected("Could not read this video. Choose another file.")
+                        else -> onPicked(picked.first, picked.second)
+                    }
+                    retainedVideoDelegate = null
+                }
             }
         }
     }
@@ -101,17 +115,4 @@ private fun topVideoController(): UIViewController? {
         controller = controller?.presentedViewController
     }
     return controller
-}
-
-@OptIn(ExperimentalForeignApi::class)
-private fun NSData.toVideoBytes(): ByteArray {
-    val count = this.length
-    val size = count.toInt()
-    if (size <= 0) return ByteArray(0)
-    val source = this.bytes ?: return ByteArray(0)
-    val out = ByteArray(size)
-    out.usePinned { pinned ->
-        memcpy(pinned.addressOf(0), source, count.convert())
-    }
-    return out
 }

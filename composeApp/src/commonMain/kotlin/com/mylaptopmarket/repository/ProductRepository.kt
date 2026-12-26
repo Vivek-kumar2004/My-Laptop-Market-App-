@@ -39,7 +39,8 @@ interface ProductRepository {
         ram: String? = null,
         minOrder: Int? = null,
         clientRequestId: String? = null,
-    ): Result<Boolean>
+        uploadProgress: ((sent: Long, total: Long?) -> Unit)? = null,
+    ): Result<String>
 
     suspend fun updateProduct(
         vendorId: Int,

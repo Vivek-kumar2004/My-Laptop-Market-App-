@@ -137,9 +137,15 @@ def create_short(req) -> tuple[dict, int]:
     if vendor is None:
         return {"status": False, "message": "Vendor not found"}, 404
     upload = req.files.get("short_video") if req.files else None
-    if upload is None or not getattr(upload, "filename", ""):
+    object_name = _field(req, "video_object")
+    if object_name:
+        from media_upload import stored_video_url
+
+        url, error = stored_video_url(object_name)
+    elif upload is None or not getattr(upload, "filename", ""):
         return {"status": False, "message": "Choose a video from your gallery"}, 422
-    url, error = _save_video(upload)
+    else:
+        url, error = _save_video(upload)
     if error:
         return {"status": False, "message": error}, 422
 

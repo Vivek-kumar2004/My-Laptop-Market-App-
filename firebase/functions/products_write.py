@@ -27,8 +27,9 @@ IMAGE_TYPES = {
     "image/heic": "heic",
     "image/heif": "heif",
 }
-MAX_BYTES = 5 * 1024 * 1024
-MAX_VIDEO_BYTES = 18 * 1024 * 1024
+MAX_BYTES = 8 * 1024 * 1024
+MAX_VIDEO_BYTES = 100 * 1024 * 1024
+MAX_TITLE_WORDS = 50
 VIDEO_TYPES = {
     "video/mp4": "mp4",
     "video/quicktime": "mov",
@@ -224,7 +225,7 @@ def _images_of(product: dict) -> list[str]:
 def _save_image(upload, folder: str = "products") -> tuple[str | None, str | None]:
     data = upload.read()
     if len(data) > MAX_BYTES:
-        return None, "Each photo must be 5 MB or smaller."
+        return None, "Each photo must be 8 MB or smaller after compression."
     content_type = (upload.mimetype or "").split(";")[0].lower()
     ext = IMAGE_TYPES.get(content_type)
     if ext is None:
@@ -261,7 +262,7 @@ def _save_image(upload, folder: str = "products") -> tuple[str | None, str | Non
 def _save_video(upload, folder: str = "products") -> tuple[str | None, str | None]:
     data = upload.read()
     if len(data) > MAX_VIDEO_BYTES:
-        return None, "Choose a video under 18 MB."
+        return None, "This video exceeds the 100 MB limit. Please select a smaller video."
     content_type = (upload.mimetype or "").split(";")[0].lower()
     ext = VIDEO_TYPES.get(content_type)
     if ext is None:
@@ -287,9 +288,15 @@ def upload_short(req, product_id: int) -> tuple[dict, int]:
     if product is None or int(product.get("vendor_id") or 0) != int(vendor_raw):
         return {"status": False, "message": "Product not found"}, 404
     upload = req.files.get("short_video") if req.files else None
-    if upload is None or not getattr(upload, "filename", ""):
+    object_name = _field(req, "video_object")
+    if object_name:
+        from media_upload import stored_video_url
+
+        url, error = stored_video_url(object_name)
+    elif upload is None or not getattr(upload, "filename", ""):
         return {"status": False, "message": "Choose a video from your gallery"}, 422
-    url, error = _save_video(upload)
+    else:
+        url, error = _save_video(upload)
     if error:
         return {"status": False, "message": error}, 422
     old = _text(product.get("youtube_video"))
@@ -474,6 +481,18 @@ def _prices(req) -> tuple[str, str, str]:
     return selling, original, ""
 
 
+def title_word_count(name: str) -> int:
+    return len([word for word in name.split() if word.strip()])
+
+
+def title_problem(name: str) -> str:
+    if name == "":
+        return "Check product name, category, description, price and stock."
+    if title_word_count(name) > MAX_TITLE_WORDS:
+        return "Product title can be at most 50 words."
+    return ""
+
+
 def add_product(req, vendor_id: int | None = None) -> tuple[dict, int]:
     vendor_raw = str(vendor_id) if vendor_id else _field(req, "vendor_id")
     name = _field(req, "product_name")
@@ -481,6 +500,9 @@ def add_product(req, vendor_id: int | None = None) -> tuple[dict, int]:
     description = _field(req, "description")
     price = _field(req, "price")
     stock = _field(req, "stock")
+    title_error = title_problem(name)
+    if title_error and name != "":
+        return {"status": False, "message": title_error}, 422
     if not vendor_raw.isdigit() or name == "" or category == "" or description == "" or price == "" or stock == "":
         return {"status": False, "message": "Check product name, category, description, price and stock."}, 422
     selling, original, price_error = _prices(req)
@@ -545,6 +567,9 @@ def add_product(req, vendor_id: int | None = None) -> tuple[dict, int]:
         "brand": _field(req, "brand") or None,
         "min_order": int(_field(req, "min_order")) if _field(req, "min_order").isdigit() else 0,
     }
+    from catalog_search import build_search_text
+
+    doc["search_text"] = build_search_text(doc, _vendor(vendor_id) or {})
     if listing_requires_images(doc["status"], images, front):
         _release_listing_request(vendor_id, request_key)
         return {"status": False, "message": IMAGE_REQUIRED_MESSAGE}, 422
@@ -573,6 +598,9 @@ def update_product(req, product_id: int, vendor_id: int | None = None, as_admin:
     description = _field(req, "description")
     price = _field(req, "price")
     stock = _field(req, "stock")
+    title_error = title_problem(name)
+    if title_error and name != "":
+        return {"status": False, "message": title_error}, 422
     if name == "" or category == "" or description == "" or price == "" or stock == "":
         return {"status": False, "message": "Check product name, category, description, price and stock."}, 422
     allowed = list(CATEGORIES)
@@ -663,6 +691,10 @@ def update_product(req, product_id: int, vendor_id: int | None = None, as_admin:
             "updated_at": __import__("datetime").datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S"),
         }
     )
+    from catalog_search import build_search_text
+
+    vendor = _vendor(int(vendor_raw)) or {}
+    product["_ref"].update({"search_text": build_search_text({**product, "product_name": name, "category": category, "description": description, "ssd": _field(req, "ssd") or product.get("ssd"), "condition": _field(req, "condition") or product.get("condition"), "processor": _field(req, "processor") or product.get("processor"), "generation": _field(req, "generation") or product.get("generation"), "ram": _field(req, "ram") or product.get("ram"), "brand": _field(req, "brand") or product.get("brand")}, vendor)})
     saved_id = listing_id_for_save(product_id, None)
     return {"status": True, "message": "Product updated successfully", "data": {"id": saved_id}}, 200
 

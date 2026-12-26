@@ -262,6 +262,14 @@ fun AdaptiveSearchBar(
             value = value,
             onValueChange = onChange,
             singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+            ),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                onSearch = {
+                    com.mylaptopmarket.util.hideKeyboard()
+                },
+            ),
             textStyle = TextStyle(fontSize = MlmTokens.Body, color = PreviewColor.Ink),
             modifier = Modifier
                 .weight(1f)

@@ -15,6 +15,8 @@ data class Dealer(
     val phone: String = "",
     val verified: Boolean = false,
     val logoUrl: String = "",
+    val username: String = "",
+    val state: String = "",
 )
 
 data class Lot(
@@ -50,6 +52,7 @@ data class Lot(
     val independentShort: Boolean = false,
     val linkedLotId: String = "",
     val processor: String = "",
+    val state: String = "",
 ) {
     fun videoForSave(): String = linkedVideoUrl.ifBlank { videoUrl }
 }
@@ -196,6 +199,17 @@ class PreviewStore {
     var category by mutableStateOf("All categories")
     var condition by mutableStateOf("")
     var ssd by mutableStateOf("")
+    var ram by mutableStateOf("")
+    var processor by mutableStateOf("")
+    var generation by mutableStateOf("")
+    var dealerQuery by mutableStateOf("")
+    var verifiedOnly by mutableStateOf(false)
+    var minPrice by mutableStateOf("")
+    var maxPrice by mutableStateOf("")
+    var minQuantity by mutableStateOf("")
+    var state by mutableStateOf("All states")
+    var highlightLotId by mutableStateOf<String?>(null)
+    var successBanner by mutableStateOf<Pair<String, String>?>(null)
     var marketPane by mutableStateOf("stock")
     var unreadNotifications by mutableStateOf(0)
     var followed by mutableStateOf(setOf<String>())
@@ -298,6 +312,16 @@ class PreviewStore {
         dealers = shops
         if (brand != "All stock" && brandOptions().none { it == brand }) brand = "All stock"
         if (city != "All locations" && locationOptions().none { it == city }) city = "All locations"
+        if (state != "All states" && stateOptions().none { it == state }) state = "All states"
+    }
+
+    fun stateOptions(): List<String> {
+        val names = (catalog.map { it.state } + dealers.map { it.state })
+            .map { it.trim() }
+            .filter { it.isNotBlank() && it != "India" }
+            .distinct()
+            .sorted()
+        return listOf("All states") + names
     }
 
     fun brandOptions(): List<String> {
@@ -310,7 +334,12 @@ class PreviewStore {
     }
 
     fun locationOptions(): List<String> {
-        val names = catalog.map { it.city }.filter { it.isNotBlank() && it != "India" }.distinct().sorted()
+        val names = catalog
+            .filter { state == "All states" || it.state.equals(state, ignoreCase = true) }
+            .map { it.city.substringBefore(',').trim() }
+            .filter { it.isNotBlank() && it != "India" }
+            .distinct()
+            .sorted()
         return listOf("All locations") + names
     }
 
@@ -318,23 +347,35 @@ class PreviewStore {
         val needle = query.trim()
         var list = catalog.distinctBy { it.id }.filter { lot ->
             val dealer = this.dealer(lot.dealerId)
-            val brandOk = brand == "All stock" || lot.brand.equals(brand, ignoreCase = true) ||
-                (brand == "HP" && lot.brand == "HP") ||
-                (brand == "Dell" && lot.brand == "Dell") ||
-                (brand == "Lenovo" && lot.brand == "Lenovo")
-            val cityOk = city == "All locations" || lot.city == city
+            val brandOk = brand == "All stock" || lot.brand.equals(brand, ignoreCase = true)
+            val stateOk = state == "All states" || lot.state.equals(state, ignoreCase = true) ||
+                dealer.state.equals(state, ignoreCase = true)
+            val cityName = lot.city.substringBefore(',').trim()
+            val cityOk = city == "All locations" || cityName.equals(city, ignoreCase = true) ||
+                lot.city.equals(city, ignoreCase = true)
             val categoryOk = category == "All categories" || lot.category.equals(category, ignoreCase = true)
             val conditionOk = condition.isBlank() || lot.condition.equals(condition, ignoreCase = true)
             val ssdOk = ssd.isBlank() || lot.ssd.equals(ssd, ignoreCase = true) || lot.storage.contains(ssd, ignoreCase = true)
-            val text = "${lot.name} ${lot.brand} ${lot.cpu} ${lot.ram} ${lot.ssd} ${lot.city} ${dealer.name}"
-            val queryOk = needle.isEmpty() || text.contains(needle, ignoreCase = true)
-            brandOk && cityOk && categoryOk && conditionOk && ssdOk && queryOk
+            val ramOk = ram.isBlank() || lot.ram.contains(ram, ignoreCase = true)
+            val processorOk = processor.isBlank() || lot.cpu.contains(processor, ignoreCase = true) ||
+                lot.processor.contains(processor, ignoreCase = true)
+            val generationOk = generation.isBlank() || lot.generation.contains(generation, ignoreCase = true)
+            val dealerOk = dealerQuery.isBlank() || dealer.name.contains(dealerQuery, ignoreCase = true) ||
+                dealer.username.contains(dealerQuery, ignoreCase = true)
+            val verifiedOk = !verifiedOnly || dealer.verified
+            val minPriceOk = minPrice.toIntOrNull()?.let { lot.price >= it } ?: true
+            val maxPriceOk = maxPrice.toIntOrNull()?.let { lot.price <= it } ?: true
+            val quantityOk = minQuantity.toIntOrNull()?.let { lot.units >= it } ?: true
+            val queryOk = needle.isEmpty() || lotMatchesQuery(lot, dealer, needle)
+            brandOk && stateOk && cityOk && categoryOk && conditionOk && ssdOk && ramOk &&
+                processorOk && generationOk && dealerOk && verifiedOk && minPriceOk && maxPriceOk &&
+                quantityOk && queryOk
         }
         if (route is PreviewRoute.Saved) list = list.filter { it.id in saved }
         list = when (sort) {
             "Price: low to high" -> list.sortedBy { it.price }
             "Price: high to low" -> list.sortedByDescending { it.price }
-            else -> list
+            else -> if (needle.isBlank()) list else filterAndRankLots(list, dealers, needle)
         }
         return list
     }
@@ -354,16 +395,33 @@ class PreviewStore {
         if (category != "All categories") count += 1
         if (condition.isNotBlank()) count += 1
         if (ssd.isNotBlank()) count += 1
+        if (ram.isNotBlank()) count += 1
+        if (processor.isNotBlank()) count += 1
+        if (generation.isNotBlank()) count += 1
+        if (dealerQuery.isNotBlank()) count += 1
+        if (verifiedOnly) count += 1
+        if (minPrice.isNotBlank() || maxPrice.isNotBlank()) count += 1
+        if (minQuantity.isNotBlank()) count += 1
+        if (state != "All states") count += 1
         return count
     }
 
     fun clearFilters() {
         brand = "All stock"
         city = "All locations"
+        state = "All states"
         sort = "Recommended"
         category = "All categories"
         condition = ""
         ssd = ""
+        ram = ""
+        processor = ""
+        generation = ""
+        dealerQuery = ""
+        verifiedOnly = false
+        minPrice = ""
+        maxPrice = ""
+        minQuantity = ""
         query = ""
         marketIndex = 0
         marketOffset = 0

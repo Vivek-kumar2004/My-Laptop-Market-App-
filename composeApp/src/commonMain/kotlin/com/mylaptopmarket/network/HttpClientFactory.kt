@@ -2,6 +2,7 @@ package com.mylaptopmarket.network
 
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
+import io.ktor.client.plugins.BodyProgress
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
@@ -21,6 +22,7 @@ internal fun HttpClientConfig<*>.installAppPlugins(withKtorTimeout: Boolean = tr
     install(ContentNegotiation) {
         json(AppJson)
     }
+    install(BodyProgress)
     if (withKtorTimeout) {
         install(HttpTimeout) {
             connectTimeoutMillis = 15_000

@@ -145,16 +145,16 @@ fun ListingDate(
         if (isNew) {
             Text(
                 "NEW",
-                color = SuccessGreen,
-                fontSize = 10.sp,
+                color = Color.White,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
-                    .background(SuccessSoft, RoundedCornerShape(99.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .background(Color(0xFF0B7A32), RoundedCornerShape(99.dp))
+                    .padding(horizontal = 7.dp, vertical = 3.dp)
             )
         }
         if (label.isNotBlank()) {
-            Text("Added $label", color = TextMuted, fontSize = 11.sp)
+            Text(label, color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
     }
 }

@@ -6,31 +6,25 @@ import androidx.compose.ui.interop.LocalUIViewController
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
-import kotlinx.cinterop.useContents
 import kotlinx.cinterop.usePinned
-import platform.CoreGraphics.CGRectMake
-import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSData
+import platform.posix.memcpy
 import platform.PhotosUI.PHPickerConfiguration
 import platform.PhotosUI.PHPickerFilter
 import platform.PhotosUI.PHPickerResult
 import platform.PhotosUI.PHPickerViewController
 import platform.PhotosUI.PHPickerViewControllerDelegateProtocol
 import platform.UIKit.UIApplication
-import platform.UIKit.UIGraphicsBeginImageContextWithOptions
-import platform.UIKit.UIGraphicsEndImageContext
-import platform.UIKit.UIGraphicsGetImageFromCurrentImageContext
-import platform.UIKit.UIImage
-import platform.UIKit.UIImageJPEGRepresentation
 import platform.UIKit.UIViewController
-import platform.UIKit.endEditing
 import platform.UIKit.UIWindow
 import platform.UIKit.UIWindowScene
+import platform.UIKit.endEditing
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_global_queue
 import platform.darwin.dispatch_get_main_queue
 import platform.objc.sel_registerName
-import platform.posix.memcpy
+import platform.posix.QOS_CLASS_USER_INITIATED
 
 private var retainedPickerDelegate: NSObject? = null
 
@@ -115,13 +109,15 @@ private class MultiPhotoPickerDelegate(
                 ?: "public.image"
             provider.loadDataRepresentationForTypeIdentifier(typeId) { data, _ ->
                 val nsData = data
-                dispatch_async(dispatch_get_main_queue()) {
+                dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED.toLong(), 0u)) {
                     collected[index] = nsData?.let { bytes ->
-                        UIImage.imageWithData(bytes)?.scaledForUpload()?.toJpegBytes()
+                        compressProductImage(bytes.toByteArray())?.bytes
                     }
-                    pending -= 1
-                    if (pending == 0) {
-                        finish(collected.filterNotNull())
+                    dispatch_async(dispatch_get_main_queue()) {
+                        pending -= 1
+                        if (pending == 0) {
+                            finish(collected.filterNotNull())
+                        }
                     }
                 }
             }
@@ -155,32 +151,6 @@ private fun topViewController(): UIViewController? {
         controller = controller?.presentedViewController
     }
     return controller
-}
-
-@OptIn(ExperimentalForeignApi::class)
-private fun UIImage.scaledForUpload(): UIImage {
-    val maxSide = 1600.0
-    var newWidth = 0.0
-    var newHeight = 0.0
-    size.useContents {
-        val longest = maxOf(width, height)
-        if (longest <= maxSide || longest <= 0.0) return this@scaledForUpload
-        val scale = maxSide / longest
-        newWidth = width * scale
-        newHeight = height * scale
-    }
-    if (newWidth <= 0.0 || newHeight <= 0.0) return this
-    UIGraphicsBeginImageContextWithOptions(CGSizeMake(newWidth, newHeight), false, 1.0)
-    drawInRect(CGRectMake(0.0, 0.0, newWidth, newHeight))
-    val scaled = UIGraphicsGetImageFromCurrentImageContext()
-    UIGraphicsEndImageContext()
-    return scaled ?: this
-}
-
-@OptIn(ExperimentalForeignApi::class)
-private fun UIImage.toJpegBytes(): ByteArray? {
-    val data = UIImageJPEGRepresentation(this, 0.72) ?: return null
-    return data.toByteArray()
 }
 
 @OptIn(ExperimentalForeignApi::class)

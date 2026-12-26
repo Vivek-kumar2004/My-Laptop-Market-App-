@@ -38,6 +38,8 @@ data class ProductResponse(
     @SerialName("vendor_gstin") val vendorGstin: String? = null,
     @SerialName("vendor_state") val vendorState: String? = null,
     @SerialName("vendor_city") val vendorCity: String? = null,
+    @SerialName("vendor_username") val vendorUsername: String? = null,
+    @SerialName("brand") val brand: String? = null,
     @SerialName("ssd") val ssd: String? = null,
     @SerialName("condition") val condition: String? = null,
     @SerialName("price_type") val priceType: String? = null,

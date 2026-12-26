@@ -46,6 +46,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.onFocusEvent
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -59,6 +61,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Check
@@ -199,9 +202,14 @@ fun MarketScreen(store: PreviewStore, savedOnly: Boolean) {
     var lastStock by remember { mutableStateOf(store.marketIndex to store.marketOffset) }
     var lastRequirements by remember { mutableStateOf(store.requirementIndex to store.requirementOffset) }
     LaunchedEffect(typed) {
-        kotlinx.coroutines.delay(220)
+        kotlinx.coroutines.delay(300)
         store.query = typed
         store.rememberSearch(typed)
+    }
+    LaunchedEffect(store.highlightLotId) {
+        val id = store.highlightLotId ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(2400)
+        if (store.highlightLotId == id) store.highlightLotId = null
     }
     LaunchedEffect(store.searchOpen) {
         if (store.searchOpen) {
@@ -325,6 +333,41 @@ fun MarketScreen(store: PreviewStore, savedOnly: Boolean) {
                 }
             }
             }
+            if (store.activeFilterCount() > 0) {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (store.state != "All states") ChoiceChip(store.state, true) { store.state = "All states"; store.city = "All locations" }
+                    if (store.city != "All locations") ChoiceChip(store.city, true) { store.city = "All locations" }
+                    if (store.brand != "All stock") ChoiceChip(store.brand, true) { store.brand = "All stock" }
+                    if (store.category != "All categories") ChoiceChip(store.category, true) { store.category = "All categories" }
+                    if (store.condition.isNotBlank()) ChoiceChip(store.condition, true) { store.condition = "" }
+                    if (store.ssd.isNotBlank()) ChoiceChip(store.ssd, true) { store.ssd = "" }
+                    if (store.ram.isNotBlank()) ChoiceChip(store.ram, true) { store.ram = "" }
+                    if (store.processor.isNotBlank()) ChoiceChip(store.processor, true) { store.processor = "" }
+                    if (store.generation.isNotBlank()) ChoiceChip(store.generation, true) { store.generation = "" }
+                    if (store.dealerQuery.isNotBlank()) ChoiceChip(store.dealerQuery, true) { store.dealerQuery = "" }
+                    if (store.verifiedOnly) ChoiceChip("Verified dealers", true) { store.verifiedOnly = false }
+                    if (store.minPrice.isNotBlank() || store.maxPrice.isNotBlank()) {
+                        ChoiceChip("Price ${store.minPrice.ifBlank { "0" }}-${store.maxPrice.ifBlank { "any" }}", true) {
+                            store.minPrice = ""
+                            store.maxPrice = ""
+                        }
+                    }
+                    if (store.minQuantity.isNotBlank()) ChoiceChip("${store.minQuantity}+ units", true) { store.minQuantity = "" }
+                    Text(
+                        "Clear All",
+                        color = PreviewColor.Blue,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable {
+                            store.clearFilters()
+                            typed = ""
+                        }.padding(horizontal = 8.dp, vertical = 8.dp),
+                    )
+                }
+            }
         }
         if (showingRequirements) {
             LazyColumn(
@@ -363,7 +406,12 @@ fun MarketScreen(store: PreviewStore, savedOnly: Boolean) {
                     lots.isEmpty() -> item(span = { GridItemSpan(columns) }) {
                         EmptyState(
                             title = if (savedOnly) "Your shortlist starts here" else "No matching stock",
-                            body = if (savedOnly) "Tap the heart on any product to save it." else "Try another brand, city, or search.",
+                            body = when {
+                                savedOnly -> "Tap the heart on any product to save it."
+                                store.query.isNotBlank() || store.activeFilterCount() > 0 ->
+                                    "No listings match this search. Try another brand, city, dealer, or specification."
+                                else -> "Try another brand, city, or search."
+                            },
                             action = "Clear filters",
                         ) {
                             store.clearFilters()
@@ -495,6 +543,8 @@ fun SellScreen(store: PreviewStore) {
     val scope = rememberCoroutineScope()
     val products = remember { ApiProductRepository() }
     var saving by remember { mutableStateOf(false) }
+    var uploadProgress by remember { mutableStateOf(0f) }
+    var numberPadOpen by remember { mutableStateOf(false) }
     val submitGuard = remember { com.mylaptopmarket.util.ListingSubmitGuard() }
     var attempted by remember { mutableStateOf(false) }
     val problem = sellProblem(form, store.hindi)
@@ -534,7 +584,13 @@ fun SellScreen(store: PreviewStore) {
             SellSection("Stock details") {
                 SellLabel("Product name")
                 SellField(form.name, { form.name = it }, "e.g. HP EliteBook 840 G7")
-                if (attempted && form.name.isBlank()) Text("Add the product name", color = PreviewColor.Danger, fontSize = 12.sp)
+                Text(
+                    com.mylaptopmarket.util.listingTitleCounter(form.name),
+                    color = if (com.mylaptopmarket.util.listingWordCount(form.name) > 50) PreviewColor.Danger else SellMuted,
+                    fontSize = 12.sp,
+                )
+                val titleProblem = com.mylaptopmarket.util.listingTitleProblem(form.name, store.hindi)
+                if (attempted && titleProblem != null) Text(titleProblem, color = PreviewColor.Danger, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         SellLabel("Stock quantity")
@@ -543,6 +599,7 @@ fun SellScreen(store: PreviewStore) {
                             { form.quantity = it.filter(Char::isDigit) },
                             "e.g. 50",
                             number = true,
+                            onNumberFocus = { numberPadOpen = it },
                         )
                         if (attempted && (form.quantity.toIntOrNull() ?: 0) < 1) {
                             Text("Enter the number of units", color = PreviewColor.Danger, fontSize = 12.sp)
@@ -575,7 +632,7 @@ fun SellScreen(store: PreviewStore) {
                     SellField(form.customSsd, { form.customSsd = it }, "Enter custom capacity")
                 }
                 SellLabel("Minimum order quantity (optional)")
-                SellField(form.minOrder, { form.minOrder = it.filter(Char::isDigit) }, "e.g. 5", number = true)
+                SellField(form.minOrder, { form.minOrder = it.filter(Char::isDigit) }, "e.g. 5", number = true, onNumberFocus = { numberPadOpen = it })
                 SellLabel("Description")
                 SellField(
                     form.description,
@@ -639,6 +696,7 @@ fun SellScreen(store: PreviewStore) {
                             { form.originalPrice = it.filter(Char::isDigit) },
                             "28500",
                             number = true,
+                            onNumberFocus = { numberPadOpen = it },
                         )
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -648,6 +706,7 @@ fun SellScreen(store: PreviewStore) {
                             { form.sellingPrice = it.filter(Char::isDigit) },
                             "24500",
                             number = true,
+                            onNumberFocus = { numberPadOpen = it },
                         )
                         if (attempted && form.sellingPrice.toIntOrNull() == null) {
                             Text("Enter the selling price", color = PreviewColor.Danger, fontSize = 12.sp)
@@ -707,7 +766,7 @@ fun SellScreen(store: PreviewStore) {
                     }
                     Box(Modifier.weight(1f)) {
                         com.mylaptopmarket.util.ImagePicker(selectionLimit = 6, onImagesSelected = { bytes ->
-                            val selected = bytes.filter { it.isNotEmpty() }
+                            val selected = (form.imageBytes + bytes.filter { it.isNotEmpty() }).take(6)
                             form.imageBytes = selected
                             form.images = selected.size
                         }) { openPicker ->
@@ -736,6 +795,26 @@ fun SellScreen(store: PreviewStore) {
                         form.imageBytes.forEachIndexed { index, bytes ->
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 AsyncImage(model = bytes, contentDescription = "Product image ${index + 1}", modifier = Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (index > 0) {
+                                        Text("Left", color = SellBlue, fontSize = 12.sp, modifier = Modifier.clickable {
+                                            val next = form.imageBytes.toMutableList()
+                                            val swap = next[index - 1]
+                                            next[index - 1] = next[index]
+                                            next[index] = swap
+                                            form.imageBytes = next
+                                        })
+                                    }
+                                    if (index < form.imageBytes.lastIndex) {
+                                        Text("Right", color = SellBlue, fontSize = 12.sp, modifier = Modifier.clickable {
+                                            val next = form.imageBytes.toMutableList()
+                                            val swap = next[index + 1]
+                                            next[index + 1] = next[index]
+                                            next[index] = swap
+                                            form.imageBytes = next
+                                        })
+                                    }
+                                }
                                 Text("Remove", color = PreviewColor.Danger, fontSize = 12.sp, modifier = Modifier.clickable {
                                     form.imageBytes = form.imageBytes.filterIndexed { i, _ -> i != index }
                                     form.images = form.imageBytes.size
@@ -811,6 +890,14 @@ fun SellScreen(store: PreviewStore) {
                 }
             }
             }
+            if (saving) {
+                LinearProgressIndicator(
+                    progress = { uploadProgress.coerceIn(0.05f, 0.98f) },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = SellBlue,
+                )
+                Text("Uploading photos and saving this listing…", color = SellMuted, fontSize = 12.sp)
+            }
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -834,7 +921,17 @@ fun SellScreen(store: PreviewStore) {
                         }
                         if (!submitGuard.tryStart()) return@clickable
                         saving = true
+                        uploadProgress = 0.08f
+                        com.mylaptopmarket.util.hideKeyboard()
                         scope.launch {
+                            val images = form.imageBytes.filter { it.isNotEmpty() }
+                            val front = form.frontBytes?.takeIf { it.isNotEmpty() }
+                            if (stockImageProblem(images.size, front != null, store.hindi) != null) {
+                                saving = false
+                                submitGuard.finish()
+                                store.show(stockImageProblem(0, false, store.hindi).orEmpty())
+                                return@launch
+                            }
                             val listed = products.addProduct(
                                 vendorId = vendorId,
                                 productName = form.name.trim(),
@@ -845,8 +942,8 @@ fun SellScreen(store: PreviewStore) {
                                 stock = form.quantity.toIntOrNull() ?: 0,
                                 youtubeVideo = null,
                                 status = 1,
-                                images = form.imageBytes,
-                                frontImage = form.frontBytes,
+                                images = images,
+                                frontImage = front,
                                 stockSheetName = form.sheetName,
                                 stockSheetBytes = form.sheetBytes,
                                 ssd = if (form.ssd == "Other / Custom") form.customSsd.trim() else form.ssd,
@@ -857,17 +954,26 @@ fun SellScreen(store: PreviewStore) {
                                 ram = form.ram.trim(),
                                 minOrder = form.minOrder.toIntOrNull(),
                                 clientRequestId = form.requestId,
+                                uploadProgress = { sent, total ->
+                                    if (total != null && total > 0L) {
+                                        uploadProgress = (sent.toFloat() / total.toFloat()).coerceIn(0.08f, 0.98f)
+                                    }
+                                },
                             )
                             saving = false
+                            uploadProgress = 0f
                             submitGuard.finish()
-                            listed.onSuccess {
-                                val hadSheet = !form.sheetName.isNullOrBlank()
+                            listed.onSuccess { productId ->
                                 form.reset()
+                                store.highlightLotId = productId.takeIf { it.isNotBlank() }
+                                store.marketPane = "stock"
+                                store.query = ""
+                                store.clearFilters()
+                                store.successBanner = "Stock published successfully!" to "Your listing is now available in the marketplace."
                                 store.retry()
-                                store.show(if (hadSheet) "Stock listed with the Excel sheet" else "Stock listed")
-                                store.tab(PreviewRoute.Profile)
+                                store.tab(PreviewRoute.Market)
                             }.onFailure { error ->
-                                store.show(dealerSafeError(error.message).ifBlank { "Could not list this stock. Your details are still here." })
+                                store.show(dealerSafeError(error.message).ifBlank { "Could not list this stock. Your details are still here. Tap List stock to retry." })
                             }
                         }
                     },
@@ -884,6 +990,7 @@ fun SellScreen(store: PreviewStore) {
                     )
                 }
             }
+            NumericKeyboardDoneBar(numberPadOpen)
         }
     }
 }
@@ -892,11 +999,14 @@ private fun sellProblem(form: SellWizard, hindi: Boolean = false): String? {
     val quantity = form.quantity.toIntOrNull()
     val price = form.sellingPrice.toIntOrNull()
     return when {
-        form.name.isBlank() -> "Add the product name"
+        com.mylaptopmarket.util.listingTitleProblem(form.name, hindi) != null ->
+            com.mylaptopmarket.util.listingTitleProblem(form.name, hindi)
         quantity == null || quantity < 1 -> "Enter the number of units"
         form.category.isBlank() -> "Choose a category"
         form.description.isBlank() -> "Add a description"
         form.sellingPrice.isBlank() || price == null -> "Enter the selling price"
+        form.originalPrice.toIntOrNull()?.let { original -> price != null && original <= price } == true ->
+            "Original price must be higher than the selling price."
         else -> stockImageProblem(form.imageBytes.size, form.frontBytes != null, hindi)
     }
 }
@@ -922,6 +1032,7 @@ private fun SellLabel(text: String) {
     Text(text, color = SellInk, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun SellField(
     value: String,
@@ -929,17 +1040,31 @@ private fun SellField(
     placeholder: String,
     number: Boolean = false,
     singleLine: Boolean = true,
+    onNumberFocus: ((Boolean) -> Unit)? = null,
 ) {
+    val requester = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
     OutlinedTextField(
         value = value,
         onValueChange = onValue,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .bringIntoViewRequester(requester)
+            .onFocusEvent { state ->
+                if (state.isFocused) {
+                    scope.launch { requester.bringIntoView() }
+                    if (number) onNumberFocus?.invoke(true)
+                } else if (number) {
+                    onNumberFocus?.invoke(false)
+                }
+            },
         placeholder = { Text(placeholder, color = SellMuted, fontSize = 13.sp) },
         shape = RoundedCornerShape(12.dp),
         colors = fieldColors,
         singleLine = singleLine,
         minLines = if (singleLine) 1 else 3,
-        keyboardOptions = KeyboardOptions(keyboardType = if (number) KeyboardType.Number else KeyboardType.Text),
+        keyboardOptions = dealerKeyboardOptions(number = number, multiline = !singleLine),
+        keyboardActions = dealerKeyboardActions(),
         textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = SellInk),
     )
 }
@@ -1726,19 +1851,25 @@ private fun AddShortSheet(store: PreviewStore, onClose: () -> Unit) {
                         )
                     }
                     Text(
-                        "Upload a video from your gallery. Keep it under 18 MB.",
+                        "Upload a video from your gallery. Keep it under 100 MB.",
                         color = PreviewColor.Muted,
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
                     )
-                    VideoPicker(onVideoSelected = { bytes, mime ->
-                        if (bytes.size > 18 * 1024 * 1024) {
+                    VideoPicker(
+                        onVideoSelected = { bytes, mime ->
+                            if (bytes.size > com.mylaptopmarket.util.SHORT_VIDEO_MAX_BYTES) {
+                                picked = null
+                                store.show(com.mylaptopmarket.util.SHORT_VIDEO_OVER_LIMIT)
+                            } else {
+                                picked = bytes to mime
+                            }
+                        },
+                        onRejected = { reason ->
                             picked = null
-                            store.show("Choose a video under 18 MB")
-                        } else {
-                            picked = bytes to mime
-                        }
-                    }) { openGallery ->
+                            store.show(reason)
+                        },
+                    ) { openGallery ->
                         OutlineButton(if (picked == null) "Choose from gallery" else "Change video") {
                             openGallery()
                         }
@@ -1791,6 +1922,7 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
     val photos = item.photos()
     Column(Modifier.fillMaxSize()) {
         SheetHeader("Stock details") { store.back() }
+        Column(Modifier.weight(1f)) {
         Page {
             Box(Modifier.fillMaxWidth().height(220.dp).clickable { zoomed = true }) {
                 LotGallery(item, Modifier.fillMaxSize()) { store.open(PreviewRoute.Videos(item.id)) }
@@ -1802,10 +1934,6 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
             }
             Text(priceLabel(item.price, item.priceType), fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Text(com.mylaptopmarket.util.unitCountLabel(item.units) + " in stock", color = PreviewColor.Blue, fontWeight = FontWeight.Bold)
-            PrimaryButton("Message dealer") {
-                store.messageNames = store.messageNames + (seller.id to seller.name)
-                store.open(PreviewRoute.Messages(seller.id))
-            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val saved = item.id in store.saved
                 OutlineButton(if (saved) "Saved" else "Save", compact = true) {
@@ -1838,7 +1966,7 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
             val ssd = item.ssd.ifBlank { item.storage }
             if (ssd.isNotBlank()) Spec("SSD", ssd)
             if (item.condition.isNotBlank()) Spec("Condition", item.condition)
-            if (item.units > 0) Spec("Available Quantity", "${item.units} units")
+            if (item.units > 0) Spec("Available Quantity", com.mylaptopmarket.util.unitCountLabel(item.units))
             if (item.minOrder > 0) Spec("Minimum Order Quantity", "${item.minOrder} units")
             if (item.category.isNotBlank()) Spec("Product Category", item.category)
             if (item.city.isNotBlank()) Spec("Location", item.city)
@@ -1846,9 +1974,6 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
             Note(item.description.ifBlank { "The dealer has not added a written description for this lot." })
             if (item.hasStockSheet) {
                 OutlineButton("View stock sheet", compact = true) { store.open(PreviewRoute.StockSheet(item.id)) }
-            }
-            if (seller.phone.isNotBlank()) {
-                OutlineButton("Call dealer", compact = true) { makeCall(seller.phone) }
             }
             Text("Meet the dealer", fontWeight = FontWeight.Bold)
             Row(
@@ -1879,6 +2004,47 @@ fun LotDetailScreen(store: PreviewStore, item: Lot) {
             }
             PrimaryButton("Make Offer", compact = true) { store.open(PreviewRoute.MakeOffer(item.id)) }
             OutlineButton("View dealer profile", compact = true) { store.open(PreviewRoute.DealerProfile(seller.id)) }
+        }
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(Color.White)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .windowInsetsPadding(WindowInsets.navigationBars),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(PreviewColor.Blue)
+                    .clickable {
+                        if (seller.phone.isBlank()) store.show("This dealer has not added a phone number.")
+                        else makeCall(seller.phone)
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Outlined.Call, contentDescription = null, tint = Color.White)
+                    Text("Call Dealer", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
+            }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(1.dp, PreviewColor.Blue, RoundedCornerShape(14.dp))
+                    .clickable {
+                        store.messageNames = store.messageNames + (seller.id to seller.name)
+                        store.open(PreviewRoute.Messages(seller.id))
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Message Dealer", color = PreviewColor.Blue, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
         }
     }
     if (zoomed) {
@@ -1983,20 +2149,73 @@ fun FilterScreen(store: PreviewStore) {
     Column(Modifier.fillMaxSize()) {
         SheetHeader("Filter stock") { store.back() }
         Page {
+            Text("State", fontWeight = FontWeight.SemiBold)
+            store.stateOptions().forEach { state ->
+                ChoiceChip(state, store.state == state) {
+                    store.state = state
+                    if (store.city != "All locations" && store.locationOptions().none { it == store.city }) {
+                        store.city = "All locations"
+                    }
+                }
+            }
+            Text("City", fontWeight = FontWeight.SemiBold)
+            store.locationOptions().forEach { city -> ChoiceChip(city, store.city == city) { store.city = city } }
+            Text("Dealer name", fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(
+                store.dealerQuery,
+                { store.dealerQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Search by business name") },
+                singleLine = true,
+                keyboardOptions = dealerKeyboardOptions(search = true),
+                keyboardActions = dealerKeyboardActions(),
+                shape = RoundedCornerShape(12.dp),
+                colors = fieldColors,
+            )
+            ChoiceChip("Verified dealers", store.verifiedOnly) { store.verifiedOnly = !store.verifiedOnly }
+            Text("Brand", fontWeight = FontWeight.SemiBold)
+            store.brandOptions().forEach { brand -> ChoiceChip(brand, store.brand == brand) { store.brand = brand } }
             Text("Category", fontWeight = FontWeight.SemiBold)
             store.categoryOptions().forEach { category -> ChoiceChip(category, store.category == category) { store.category = category } }
-            Text("Dealer location", fontWeight = FontWeight.SemiBold)
-            store.locationOptions().forEach { city -> ChoiceChip(city, store.city == city) { store.city = city } }
+            Text("Price range (₹)", fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(store.minPrice, { store.minPrice = it.filter(Char::isDigit) }, modifier = Modifier.weight(1f), placeholder = { Text("Min") }, singleLine = true, keyboardOptions = dealerKeyboardOptions(number = true), keyboardActions = dealerKeyboardActions(), shape = RoundedCornerShape(12.dp), colors = fieldColors)
+                OutlinedTextField(store.maxPrice, { store.maxPrice = it.filter(Char::isDigit) }, modifier = Modifier.weight(1f), placeholder = { Text("Max") }, singleLine = true, keyboardOptions = dealerKeyboardOptions(number = true), keyboardActions = dealerKeyboardActions(), shape = RoundedCornerShape(12.dp), colors = fieldColors)
+            }
             Text("Sort by", fontWeight = FontWeight.SemiBold)
             sorts.forEach { sort -> ChoiceChip(sort, store.sort == sort) { store.sort = sort } }
             Text("Condition", fontWeight = FontWeight.SemiBold)
             conditionGrades.forEach { grade -> ChoiceChip(grade, store.condition == grade) { store.condition = if (store.condition == grade) "" else grade } }
+            Text("RAM", fontWeight = FontWeight.SemiBold)
+            listOf("4 GB", "8 GB", "16 GB", "32 GB", "64 GB").forEach { option ->
+                ChoiceChip(option, store.ram == option) { store.ram = if (store.ram == option) "" else option }
+            }
             Text("SSD", fontWeight = FontWeight.SemiBold)
             ssdOptions.filter { it != "Other / Custom" }.forEach { option ->
                 ChoiceChip(option, store.ssd == option) { store.ssd = if (store.ssd == option) "" else option }
             }
+            Text("Processor", fontWeight = FontWeight.SemiBold)
+            listOf("i3", "i5", "i7", "i9", "Ryzen 5", "Ryzen 7").forEach { option ->
+                ChoiceChip(option, store.processor == option) { store.processor = if (store.processor == option) "" else option }
+            }
+            Text("Generation", fontWeight = FontWeight.SemiBold)
+            listOf("8th Gen", "10th Gen", "11th Gen", "12th Gen", "13th Gen").forEach { option ->
+                ChoiceChip(option, store.generation == option) { store.generation = if (store.generation == option) "" else option }
+            }
+            Text("Minimum quantity", fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(
+                store.minQuantity,
+                { store.minQuantity = it.filter(Char::isDigit) },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("e.g. 10") },
+                singleLine = true,
+                keyboardOptions = dealerKeyboardOptions(number = true),
+                keyboardActions = dealerKeyboardActions(),
+                shape = RoundedCornerShape(12.dp),
+                colors = fieldColors,
+            )
             PrimaryButton("Show matching stock") { store.back() }
-            OutlineButton("Clear filters") {
+            OutlineButton("Clear All") {
                 store.clearFilters()
                 store.back()
             }
@@ -2703,18 +2922,15 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
                         .then(
-                            if (com.mylaptopmarket.ui.adaptive.isIosPlatform()) {
-                                Modifier
-                                    .nestedScroll(dismissKeyboardOnDrag)
-                                    .pointerInput(keyboardController, focusManager) {
-                                        detectTapGestures {
-                                            keyboardController?.hide()
-                                            focusManager.clearFocus()
-                                        }
+                            Modifier
+                                .nestedScroll(dismissKeyboardOnDrag)
+                                .pointerInput(keyboardController, focusManager) {
+                                    detectTapGestures {
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus()
+                                        com.mylaptopmarket.util.hideKeyboard()
                                     }
-                            } else {
-                                Modifier
-                            },
+                                },
                         ),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
@@ -2756,6 +2972,10 @@ fun MessagesScreen(store: PreviewStore, dealerId: String?) {
                         shape = RoundedCornerShape(24.dp),
                         colors = fieldColors,
                         maxLines = 4,
+                        keyboardOptions = dealerKeyboardOptions(send = true, multiline = true),
+                        keyboardActions = dealerKeyboardActions(onSend = {
+                            if (!sending && draft.isNotBlank()) sending = true
+                        }),
                     )
                     Spacer(Modifier.width(8.dp))
                     IconButton(
@@ -3205,6 +3425,14 @@ fun EditLotScreen(store: PreviewStore, item: Lot) {
         SheetHeader("Edit stock") { store.back() }
         Page {
             SellField(name, { name = it }, "Product name")
+            Text(
+                com.mylaptopmarket.util.listingTitleCounter(name),
+                color = if (com.mylaptopmarket.util.listingWordCount(name) > 50) PreviewColor.Danger else PreviewColor.Muted,
+                fontSize = 12.sp,
+            )
+            com.mylaptopmarket.util.listingTitleProblem(name, store.hindi)?.takeIf { name.isNotBlank() }?.let {
+                Text(it, color = PreviewColor.Danger, fontSize = 12.sp)
+            }
             SellField(quantity, { quantity = it.filter(Char::isDigit) }, "Quantity", number = true)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ChoiceChip("Price per Unit", priceType.equals("unit", ignoreCase = true)) { priceType = "unit" }
@@ -3272,6 +3500,11 @@ fun EditLotScreen(store: PreviewStore, item: Lot) {
                     store.show("This listing could not be updated because its ID is missing.")
                     return@PrimaryButton
                 }
+                val titleProblem = com.mylaptopmarket.util.listingTitleProblem(name, store.hindi)
+                if (titleProblem != null) {
+                    store.show(titleProblem)
+                    return@PrimaryButton
+                }
                 val imageProblem = stockImageProblem(keptPhotos.size + newImages.size, hasFrontPhoto = false, hindi = store.hindi)
                 if (imageProblem != null) {
                     imageError = imageProblem
@@ -3304,9 +3537,11 @@ fun EditLotScreen(store: PreviewStore, item: Lot) {
                         ram = ram,
                     ).onSuccess {
                         store.retry()
-                        store.show("Stock updated")
-                        store.back()
-                    }.onFailure { store.show(dealerSafeError(it.message)) }
+                        store.highlightLotId = item.id
+                        store.successBanner = "Stock updated successfully!" to "Your changes have been saved."
+                        store.marketPane = "stock"
+                        store.tab(PreviewRoute.Market)
+                    }.onFailure { store.show(dealerSafeError(it.message).ifBlank { "Could not update this stock. Your details are still here." }) }
                     saving = false
                     submitGuard.finish()
                 }

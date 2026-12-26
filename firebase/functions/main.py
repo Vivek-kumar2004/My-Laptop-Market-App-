@@ -202,6 +202,7 @@ from products_write import (
     upload_short,
     upload_stock_sheet,
 )
+from media_upload import start_video_upload
 
 initialize_app()
 
@@ -1571,6 +1572,10 @@ def api(req: Request) -> Response:
 
     if req.method == "POST" and path == "/api/shorts":
         body, status = create_short(req)
+        return _json(body, status)
+
+    if req.method == "POST" and path == "/api/media/video-session":
+        body, status = start_video_upload(req)
         return _json(body, status)
 
     independent_short_delete = re.fullmatch(r"/api/shorts/(\d+)/delete", path)

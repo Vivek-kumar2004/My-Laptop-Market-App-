@@ -31,13 +31,15 @@ fun productsToCatalog(products: List<Product>): Pair<List<Lot>, List<Dealer>> {
             phone = phone,
             verified = first.gstVerified,
             logoUrl = rows.firstNotNullOfOrNull { row -> row.providerLogoUrl?.takeIf { it.isNotBlank() } }.orEmpty(),
+            username = first.vendorUsername,
+            state = first.vendorState,
         )
     }
     val lots = products.map { product ->
         val parsed = parseSpecs("${product.name}\n${product.description}")
         Lot(
             id = product.id,
-            brand = brandOf(product.name),
+            brand = product.brand.ifBlank { brandOf(product.name) },
             name = product.name,
             cpu = product.processor.ifBlank { parsed.cpu },
             generation = product.generation.ifBlank { parsed.generation },
@@ -64,6 +66,7 @@ fun productsToCatalog(products: List<Product>): Pair<List<Lot>, List<Dealer>> {
             priceType = product.priceType,
             minOrder = product.minOrder,
             processor = product.processor,
+            state = product.vendorState,
         )
     }
     return lots to dealers

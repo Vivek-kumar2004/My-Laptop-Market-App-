@@ -7,6 +7,7 @@ import io.ktor.client.call.*
 import io.ktor.client.request.*
 import io.ktor.client.request.forms.*
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.plugins.onUpload
 import io.ktor.client.plugins.timeout
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
@@ -35,6 +36,20 @@ private data class ShortUploadResponse(
     val status: Boolean,
     val message: String? = null,
     val data: ShortUploadData? = null
+)
+
+@kotlinx.serialization.Serializable
+private data class VideoSessionData(
+    val upload_url: String? = null,
+    val object_name: String? = null,
+    val content_type: String? = null,
+)
+
+@kotlinx.serialization.Serializable
+private data class VideoSessionResponse(
+    val status: Boolean = false,
+    val message: String? = null,
+    val data: VideoSessionData? = null,
 )
 
 @kotlinx.serialization.Serializable
@@ -67,7 +82,9 @@ class ApiProductRepository : ProductRepository {
                     "Products load nahi ho sake (HTTP ${httpResponse.status.value}). Internet check karke Retry dabayein."
                 )
             }
-            val response = AppJson.decodeFromString(ApiResponse.serializer(), text)
+            val response = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                AppJson.decodeFromString(ApiResponse.serializer(), text)
+            }
             println("API Response - Status: ${response.status}, Data count: ${response.data.size}")
             if (!response.status) {
                 throw IllegalStateException(response.message.ifBlank { "No products found." })
@@ -244,9 +261,18 @@ class ApiProductRepository : ProductRepository {
         ram: String?,
         minOrder: Int?,
         clientRequestId: String?,
-    ): Result<Boolean> {
+        uploadProgress: ((sent: Long, total: Long?) -> Unit)?,
+    ): Result<String> {
         return try {
             val response: AddProductResponse = KtorClient.httpClient.post("${KtorClient.getBaseUrl()}api/products/add") {
+                timeout {
+                    connectTimeoutMillis = 20_000
+                    requestTimeoutMillis = 180_000
+                    socketTimeoutMillis = 180_000
+                }
+                if (uploadProgress != null) {
+                    onUpload { sent, total -> uploadProgress(sent, total) }
+                }
                 if (!clientRequestId.isNullOrBlank()) {
                     header("Idempotency-Key", clientRequestId)
                 }
@@ -304,9 +330,10 @@ class ApiProductRepository : ProductRepository {
                 if (productId == null) {
                     return Result.failure(Exception("Product saved, but the Excel sheet could not be attached"))
                 }
-                return uploadStockSheet(vendorId, productId.toString(), stockSheetName ?: "stock.xlsx", stockSheetBytes)
+                val sheet = uploadStockSheet(vendorId, productId.toString(), stockSheetName ?: "stock.xlsx", stockSheetBytes)
+                if (sheet.isFailure) return Result.failure(sheet.exceptionOrNull() ?: Exception("Excel sheet could not be attached"))
             }
-            Result.success(true)
+            Result.success(productId?.toString().orEmpty())
         } catch (e: Exception) {
             e.printStackTrace()
             Result.failure(e)
@@ -415,6 +442,9 @@ class ApiProductRepository : ProductRepository {
 
     suspend fun uploadShort(vendorId: Int, productId: String, video: ByteArray, mime: String): Result<String> {
         return try {
+            if (video.size > com.mylaptopmarket.util.SHORT_VIDEO_MAX_BYTES) {
+                return Result.failure(Exception(com.mylaptopmarket.util.SHORT_VIDEO_OVER_LIMIT))
+            }
             val ext = when {
                 mime.contains("quicktime") -> "mov"
                 mime.contains("webm") -> "webm"
@@ -427,6 +457,7 @@ class ApiProductRepository : ProductRepository {
                 "3gp" -> "video/3gpp"
                 else -> "video/mp4"
             }
+            val objectName = uploadVideoObject(vendorId, video, type, "short.$ext")
             val response: ShortUploadResponse = KtorClient.httpClient.post(
                 "${KtorClient.getBaseUrl()}api/products/$productId/short"
             ) {
@@ -439,14 +470,18 @@ class ApiProductRepository : ProductRepository {
                     MultiPartFormDataContent(
                         formData {
                             append("vendor_id", vendorId.toString())
-                            append(
-                                "short_video",
-                                video,
-                                Headers.build {
-                                    append(HttpHeaders.ContentType, type)
-                                    append(HttpHeaders.ContentDisposition, "filename=\"short.$ext\"")
-                                }
-                            )
+                            if (!objectName.isNullOrBlank()) {
+                                append("video_object", objectName)
+                            } else {
+                                append(
+                                    "short_video",
+                                    video,
+                                    Headers.build {
+                                        append(HttpHeaders.ContentType, type)
+                                        append(HttpHeaders.ContentDisposition, "filename=\"short.$ext\"")
+                                    }
+                                )
+                            }
                         }
                     )
                 )
@@ -462,6 +497,45 @@ class ApiProductRepository : ProductRepository {
         } catch (e: Exception) {
             e.printStackTrace()
             Result.failure(Exception(friendlyNetworkError(e)))
+        }
+    }
+
+    private suspend fun uploadVideoObject(
+        vendorId: Int,
+        video: ByteArray,
+        contentType: String,
+        filename: String,
+    ): String? {
+        return try {
+            val sessionText = KtorClient.httpClient.submitForm(
+                url = "${KtorClient.getBaseUrl()}api/media/video-session",
+                formParameters = Parameters.build {
+                    append("vendor_id", vendorId.toString())
+                    append("content_type", contentType)
+                    append("filename", filename)
+                    append("size", video.size.toString())
+                },
+            ).bodyAsText()
+            val session = json.decodeFromString(VideoSessionResponse.serializer(), sessionText)
+            val uploadUrl = session.data?.upload_url
+            val objectName = session.data?.object_name
+            if (!session.status || uploadUrl.isNullOrBlank() || objectName.isNullOrBlank()) {
+                return null
+            }
+            val put = KtorClient.httpClient.put(uploadUrl) {
+                timeout {
+                    connectTimeoutMillis = 20_000
+                    requestTimeoutMillis = 180_000
+                    socketTimeoutMillis = 180_000
+                }
+                header(HttpHeaders.ContentType, contentType)
+                setBody(video)
+            }
+            if (put.status.value !in 200..299) null else objectName
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -492,6 +566,9 @@ class ApiProductRepository : ProductRepository {
         condition: String = "",
     ): Result<com.mylaptopmarket.model.ShortItem> {
         return try {
+            if (video.size > com.mylaptopmarket.util.SHORT_VIDEO_MAX_BYTES) {
+                return Result.failure(Exception(com.mylaptopmarket.util.SHORT_VIDEO_OVER_LIMIT))
+            }
             val ext = when {
                 mime.contains("quicktime") -> "mov"
                 mime.contains("webm") -> "webm"
@@ -504,6 +581,7 @@ class ApiProductRepository : ProductRepository {
                 "3gp" -> "video/3gpp"
                 else -> "video/mp4"
             }
+            val objectName = uploadVideoObject(vendorId, video, type, "short.$ext")
             val response: com.mylaptopmarket.model.ShortCreateResponse = KtorClient.httpClient.post(
                 "${KtorClient.getBaseUrl()}api/shorts"
             ) {
@@ -525,14 +603,18 @@ class ApiProductRepository : ProductRepository {
                             append("quantity", quantity)
                             append("category", category)
                             append("condition", condition)
-                            append(
-                                "short_video",
-                                video,
-                                Headers.build {
-                                    append(HttpHeaders.ContentType, type)
-                                    append(HttpHeaders.ContentDisposition, "filename=\"short.$ext\"")
-                                }
-                            )
+                            if (!objectName.isNullOrBlank()) {
+                                append("video_object", objectName)
+                            } else {
+                                append(
+                                    "short_video",
+                                    video,
+                                    Headers.build {
+                                        append(HttpHeaders.ContentType, type)
+                                        append(HttpHeaders.ContentDisposition, "filename=\"short.$ext\"")
+                                    }
+                                )
+                            }
                         }
                     )
                 )
@@ -752,6 +834,8 @@ class ApiProductRepository : ProductRepository {
             gstVerified = vendorGstVerified == 1,
             vendorState = vendorState.orEmpty(),
             vendorCity = vendorCity.orEmpty(),
+            vendorUsername = vendorUsername.orEmpty(),
+            brand = brand.orEmpty(),
             ssd = ssd.orEmpty(),
             condition = condition.orEmpty(),
             priceType = priceType.orEmpty().trim(),
@@ -775,13 +859,10 @@ class ApiProductRepository : ProductRepository {
             return products.map { it.copy(providerLogoUrl = null) }
         }
 
-        val missing = products
-            .filter { it.providerLogoUrl.isNullOrBlank() }
-            .map { it.providerId to it.providerName }
-            .distinctBy { it.first }
-
-        for ((vendorId, vendorName) in missing) {
-            resolveVendorLogo(vendorId, vendorName, null)
+        // Catalog payload already includes vendor_logo_url. Extra per-dealer web searches
+        // re-download the marketplace and freeze the UI, so skip that N+1 path.
+        products.filter { !it.providerLogoUrl.isNullOrBlank() }.forEach { product ->
+            vendorLogoCache[product.providerId] = product.providerLogoUrl
         }
 
         return products.map { product ->

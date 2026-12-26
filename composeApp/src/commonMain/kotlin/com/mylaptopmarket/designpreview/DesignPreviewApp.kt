@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -254,7 +255,7 @@ private fun DesignPreviewContent(
         }
     }
     LaunchedEffect(store.reload) {
-        store.ready = false
+        if (store.catalog.isEmpty()) store.ready = false
         store.failed = false
         try {
             val (lots, shops) = productsToCatalog(products.getAllProducts())
@@ -353,6 +354,12 @@ private fun DesignPreviewContent(
             store.toast = null
         }
     }
+    LaunchedEffect(store.successBanner) {
+        if (store.successBanner != null) {
+            delay(4200)
+            store.successBanner = null
+        }
+    }
     PreviewBackHandler(enabled = store.menuOpen || store.finishProfile != null || store.stack.size > 1) {
         when {
             store.menuOpen -> store.menuOpen = false
@@ -403,6 +410,7 @@ private fun DesignPreviewContent(
                 .padding(padding)
                 .consumeWindowInsets(padding)
                 .imePadding()
+                .dismissKeyboardOnTap()
                 .then(
                     if (com.mylaptopmarket.ui.adaptive.isIosPlatform() && store.stack.size > 1) {
                         Modifier.pointerInput(store.stack.size) {
@@ -502,6 +510,20 @@ private fun DesignPreviewContent(
                 )
             }
             com.mylaptopmarket.update.AppUpdateHost(store.hindi)
+            store.successBanner?.let { (title, body) ->
+                Column(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(start = 16.dp, end = 16.dp, top = 10.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF0B7A32))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                ) {
+                    Text("✓ $title", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text(body, color = Color.White, fontSize = 13.sp)
+                }
+            }
             store.toast?.let { message ->
                 Text(
                     message,

@@ -1,6 +1,7 @@
 package com.mylaptopmarket.util
 
 import android.net.Uri
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -25,7 +26,8 @@ actual fun ImagePicker(
         scope.launch {
             val byteArrays = withContext(Dispatchers.IO) {
                 uris.mapNotNull { uri ->
-                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    val original = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    original?.let { compressProductImage(it)?.bytes }
                 }
             }
             onImagesSelected(byteArrays.take(if (selectionLimit > 0) selectionLimit else byteArrays.size))
@@ -37,4 +39,10 @@ actual fun ImagePicker(
     }
 }
 
-actual fun hideKeyboard() = Unit
+actual fun hideKeyboard() {
+    val activity = hostActivityOrNull() ?: return
+    val view = activity.currentFocus ?: activity.window?.decorView ?: return
+    val imm = activity.getSystemService(InputMethodManager::class.java) ?: return
+    imm.hideSoftInputFromWindow(view.windowToken, 0)
+    view.clearFocus()
+}

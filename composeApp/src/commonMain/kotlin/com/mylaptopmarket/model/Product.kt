@@ -27,6 +27,8 @@ data class Product(
     val gstVerified: Boolean = false,
     val vendorState: String = "",
     val vendorCity: String = "",
+    val vendorUsername: String = "",
+    val brand: String = "",
     val ssd: String = "",
     val condition: String = "",
     val priceType: String = "",

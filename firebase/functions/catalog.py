@@ -150,6 +150,7 @@ def format_product(product: dict, vendor: dict, include_vendor: bool, for_web: b
             "vendor_shop_photo": vendor.get("shop_photo"),
             "vendor_state": vendor.get("state") or "",
             "vendor_city": vendor.get("location") or "",
+            "vendor_username": vendor.get("username") or "",
             "vendor_logo_url": _logo_url(vendor),
             "ssd": _text(product.get("ssd")),
             "condition": _text(product.get("condition")),
@@ -168,6 +169,7 @@ def format_product(product: dict, vendor: dict, include_vendor: bool, for_web: b
                 "vendor_number": vendor.get("mobile"),
                 "vendor_logo": vendor.get("logo"),
                 "vendor_logo_url": _logo_url(vendor),
+                "vendor_username": vendor.get("username") or "",
             }
         )
         if for_web:
@@ -258,16 +260,20 @@ def list_products(
             continue
         if vendor_id and not _owns_vendor(product, vendor_id, vendor):
             continue
-        name = _text(product.get("product_name")).lower()
-        cat = _text(product.get("category")).lower()
-        shop = _text(vendor.get("shop_name")).lower()
-        shop_hit = search_shop and needle in shop
-        if needle and needle not in name and needle not in cat and not shop_hit:
-            continue
+        if needle:
+            from catalog_search import matches_search
+
+            if not matches_search(product, vendor, search, search_shop=search_shop):
+                continue
         products.append(format_product(product, vendor, include_vendor, for_web))
         vendor_counts[vendor_key] = vendor_counts.get(vendor_key, 0) + 1
 
-    products.sort(key=_row_id, reverse=True)
+    if needle:
+        from catalog_search import search_rank
+
+        products.sort(key=lambda row: search_rank(row, {"shop_name": row.get("vendor_name")}, search))
+    else:
+        products.sort(key=_row_id, reverse=True)
 
     vendor_matches = []
     if needle and not vendor_id:

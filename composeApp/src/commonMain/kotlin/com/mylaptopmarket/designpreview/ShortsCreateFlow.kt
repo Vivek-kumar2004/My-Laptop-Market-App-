@@ -180,26 +180,32 @@ fun ShortsCreateFlow(store: PreviewStore, onClose: () -> Unit) {
                     }
                     step == ShortCreateStep.Select -> {
                         Text("Record a new video or choose one from your gallery.", color = PreviewColor.Muted, fontSize = 14.sp)
-                        VideoCapture(onVideoSelected = { bytes, mime ->
-                            if (bytes.size > 18 * 1024 * 1024) {
-                                store.show("Choose a video under 18 MB")
-                            } else {
-                                video = bytes to mime
-                                previewUrl = writeTempVideo(bytes, mime)
-                                step = ShortCreateStep.Preview
-                            }
-                        }) { openCamera ->
+                        VideoCapture(
+                            onVideoSelected = { bytes, mime ->
+                                if (bytes.size > com.mylaptopmarket.util.SHORT_VIDEO_MAX_BYTES) {
+                                    store.show(com.mylaptopmarket.util.SHORT_VIDEO_OVER_LIMIT)
+                                } else {
+                                    video = bytes to mime
+                                    previewUrl = writeTempVideo(bytes, mime)
+                                    step = ShortCreateStep.Preview
+                                }
+                            },
+                            onRejected = { reason -> store.show(reason) },
+                        ) { openCamera ->
                             PrimaryButton("Record video", onClick = openCamera)
                         }
-                        VideoPicker(onVideoSelected = { bytes, mime ->
-                            if (bytes.size > 18 * 1024 * 1024) {
-                                store.show("Choose a video under 18 MB")
-                            } else {
-                                video = bytes to mime
-                                previewUrl = writeTempVideo(bytes, mime)
-                                step = ShortCreateStep.Preview
-                            }
-                        }) { openGallery ->
+                        VideoPicker(
+                            onVideoSelected = { bytes, mime ->
+                                if (bytes.size > com.mylaptopmarket.util.SHORT_VIDEO_MAX_BYTES) {
+                                    store.show(com.mylaptopmarket.util.SHORT_VIDEO_OVER_LIMIT)
+                                } else {
+                                    video = bytes to mime
+                                    previewUrl = writeTempVideo(bytes, mime)
+                                    step = ShortCreateStep.Preview
+                                }
+                            },
+                            onRejected = { reason -> store.show(reason) },
+                        ) { openGallery ->
                             OutlineButton("Choose from gallery", onClick = openGallery)
                         }
                         OutlineButton("Cancel") {
