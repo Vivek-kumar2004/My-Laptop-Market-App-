@@ -361,7 +361,7 @@ def lot_markup(row: dict, viewer: int, has_sheet: bool) -> str:
 def lot_page(req, product_id: int) -> Response:
     session = vendor_session(req)
     if session is None:
-        return _redirect("login")
+        return _redirect("/api/vendor/login")
     viewer = int(session.get("vendor_id") or 0)
     products, _matches = list_products(include_vendor=True, for_web=True)
     row = next((item for item in products if int(item.get("id") or 0) == product_id), None)
