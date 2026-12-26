@@ -154,16 +154,17 @@ if (brandBtn) {
 // Counter Logic
 const counters = document.querySelectorAll(".counter");
 counters.forEach((counter) => {
+  const target = +counter.getAttribute("data-target");
+  let count = 0;
   const updateCount = () => {
-    const target = +counter.getAttribute("data-target");
-    const count = +counter.innerText;
     const inc = target / 100;
 
     if (count < target) {
-      counter.innerText = Math.ceil(count + inc);
+      count = Math.ceil(count + inc);
+      counter.innerText = count.toLocaleString("en-IN");
       setTimeout(updateCount, 30);
     } else {
-      counter.innerText = target; // "+" sign CSS se aa jayega
+      counter.innerText = target.toLocaleString("en-IN"); // "+" sign CSS se aa jayega
     }
   };
   updateCount();

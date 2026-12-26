@@ -98,7 +98,7 @@
           duration: 2,
           ease: "power2.out",
           onUpdate: () => {
-            counter.textContent = Math.floor(obj.val) + (counter.textContent.includes("+") ? "+" : "");
+            counter.textContent = Math.floor(obj.val).toLocaleString("en-IN") + (counter.textContent.includes("+") ? "+" : "");
           },
         });
       },
