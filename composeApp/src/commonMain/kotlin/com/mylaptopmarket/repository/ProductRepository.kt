@@ -40,6 +40,7 @@ interface ProductRepository {
         minOrder: Int? = null,
         clientRequestId: String? = null,
         uploadProgress: ((sent: Long, total: Long?) -> Unit)? = null,
+        imageUrls: List<String> = emptyList(),
     ): Result<String>
 
     suspend fun updateProduct(

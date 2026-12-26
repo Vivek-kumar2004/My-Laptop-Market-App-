@@ -46,6 +46,16 @@ private data class VideoSessionData(
 )
 
 @kotlinx.serialization.Serializable
+private data class ProductImageUploadData(val url: String? = null)
+
+@kotlinx.serialization.Serializable
+private data class ProductImageUploadResponse(
+    val status: Boolean = false,
+    val message: String? = null,
+    val data: ProductImageUploadData? = null,
+)
+
+@kotlinx.serialization.Serializable
 private data class VideoSessionResponse(
     val status: Boolean = false,
     val message: String? = null,
@@ -188,23 +198,40 @@ class ApiProductRepository : ProductRepository {
     }
 
     override fun searchProducts(query: String): Flow<List<Product>> = flow {
-        try {
+        emit(searchCatalog(query))
+    }
+
+    suspend fun searchCatalog(query: String): List<Product> {
+        return try {
             val response: ApiResponse = KtorClient.httpClient.get("${KtorClient.getBaseUrl()}api/searchProducts") {
                 parameter("search", query)
             }.body()
             if (response.status) {
-                emit(enrichMissingVendorLogos(response.data.map { it.toDomain() }))
+                enrichMissingVendorLogos(response.data.map { it.toDomain() })
             } else {
-                emit(emptyList())
+                emptyList()
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             e.printStackTrace()
             val saved = HomeCatalogStore.read()?.products.orEmpty()
-            emit(saved.filter {
-                it.name.contains(query, ignoreCase = true) ||
-                    it.providerName.contains(query, ignoreCase = true)
-            })
+            val tokens = query.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+            saved.filter { product ->
+                val haystack = listOf(
+                    product.name,
+                    product.providerName,
+                    product.brand,
+                    product.category.orEmpty(),
+                    product.description,
+                    product.processor,
+                    product.ram,
+                    product.ssd,
+                    product.vendorCity,
+                    product.vendorState,
+                    product.vendorUsername,
+                ).joinToString(" ").lowercase()
+                tokens.all { token -> haystack.contains(token) }
+            }
         }
     }
 
@@ -262,6 +289,7 @@ class ApiProductRepository : ProductRepository {
         minOrder: Int?,
         clientRequestId: String?,
         uploadProgress: ((sent: Long, total: Long?) -> Unit)?,
+        imageUrls: List<String>,
     ): Result<String> {
         return try {
             val response: AddProductResponse = KtorClient.httpClient.post("${KtorClient.getBaseUrl()}api/products/add") {
@@ -298,6 +326,9 @@ class ApiProductRepository : ProductRepository {
                             if (!ram.isNullOrBlank()) append("ram", ram)
                             if (minOrder != null && minOrder > 0) append("min_order", minOrder.toString())
                             if (!clientRequestId.isNullOrBlank()) append("client_request_id", clientRequestId)
+                            if (imageUrls.isNotEmpty()) {
+                                append("image_urls", json.encodeToString(imageUrls))
+                            }
                             images.forEachIndexed { index, bytes ->
                                 append(
                                     "images[]",
@@ -437,6 +468,56 @@ class ApiProductRepository : ProductRepository {
         } catch (e: Exception) {
             e.printStackTrace()
             Result.failure(e)
+        }
+    }
+
+    suspend fun uploadProductImage(
+        vendorId: Int,
+        bytes: ByteArray,
+        uploadProgress: ((sent: Long, total: Long?) -> Unit)? = null,
+    ): Result<String> {
+        return try {
+            if (bytes.isEmpty()) return Result.failure(Exception("This photo could not be uploaded."))
+            if (bytes.size > com.mylaptopmarket.util.PRODUCT_IMAGE_UPLOAD_MAX_BYTES) {
+                return Result.failure(Exception("Each photo must be 8 MB or smaller after compression."))
+            }
+            val response: ProductImageUploadResponse = KtorClient.httpClient.post(
+                "${KtorClient.getBaseUrl()}api/media/product-image"
+            ) {
+                timeout {
+                    connectTimeoutMillis = 20_000
+                    requestTimeoutMillis = 120_000
+                    socketTimeoutMillis = 120_000
+                }
+                if (uploadProgress != null) {
+                    onUpload { sent, total -> uploadProgress(sent, total) }
+                }
+                setBody(
+                    MultiPartFormDataContent(
+                        formData {
+                            append("vendor_id", vendorId.toString())
+                            append(
+                                "image",
+                                bytes,
+                                Headers.build {
+                                    append(HttpHeaders.ContentType, "image/jpeg")
+                                    append(HttpHeaders.ContentDisposition, "filename=\"image.jpg\"")
+                                },
+                            )
+                        },
+                    ),
+                )
+            }.body()
+            val url = response.data?.url?.takeIf { it.isNotBlank() }
+            if (!response.status || url == null) {
+                Result.failure(Exception(response.message ?: "This photo could not be uploaded."))
+            } else {
+                Result.success(url)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(Exception(friendlyNetworkError(e)))
         }
     }
 

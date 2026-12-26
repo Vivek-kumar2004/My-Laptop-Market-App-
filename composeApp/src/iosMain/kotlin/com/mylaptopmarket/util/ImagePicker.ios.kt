@@ -101,9 +101,12 @@ private class MultiPhotoPickerDelegate(
         }
 
         val collected = arrayOfNulls<ByteArray>(results.size)
-        var pending = results.size
-        results.forEachIndexed { index, result ->
-            val provider = result.itemProvider
+        fun loadNext(index: Int) {
+            if (index >= results.size) {
+                finish(collected.filterNotNull())
+                return
+            }
+            val provider = results[index].itemProvider
             val typeId = listOf("public.heic", "public.jpeg", "public.png", "public.image")
                 .firstOrNull { provider.hasItemConformingToTypeIdentifier(it) }
                 ?: "public.image"
@@ -114,14 +117,12 @@ private class MultiPhotoPickerDelegate(
                         compressProductImage(bytes.toByteArray())?.bytes
                     }
                     dispatch_async(dispatch_get_main_queue()) {
-                        pending -= 1
-                        if (pending == 0) {
-                            finish(collected.filterNotNull())
-                        }
+                        loadNext(index + 1)
                     }
                 }
             }
         }
+        loadNext(0)
     }
 
     private fun finish(images: List<ByteArray>) {

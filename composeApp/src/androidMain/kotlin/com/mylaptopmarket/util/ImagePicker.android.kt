@@ -24,13 +24,14 @@ actual fun ImagePicker(
         contract = ActivityResultContracts.GetMultipleContents()
     ) { uris: List<Uri> ->
         scope.launch {
+            val limit = if (selectionLimit > 0) selectionLimit else uris.size
             val byteArrays = withContext(Dispatchers.IO) {
-                uris.mapNotNull { uri ->
+                uris.take(limit).mapNotNull { uri ->
                     val original = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     original?.let { compressProductImage(it)?.bytes }
                 }
             }
-            onImagesSelected(byteArrays.take(if (selectionLimit > 0) selectionLimit else byteArrays.size))
+            onImagesSelected(byteArrays)
         }
     }
 

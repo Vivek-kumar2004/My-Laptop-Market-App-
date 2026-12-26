@@ -199,6 +199,7 @@ from products_write import (
     read_stock_sheet,
     read_stored_image,
     update_product,
+    upload_product_image,
     upload_short,
     upload_stock_sheet,
 )
@@ -764,7 +765,7 @@ def api(req: Request) -> Response:
 
     if req.method == "GET" and path == "/api/searchProducts":
         search = (req.args.get("search") or "").strip()
-        products, _vendors = list_products(search=search, include_vendor=True)
+        products, _vendors = list_products(search=search, include_vendor=True, only_active=False)
         return _json(
             {
                 "status": True,
@@ -1576,6 +1577,10 @@ def api(req: Request) -> Response:
 
     if req.method == "POST" and path == "/api/media/video-session":
         body, status = start_video_upload(req)
+        return _json(body, status)
+
+    if req.method == "POST" and path == "/api/media/product-image":
+        body, status = upload_product_image(req)
         return _json(body, status)
 
     independent_short_delete = re.fullmatch(r"/api/shorts/(\d+)/delete", path)

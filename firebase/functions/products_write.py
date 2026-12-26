@@ -350,6 +350,43 @@ def _uploads(req) -> list:
     return [item for item in files if item and item.filename]
 
 
+def stored_image_urls(req) -> list[str]:
+    raw = _field(req, "image_urls")
+    if not raw:
+        return []
+    values = []
+    try:
+        decoded = json.loads(raw)
+        if isinstance(decoded, list):
+            values = decoded
+    except json.JSONDecodeError:
+        values = [part.strip() for part in raw.split(",")]
+    allowed = (MEDIA_BASE + "/",)
+    urls = []
+    for item in values:
+        url = _text(item)
+        if url.startswith(allowed) and url not in urls:
+            urls.append(url)
+    return urls
+
+
+def upload_product_image(req) -> tuple[dict, int]:
+    vendor_raw = _field(req, "vendor_id")
+    if not vendor_raw.isdigit():
+        return {"status": False, "message": "Log in to upload photos"}, 422
+    if _vendor(int(vendor_raw)) is None:
+        return {"status": False, "message": "Vendor not found"}, 404
+    upload = None
+    if req.files:
+        upload = req.files.get("image") or req.files.get("images[]") or req.files.get("front_image")
+    if upload is None or not getattr(upload, "filename", ""):
+        return {"status": False, "message": IMAGE_REQUIRED_MESSAGE}, 422
+    url, error = _save_image(upload)
+    if error:
+        return {"status": False, "message": error}, 422
+    return {"status": True, "data": {"url": url}}, 200
+
+
 def _store_front(req, current: str = "") -> tuple[str, str | None]:
     upload = req.files.get("front_image") if req.files else None
     if upload is not None and getattr(upload, "filename", ""):
@@ -512,7 +549,8 @@ def add_product(req, vendor_id: int | None = None) -> tuple[dict, int]:
         stock_value = int(stock)
     except ValueError:
         return {"status": False, "message": "Price and stock must be numbers."}, 422
-    if not _uploads(req) and not _front_upload_present(req):
+    pending_urls = stored_image_urls(req)
+    if not _uploads(req) and not _front_upload_present(req) and not pending_urls:
         return {"status": False, "message": IMAGE_REQUIRED_MESSAGE}, 422
     vendor_id = int(vendor_raw)
     if _vendor(vendor_id) is None:
@@ -525,7 +563,7 @@ def add_product(req, vendor_id: int | None = None) -> tuple[dict, int]:
     if claimed:
         return {"status": True, "message": "Product added successfully", "data": {"id": claimed}}, 200
 
-    images = []
+    images = list(pending_urls)
     for upload in _uploads(req):
         url, error = _save_image(upload)
         if error:

@@ -67,6 +67,7 @@ fun productsToCatalog(products: List<Product>): Pair<List<Lot>, List<Dealer>> {
             minOrder = product.minOrder,
             processor = product.processor,
             state = product.vendorState,
+            isActive = product.isActive,
         )
     }
     return lots to dealers

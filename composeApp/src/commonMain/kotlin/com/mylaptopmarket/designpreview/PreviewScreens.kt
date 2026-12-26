@@ -95,6 +95,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -201,10 +202,30 @@ fun MarketScreen(store: PreviewStore, savedOnly: Boolean) {
     var headerCollapsed by remember { mutableStateOf(false) }
     var lastStock by remember { mutableStateOf(store.marketIndex to store.marketOffset) }
     var lastRequirements by remember { mutableStateOf(store.requirementIndex to store.requirementOffset) }
+    val searchRepo = remember { ApiProductRepository() }
     LaunchedEffect(typed) {
         kotlinx.coroutines.delay(300)
         store.query = typed
         store.rememberSearch(typed)
+        val needle = typed.trim()
+        if (needle.isBlank() || savedOnly) return@LaunchedEffect
+        val generation = store.searchGeneration + 1
+        store.searchGeneration = generation
+        val remote = try {
+            searchRepo.searchCatalog(needle)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (generation != store.searchGeneration) return@LaunchedEffect
+        if (remote.isNotEmpty()) {
+            val (lotsFound, shopsFound) = productsToCatalog(remote)
+            store.mergeLots(lotsFound)
+            if (shopsFound.isNotEmpty()) {
+                store.dealers = (store.dealers + shopsFound).distinctBy { it.id }
+            }
+        }
     }
     LaunchedEffect(store.highlightLotId) {
         val id = store.highlightLotId ?: return@LaunchedEffect
@@ -544,6 +565,9 @@ fun SellScreen(store: PreviewStore) {
     val products = remember { ApiProductRepository() }
     var saving by remember { mutableStateOf(false) }
     var uploadProgress by remember { mutableStateOf(0f) }
+    var imageProgress by remember { mutableStateOf(listOf<Float>()) }
+    var imageErrors by remember { mutableStateOf(listOf<String>()) }
+    var uploadedImageUrls by remember { mutableStateOf(listOf<String>()) }
     var numberPadOpen by remember { mutableStateOf(false) }
     val submitGuard = remember { com.mylaptopmarket.util.ListingSubmitGuard() }
     var attempted by remember { mutableStateOf(false) }
@@ -769,6 +793,9 @@ fun SellScreen(store: PreviewStore) {
                             val selected = (form.imageBytes + bytes.filter { it.isNotEmpty() }).take(6)
                             form.imageBytes = selected
                             form.images = selected.size
+                            imageProgress = List(selected.size) { index -> imageProgress.getOrNull(index) ?: 0f }
+                            imageErrors = List(selected.size) { index -> imageErrors.getOrNull(index).orEmpty() }
+                            uploadedImageUrls = List(selected.size) { index -> uploadedImageUrls.getOrNull(index).orEmpty() }
                         }) { openPicker ->
                             SellMediaTile(
                                 icon = if (form.images > 0) Icons.Outlined.Check else Icons.Outlined.AddPhotoAlternate,
@@ -803,6 +830,9 @@ fun SellScreen(store: PreviewStore) {
                                             next[index - 1] = next[index]
                                             next[index] = swap
                                             form.imageBytes = next
+                                            imageProgress = swapIndexed(imageProgress, index, index - 1, 0f)
+                                            imageErrors = swapIndexed(imageErrors, index, index - 1, "")
+                                            uploadedImageUrls = swapIndexed(uploadedImageUrls, index, index - 1, "")
                                         })
                                     }
                                     if (index < form.imageBytes.lastIndex) {
@@ -812,12 +842,51 @@ fun SellScreen(store: PreviewStore) {
                                             next[index + 1] = next[index]
                                             next[index] = swap
                                             form.imageBytes = next
+                                            imageProgress = swapIndexed(imageProgress, index, index + 1, 0f)
+                                            imageErrors = swapIndexed(imageErrors, index, index + 1, "")
+                                            uploadedImageUrls = swapIndexed(uploadedImageUrls, index, index + 1, "")
                                         })
                                     }
+                                }
+                                val photoProgress = imageProgress.getOrNull(index) ?: 0f
+                                val photoError = imageErrors.getOrNull(index).orEmpty()
+                                if (photoProgress > 0f && photoError.isBlank()) {
+                                    Text("${(photoProgress * 100).toInt()}%", color = SellMuted, fontSize = 11.sp)
+                                }
+                                if (photoError.isNotBlank()) {
+                                    Text(photoError, color = PreviewColor.Danger, fontSize = 11.sp)
+                                    Text("Retry", color = SellBlue, fontSize = 12.sp, modifier = Modifier.clickable {
+                                        val vendorId = session?.id ?: return@clickable
+                                        scope.launch {
+                                            imageErrors = imageErrors.toMutableList().also { if (index in it.indices) it[index] = "" }
+                                            val uploaded = products.uploadProductImage(vendorId, bytes) { sent, total ->
+                                                val fraction = if (total != null && total > 0L) sent.toFloat() / total.toFloat() else 0.1f
+                                                imageProgress = imageProgress.toMutableList().also {
+                                                    if (index in it.indices) it[index] = fraction.coerceIn(0.05f, 0.99f)
+                                                }
+                                            }
+                                            uploaded.onSuccess { url ->
+                                                uploadedImageUrls = uploadedImageUrls.toMutableList().also {
+                                                    while (it.size <= index) it += ""
+                                                    it[index] = url
+                                                }
+                                                imageProgress = imageProgress.toMutableList().also {
+                                                    if (index in it.indices) it[index] = 1f
+                                                }
+                                            }.onFailure { error ->
+                                                imageErrors = imageErrors.toMutableList().also {
+                                                    if (index in it.indices) it[index] = error.message ?: "Upload failed"
+                                                }
+                                            }
+                                        }
+                                    })
                                 }
                                 Text("Remove", color = PreviewColor.Danger, fontSize = 12.sp, modifier = Modifier.clickable {
                                     form.imageBytes = form.imageBytes.filterIndexed { i, _ -> i != index }
                                     form.images = form.imageBytes.size
+                                    imageProgress = imageProgress.filterIndexed { i, _ -> i != index }
+                                    imageErrors = imageErrors.filterIndexed { i, _ -> i != index }
+                                    uploadedImageUrls = uploadedImageUrls.filterIndexed { i, _ -> i != index }
                                 })
                             }
                         }
@@ -932,6 +1001,51 @@ fun SellScreen(store: PreviewStore) {
                                 store.show(stockImageProblem(0, false, store.hindi).orEmpty())
                                 return@launch
                             }
+                            val oversized = images.firstOrNull { it.size > com.mylaptopmarket.util.PRODUCT_IMAGE_UPLOAD_MAX_BYTES }
+                                ?: front?.takeIf { it.size > com.mylaptopmarket.util.PRODUCT_IMAGE_UPLOAD_MAX_BYTES }
+                            if (oversized != null) {
+                                saving = false
+                                submitGuard.finish()
+                                store.show("Each photo must be 8 MB or smaller after compression.")
+                                return@launch
+                            }
+                            imageProgress = List(images.size) { index -> if (uploadedImageUrls.getOrNull(index).orEmpty().isNotBlank()) 1f else 0f }
+                            imageErrors = List(images.size) { "" }
+                            val uploadedUrls = MutableList(images.size) { index -> uploadedImageUrls.getOrNull(index).orEmpty() }
+                            var directUploadOk = true
+                            images.forEachIndexed { index, bytes ->
+                                if (uploadedUrls[index].isNotBlank()) return@forEachIndexed
+                                val uploaded = products.uploadProductImage(vendorId, bytes) { sent, total ->
+                                    val fraction = if (total != null && total > 0L) sent.toFloat() / total.toFloat() else 0.1f
+                                    imageProgress = imageProgress.toMutableList().also {
+                                        if (index in it.indices) it[index] = fraction.coerceIn(0.05f, 0.99f)
+                                    }
+                                    uploadProgress = ((index + fraction) / images.size.coerceAtLeast(1)).coerceIn(0.08f, 0.9f)
+                                }
+                                uploaded.onSuccess { url ->
+                                    uploadedUrls[index] = url
+                                    imageProgress = imageProgress.toMutableList().also {
+                                        if (index in it.indices) it[index] = 1f
+                                    }
+                                }.onFailure { error ->
+                                    directUploadOk = false
+                                    imageErrors = imageErrors.toMutableList().also {
+                                        if (index in it.indices) it[index] = error.message ?: "Upload failed"
+                                    }
+                                }
+                                if (!directUploadOk) return@forEachIndexed
+                            }
+                            uploadedImageUrls = uploadedUrls
+                            val readyUrls = uploadedUrls.filter { it.isNotBlank() }
+                            if (!directUploadOk && readyUrls.isEmpty()) {
+                                // Older servers may not have per-image upload yet.
+                                directUploadOk = false
+                            } else if (!directUploadOk || readyUrls.size != images.size) {
+                                saving = false
+                                submitGuard.finish()
+                                store.show("A photo failed to upload. Your details are still here. Tap Retry on that photo.")
+                                return@launch
+                            }
                             val listed = products.addProduct(
                                 vendorId = vendorId,
                                 productName = form.name.trim(),
@@ -942,7 +1056,8 @@ fun SellScreen(store: PreviewStore) {
                                 stock = form.quantity.toIntOrNull() ?: 0,
                                 youtubeVideo = null,
                                 status = 1,
-                                images = images,
+                                images = if (directUploadOk && readyUrls.size == images.size) emptyList() else images,
+                                imageUrls = if (directUploadOk && readyUrls.size == images.size) readyUrls else emptyList(),
                                 frontImage = front,
                                 stockSheetName = form.sheetName,
                                 stockSheetBytes = form.sheetBytes,
@@ -965,6 +1080,9 @@ fun SellScreen(store: PreviewStore) {
                             submitGuard.finish()
                             listed.onSuccess { productId ->
                                 form.reset()
+                                imageProgress = emptyList()
+                                imageErrors = emptyList()
+                                uploadedImageUrls = emptyList()
                                 store.highlightLotId = productId.takeIf { it.isNotBlank() }
                                 store.marketPane = "stock"
                                 store.query = ""
@@ -993,6 +1111,16 @@ fun SellScreen(store: PreviewStore) {
             NumericKeyboardDoneBar(numberPadOpen)
         }
     }
+}
+
+private fun <T> swapIndexed(values: List<T>, from: Int, to: Int, fill: T): List<T> {
+    val next = values.toMutableList()
+    val size = maxOf(from, to) + 1
+    while (next.size < size) next += fill
+    val swap = next[from]
+    next[from] = next[to]
+    next[to] = swap
+    return next
 }
 
 private fun sellProblem(form: SellWizard, hindi: Boolean = false): String? {
@@ -1762,6 +1890,9 @@ private fun AddShortSheet(store: PreviewStore, onClose: () -> Unit) {
     var selectedId by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf<Pair<ByteArray, String>?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var compressing by remember { mutableStateOf(false) }
+    var compressProgress by remember { mutableFloatStateOf(0f) }
+    var uploadProgress by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
     val products = remember { ApiProductRepository() }
     LaunchedEffect(vendorId, mine.firstOrNull()?.id) {
@@ -1856,13 +1987,34 @@ private fun AddShortSheet(store: PreviewStore, onClose: () -> Unit) {
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
                     )
+                    if (compressing) {
+                        Text("Compressing video to 1080p…", color = PreviewColor.Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        LinearProgressIndicator(progress = { compressProgress.coerceIn(0.05f, 0.99f) }, modifier = Modifier.fillMaxWidth())
+                    }
                     VideoPicker(
                         onVideoSelected = { bytes, mime ->
                             if (bytes.size > com.mylaptopmarket.util.SHORT_VIDEO_MAX_BYTES) {
                                 picked = null
                                 store.show(com.mylaptopmarket.util.SHORT_VIDEO_OVER_LIMIT)
                             } else {
-                                picked = bytes to mime
+                                compressing = true
+                                compressProgress = 0.05f
+                                scope.launch {
+                                    val prepared = runCatching {
+                                        com.mylaptopmarket.util.prepareShortVideo(bytes, mime) { compressProgress = it }
+                                    }.getOrElse {
+                                        store.show(it.message ?: "Could not prepare this video.")
+                                        compressing = false
+                                        return@launch
+                                    }
+                                    if (prepared.bytes.size > com.mylaptopmarket.util.SHORT_VIDEO_MAX_BYTES) {
+                                        picked = null
+                                        store.show(com.mylaptopmarket.util.SHORT_VIDEO_OVER_LIMIT)
+                                    } else {
+                                        picked = prepared.bytes to prepared.mime
+                                    }
+                                    compressing = false
+                                }
                             }
                         },
                         onRejected = { reason ->
@@ -1875,10 +2027,14 @@ private fun AddShortSheet(store: PreviewStore, onClose: () -> Unit) {
                         }
                     }
                     if (picked != null) {
-                        Text("Video ready to upload", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text("Video ready to upload · ${(picked?.first?.size ?: 0) / 1024} KB", color = PreviewColor.Blue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+                    if (saving) {
+                        Text("Uploading short…", color = PreviewColor.Muted, fontSize = 13.sp)
+                        LinearProgressIndicator(progress = { uploadProgress.coerceIn(0.05f, 0.98f) }, modifier = Modifier.fillMaxWidth())
                     }
                     PrimaryButton(if (saving) "Uploading..." else "Upload short") {
-                        if (saving) return@PrimaryButton
+                        if (saving || compressing) return@PrimaryButton
                         val vendor = session
                         val lot = mine.firstOrNull { it.id == selectedId }
                         val video = picked
@@ -1888,8 +2044,10 @@ private fun AddShortSheet(store: PreviewStore, onClose: () -> Unit) {
                             video == null -> store.show("Choose a video from your gallery")
                             else -> {
                                 saving = true
+                                uploadProgress = 0.1f
                                 scope.launch {
                                     val saved = products.uploadShort(vendor.id, lot.id, video.first, video.second)
+                                    uploadProgress = 1f
                                     saving = false
                                     saved.onSuccess { url ->
                                         store.mergeLots(listOf(lot.copy(videoUrl = url, linkedVideoUrl = url)))

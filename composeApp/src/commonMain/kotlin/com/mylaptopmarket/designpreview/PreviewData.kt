@@ -53,6 +53,7 @@ data class Lot(
     val linkedLotId: String = "",
     val processor: String = "",
     val state: String = "",
+    val isActive: Boolean = true,
 ) {
     fun videoForSave(): String = linkedVideoUrl.ifBlank { videoUrl }
 }
@@ -208,6 +209,7 @@ class PreviewStore {
     var maxPrice by mutableStateOf("")
     var minQuantity by mutableStateOf("")
     var state by mutableStateOf("All states")
+    var searchGeneration by mutableStateOf(0)
     var highlightLotId by mutableStateOf<String?>(null)
     var successBanner by mutableStateOf<Pair<String, String>?>(null)
     var marketPane by mutableStateOf("stock")
@@ -367,9 +369,10 @@ class PreviewStore {
             val maxPriceOk = maxPrice.toIntOrNull()?.let { lot.price <= it } ?: true
             val quantityOk = minQuantity.toIntOrNull()?.let { lot.units >= it } ?: true
             val queryOk = needle.isEmpty() || lotMatchesQuery(lot, dealer, needle)
+            val activeOk = needle.isNotEmpty() || lot.isActive
             brandOk && stateOk && cityOk && categoryOk && conditionOk && ssdOk && ramOk &&
                 processorOk && generationOk && dealerOk && verifiedOk && minPriceOk && maxPriceOk &&
-                quantityOk && queryOk
+                quantityOk && queryOk && activeOk
         }
         if (route is PreviewRoute.Saved) list = list.filter { it.id in saved }
         list = when (sort) {

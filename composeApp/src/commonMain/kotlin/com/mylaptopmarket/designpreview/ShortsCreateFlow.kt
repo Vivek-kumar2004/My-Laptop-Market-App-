@@ -79,6 +79,8 @@ fun ShortsCreateFlow(store: PreviewStore, onClose: () -> Unit) {
     var coverNote by remember { mutableStateOf("Cover uses the first playable frame.") }
     var previewUrl by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
+    var compressing by remember { mutableStateOf(false) }
+    var compressProgress by remember { mutableFloatStateOf(0f) }
     var progress by remember { mutableFloatStateOf(0f) }
     var failed by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
@@ -180,14 +182,35 @@ fun ShortsCreateFlow(store: PreviewStore, onClose: () -> Unit) {
                     }
                     step == ShortCreateStep.Select -> {
                         Text("Record a new video or choose one from your gallery.", color = PreviewColor.Muted, fontSize = 14.sp)
+                        if (compressing) {
+                            Text("Compressing video to 1080p…", color = PreviewColor.Ink, fontWeight = FontWeight.SemiBold)
+                            LinearProgressIndicator(progress = { compressProgress.coerceIn(0.05f, 0.99f) }, modifier = Modifier.fillMaxWidth())
+                        }
                         VideoCapture(
                             onVideoSelected = { bytes, mime ->
                                 if (bytes.size > com.mylaptopmarket.util.SHORT_VIDEO_MAX_BYTES) {
                                     store.show(com.mylaptopmarket.util.SHORT_VIDEO_OVER_LIMIT)
                                 } else {
-                                    video = bytes to mime
-                                    previewUrl = writeTempVideo(bytes, mime)
-                                    step = ShortCreateStep.Preview
+                                    compressing = true
+                                    compressProgress = 0.05f
+                                    scope.launch {
+                                        val prepared = runCatching {
+                                            com.mylaptopmarket.util.prepareShortVideo(bytes, mime) { compressProgress = it }
+                                        }.getOrElse {
+                                            store.show(it.message ?: "Could not prepare this video.")
+                                            compressing = false
+                                            return@launch
+                                        }
+                                        if (prepared.bytes.size > com.mylaptopmarket.util.SHORT_VIDEO_MAX_BYTES) {
+                                            store.show(com.mylaptopmarket.util.SHORT_VIDEO_OVER_LIMIT)
+                                            compressing = false
+                                            return@launch
+                                        }
+                                        video = prepared.bytes to prepared.mime
+                                        previewUrl = writeTempVideo(prepared.bytes, prepared.mime)
+                                        compressing = false
+                                        step = ShortCreateStep.Preview
+                                    }
                                 }
                             },
                             onRejected = { reason -> store.show(reason) },
@@ -199,9 +222,26 @@ fun ShortsCreateFlow(store: PreviewStore, onClose: () -> Unit) {
                                 if (bytes.size > com.mylaptopmarket.util.SHORT_VIDEO_MAX_BYTES) {
                                     store.show(com.mylaptopmarket.util.SHORT_VIDEO_OVER_LIMIT)
                                 } else {
-                                    video = bytes to mime
-                                    previewUrl = writeTempVideo(bytes, mime)
-                                    step = ShortCreateStep.Preview
+                                    compressing = true
+                                    compressProgress = 0.05f
+                                    scope.launch {
+                                        val prepared = runCatching {
+                                            com.mylaptopmarket.util.prepareShortVideo(bytes, mime) { compressProgress = it }
+                                        }.getOrElse {
+                                            store.show(it.message ?: "Could not prepare this video.")
+                                            compressing = false
+                                            return@launch
+                                        }
+                                        if (prepared.bytes.size > com.mylaptopmarket.util.SHORT_VIDEO_MAX_BYTES) {
+                                            store.show(com.mylaptopmarket.util.SHORT_VIDEO_OVER_LIMIT)
+                                            compressing = false
+                                            return@launch
+                                        }
+                                        video = prepared.bytes to prepared.mime
+                                        previewUrl = writeTempVideo(prepared.bytes, prepared.mime)
+                                        compressing = false
+                                        step = ShortCreateStep.Preview
+                                    }
                                 }
                             },
                             onRejected = { reason -> store.show(reason) },
