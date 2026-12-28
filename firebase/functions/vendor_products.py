@@ -590,22 +590,36 @@ def stock_sheet_page(req, product_id: int) -> Response:
     if status != 200:
         message = _text(payload.get("message")) or "No stock sheet on this listing."
         return _page("Stock sheet", back + _alert(error=message) + f"<h2>{html.escape(name or 'Listing')}</h2>", wide=True)
-    headers = payload.get("headers") or []
-    rows = payload.get("rows") or []
-    head = "".join(f"<th>{html.escape(_text(cell))}</th>" for cell in headers)
-    body_rows = []
-    for row in rows:
-        cells = "".join(f"<td>{html.escape(_text(cell))}</td>" for cell in row)
-        body_rows.append(f"<tr>{cells}</tr>")
-    if not body_rows:
-        span = max(1, len(headers))
-        body_rows.append(f'<tr><td colspan="{span}">This sheet has no data rows.</td></tr>')
+    sheets = payload.get("sheets") or [
+        {
+            "name": "Sheet 1",
+            "headers": payload.get("headers") or [],
+            "rows": payload.get("rows") or [],
+            "truncated": payload.get("truncated"),
+        }
+    ]
+    blocks = []
+    for index, sheet in enumerate(sheets):
+        headers = sheet.get("headers") or []
+        rows = sheet.get("rows") or []
+        head = "".join(f"<th>{html.escape(_text(cell))}</th>" for cell in headers)
+        body_rows = []
+        for row in rows:
+            cells = "".join(f"<td>{html.escape(_text(cell))}</td>" for cell in row)
+            body_rows.append(f"<tr>{cells}</tr>")
+        if not body_rows:
+            span = max(1, len(headers))
+            body_rows.append(f'<tr><td colspan="{span}">This sheet has no data rows.</td></tr>')
+        truncated = "<p>Showing the first rows and columns only.</p>" if sheet.get("truncated") else ""
+        title = html.escape(_text(sheet.get("name")) or f"Sheet {index + 1}")
+        blocks.append(
+            f"<h3>{title}</h3>{truncated}<div class=\"table-scroll\"><table><tr>{head}</tr>{''.join(body_rows)}</table></div>"
+        )
     note = "Rows can be read here. The Excel file cannot be downloaded or shared."
     viewed = _text(payload.get("viewed_at"))
     if viewed:
         note += f" Viewed {viewed}."
     original = _text(payload.get("original_name"))
-    truncated = "<p>Showing the first rows and columns only.</p>" if payload.get("truncated") else ""
     body = f"""
 {back}
 <h1>Stock sheet</h1>
@@ -613,11 +627,7 @@ def stock_sheet_page(req, product_id: int) -> Response:
 <p><b>My Laptop Market</b></p>
 {f"<p>{html.escape(original)}</p>" if original else ""}
 <p>{html.escape(note)}</p>
-{truncated}
-<div class="table-scroll"><table>
-<tr>{head}</tr>
-{"".join(body_rows)}
-</table></div>
+{''.join(blocks)}
 """
     return _page("Stock sheet", body, wide=True)
 

@@ -158,7 +158,7 @@ class HomeViewModel(private val repository: ProductRepository) : ViewModel() {
                 logo = repository.getProviderById(vendorId.toString()).firstOrNull()?.logoUrl
             }
 
-            if (!logo.isNullOrBlank()) {
+            if (com.mylaptopmarket.ui.adaptive.isUploadedDealerLogo(logo) || current.isOfficial) {
                 SessionManager.update { it.copy(logoUrl = logo) }
             }
         }

@@ -2582,7 +2582,7 @@ fun DealerScreen(store: PreviewStore, seller: Dealer, rooted: Boolean = false) {
             ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val officialProfile = live?.isOfficial == true || live?.officialVerified == true
-                val logo = if (officialProfile) officialLogoUrl(live?.logoUrl) else live?.logoUrl
+                val logo = if (officialProfile) officialLogoUrl(live?.logoUrl) else live?.logoUrl?.takeIf { com.mylaptopmarket.ui.adaptive.isUploadedDealerLogo(it) }
                 var logoFailed by remember(logo) { mutableStateOf(false) }
                 Box(
                     Modifier
@@ -3441,7 +3441,7 @@ fun NotificationSettingsScreen(store: PreviewStore) {
                 PrefToggle("Upload lot reminders", prefs.upload_reminders) { save(prefs.copy(upload_reminders = it)) }
                 PrefToggle("Post requirement reminders", prefs.requirement_reminders) { save(prefs.copy(requirement_reminders = it)) }
                 PrefToggle("Unread message reminders", prefs.unread_reminders) { save(prefs.copy(unread_reminders = it)) }
-                PrefToggle("Daily market summary", prefs.daily_summary) { save(prefs.copy(daily_summary = it)) }
+                PrefToggle("Daily engagement updates", prefs.daily_summary) { save(prefs.copy(daily_summary = it)) }
                 PrefToggle("Message previews", prefs.message_previews) { save(prefs.copy(message_previews = it)) }
                 PrefToggle("App update notifications", prefs.app_updates) { save(prefs.copy(app_updates = it)) }
                 PrefToggle("Promotional campaigns", prefs.promotional) { save(prefs.copy(promotional = it)) }

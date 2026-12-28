@@ -50,6 +50,14 @@ data class ProductResponse(
 )
 
 @Serializable
+data class StockSheetPageResponse(
+    @SerialName("name") val name: String? = null,
+    @SerialName("headers") val headers: List<String> = emptyList(),
+    @SerialName("rows") val rows: List<List<String>> = emptyList(),
+    @SerialName("truncated") val truncated: Boolean = false
+)
+
+@Serializable
 data class StockSheetResponse(
     @SerialName("status") val status: Boolean = false,
     @SerialName("message") val message: String? = null,
@@ -58,7 +66,8 @@ data class StockSheetResponse(
     @SerialName("viewed_at") val viewedAt: String? = null,
     @SerialName("headers") val headers: List<String> = emptyList(),
     @SerialName("rows") val rows: List<List<String>> = emptyList(),
-    @SerialName("truncated") val truncated: Boolean = false
+    @SerialName("truncated") val truncated: Boolean = false,
+    @SerialName("sheets") val sheets: List<StockSheetPageResponse> = emptyList()
 )
 
 @Serializable

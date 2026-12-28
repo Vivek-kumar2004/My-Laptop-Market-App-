@@ -27,6 +27,13 @@ def _text(value) -> str:
     return str(value).strip()
 
 
+def _dealer_logo(vendor: dict | None) -> str:
+    from auth import uploaded_dealer_logo_url
+
+    vendor = vendor or {}
+    return uploaded_dealer_logo_url(vendor.get("logo_url") or vendor.get("logo"))
+
+
 def reserved_username(username: str) -> bool:
     return _text(username).lower().lstrip("@") in RESERVED_USERNAMES
 
@@ -44,7 +51,7 @@ def official_public_fields(vendor: dict | None) -> dict:
         "official_verified": 1 if official else 0,
         "account_type": "official" if official else "dealer",
         "account_label": "Official Account" if official else "",
-        "contact_logo_url": OFFICIAL_LOGO if official else _text((vendor or {}).get("logo_url") or (vendor or {}).get("logo")),
+        "contact_logo_url": OFFICIAL_LOGO if official else _dealer_logo(vendor),
     }
 
 

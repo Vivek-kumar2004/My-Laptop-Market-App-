@@ -3,7 +3,7 @@ from datetime import date
 
 from firebase_admin import firestore
 
-from auth import DEFAULT_LOGO, _file_url, gst_on_file
+from auth import gst_on_file, uploaded_dealer_logo_url
 from price_lot import is_new_lot, stock_date_of
 from subscription import SHOW_VENDOR_PAYMENT
 
@@ -67,7 +67,7 @@ def _image_parts(raw) -> tuple[list[str], list[str]]:
 
 
 def _logo_url(vendor: dict) -> str:
-    return _file_url(vendor.get("logo_url") or vendor.get("logo")) or DEFAULT_LOGO
+    return uploaded_dealer_logo_url(vendor.get("logo_url") or vendor.get("logo"))
 
 
 def _display_images(product: dict) -> tuple[str, list[str], list[str]]:
@@ -288,7 +288,7 @@ def list_products(
                 "vendor_location": vendor.get("location") or "",
                 "product_count": count,
             }
-            logo = _file_url(vendor.get("logo_url") or vendor.get("logo"))
+            logo = uploaded_dealer_logo_url(vendor.get("logo_url") or vendor.get("logo"))
             if logo:
                 match["vendor_logo_url"] = logo
             vendor_matches.append(match)
@@ -325,7 +325,7 @@ def home_showcase() -> dict:
     for product in products:
         key = str(product.get("vendor_id") or "")
         logo = product.get("vendor_logo") or product.get("vendor_logo_url")
-        logo_url = _file_url(logo) or DEFAULT_LOGO
+        logo_url = uploaded_dealer_logo_url(logo)
         bucket = grouped.get(key)
         if bucket is None:
             bucket = {

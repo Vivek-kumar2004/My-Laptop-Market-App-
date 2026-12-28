@@ -218,7 +218,7 @@ class ApiRequirementRepository {
             RequirementVendor(
                 id = it.id ?: 0,
                 shopName = it.shopName ?: "Vendor",
-                logoUrl = it.logoUrl,
+                logoUrl = it.logoUrl?.takeIf { url -> com.mylaptopmarket.ui.adaptive.isUploadedDealerLogo(url) },
                 requirementId = it.requirementId,
                 title = it.title,
                 canonicalTitle = it.canonicalTitle,

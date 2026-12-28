@@ -556,41 +556,163 @@ def _unread_reminders(vendors: list[dict], moment: datetime, local: datetime, se
             sent["unread"] += 1
 
 
+def _city_of(vendor: dict) -> str:
+    city = _text(vendor.get("location") or vendor.get("city"))
+    return city.split(",")[0].strip()
+
+
+def _shop_of(vendor: dict) -> str:
+    return _text(vendor.get("shop_name")) or _text(vendor.get("username")) or "Dealer"
+
+
+def _same_city(left: str, right: str) -> bool:
+    a = _text(left).split(",")[0].strip().lower()
+    b = _text(right).split(",")[0].strip().lower()
+    return bool(a) and a == b
+
+
+def personal_daily_copy(vendor: dict, stats: dict, language: str) -> tuple[str, str] | None:
+    lot_count = int(stats.get("lot_count") or 0)
+    requirement_count = int(stats.get("requirement_count") or 0)
+    match_buyers = int(stats.get("match_buyers") or 0)
+    match_stock = int(stats.get("match_stock") or 0)
+    city_lot_count = int(stats.get("city_lot_count") or 0)
+    unread_count = int(stats.get("unread_count") or 0)
+    own_lots = int(stats.get("own_lots") or 0)
+    city = _city_of(vendor)
+    if lot_count == 0 and requirement_count == 0 and unread_count == 0:
+        return None
+    if match_buyers > 0:
+        reason = "match_buyers"
+    elif match_stock > 0:
+        reason = "match_stock"
+    elif city_lot_count > 0 and city:
+        reason = "city"
+    elif unread_count > 0:
+        reason = "unread"
+    elif own_lots == 0 and requirement_count > 0:
+        reason = "list_stock"
+    else:
+        reason = "market"
+    shop = _shop_of(vendor)
+    hindi = str(language or "").lower().startswith("hi")
+    fields = {
+        "reason": reason,
+        "shopName": shop,
+        "city": city or ("भारत" if hindi else "India"),
+        "lotCount": lot_count,
+        "requirementCount": requirement_count,
+        "matchCount": match_buyers or match_stock,
+        "cityLotCount": city_lot_count,
+        "unreadCount": unread_count,
+        "matchSuffix": "" if (match_buyers or match_stock) == 1 else "s",
+        "citySuffix": "" if city_lot_count == 1 else "s",
+        "unreadSuffix": "" if unread_count == 1 else "s",
+    }
+    if hindi:
+        fields["matchSuffix"] = ""
+        fields["citySuffix"] = ""
+        fields["unreadSuffix"] = ""
+    return render("daily_engagement", language, **fields)
+
+
 def _daily_summary(vendors: list[dict], local: datetime, sent: dict) -> None:
     start = local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
     start_stamp = start.strftime("%Y-%m-%d %H:%M:%S")
-    lot_count = 0
-    requirement_count = 0
+    today_lots = []
+    lots_by_vendor: dict[int, list[dict]] = {}
     for doc in _db().collection("products").where("status", "==", 1).stream():
         row = doc.to_dict() or {}
+        vendor_id = int(row.get("vendor_id") or 0)
+        lots_by_vendor.setdefault(vendor_id, []).append(row)
         created = _text(row.get("created_at") or row.get("stock_date"))
         if created >= start_stamp[:10]:
-            lot_count += 1
+            today_lots.append(row)
+    today_requirements = []
+    requirements_by_vendor: dict[int, list[dict]] = {}
     for doc in _db().collection("requirements").stream():
         row = doc.to_dict() or {}
         if _text(row.get("status") or "active") != "active":
             continue
+        vendor_id = int(row.get("vendor_id") or 0)
+        requirements_by_vendor.setdefault(vendor_id, []).append(row)
         created = _text(row.get("created_at"))
         if created >= start_stamp:
-            requirement_count += 1
-    if lot_count == 0 and requirement_count == 0:
+            today_requirements.append(row)
+    unread_by_vendor: dict[int, int] = {}
+    for doc in _db().collection("messages").where("is_read", "==", 0).stream():
+        row = doc.to_dict() or {}
+        receiver = int(row.get("receiver_id") or 0)
+        unread_by_vendor[receiver] = unread_by_vendor.get(receiver, 0) + 1
+    lot_count = len(today_lots)
+    requirement_count = len(today_requirements)
+    if lot_count == 0 and requirement_count == 0 and not any(unread_by_vendor.values()):
         return
     day_key = local.strftime("%Y-%m-%d")
+    vendor_city = {int(vendor.get("id") or 0): _city_of(vendor) for vendor in vendors}
     for vendor in vendors:
         vendor_id = int(vendor.get("id") or 0)
-        title, body = render(
-            "daily_summary",
+        own_lots = lots_by_vendor.get(vendor_id) or []
+        own_requirements = requirements_by_vendor.get(vendor_id) or []
+        city = vendor_city.get(vendor_id) or ""
+        city_lot_count = 0
+        match_buyers = 0
+        match_stock = 0
+        for lot in today_lots:
+            if int(lot.get("vendor_id") or 0) == vendor_id:
+                continue
+            lot_city = vendor_city.get(int(lot.get("vendor_id") or 0), "")
+            if _same_city(city, lot_city):
+                city_lot_count += 1
+            for requirement in own_requirements:
+                if lots_match_requirement(
+                    product_name=_text(lot.get("product_name")),
+                    product_category=_text(lot.get("category")),
+                    requirement_title=_text(requirement.get("title") or requirement.get("product_name")),
+                    requirement_category=_text(requirement.get("category")),
+                ):
+                    match_stock += 1
+                    break
+        for requirement in today_requirements:
+            if int(requirement.get("vendor_id") or 0) == vendor_id:
+                continue
+            for lot in own_lots:
+                if lots_match_requirement(
+                    product_name=_text(lot.get("product_name")),
+                    product_category=_text(lot.get("category")),
+                    requirement_title=_text(requirement.get("title") or requirement.get("product_name")),
+                    requirement_category=_text(requirement.get("category")),
+                ):
+                    match_buyers += 1
+                    break
+        copy = personal_daily_copy(
+            vendor,
+            {
+                "lot_count": lot_count,
+                "requirement_count": requirement_count,
+                "match_buyers": match_buyers,
+                "match_stock": match_stock,
+                "city_lot_count": city_lot_count,
+                "unread_count": unread_by_vendor.get(vendor_id, 0),
+                "own_lots": len(own_lots),
+            },
             _language(vendor),
-            lotCount=lot_count,
-            requirementCount=requirement_count,
         )
+        if not copy:
+            continue
+        title, body = copy
+        target = "market"
+        target_name = "Market"
+        if match_buyers == 0 and match_stock == 0 and unread_by_vendor.get(vendor_id, 0) > 0 and lot_count == 0 and requirement_count == 0:
+            target = "messages"
+            target_name = "Messages"
         if deliver(
             vendor_id,
             "daily_summary",
             title,
             body,
-            "market",
-            {"target_id": "market", "target_name": "Market"},
+            target,
+            {"target_id": target, "target_name": target_name},
             event_id=_event_id("daily_summary", vendor_id, day_key),
         ):
             sent["summary"] += 1

@@ -39,14 +39,35 @@ data class Product(
 )
 
 @Serializable
+data class StockSheetPage(
+    val name: String = "",
+    val headers: List<String> = emptyList(),
+    val rows: List<List<String>> = emptyList(),
+    val truncated: Boolean = false
+)
+
+@Serializable
 data class StockSheet(
     val originalName: String = "",
     val viewerName: String = "",
     val viewedAt: String = "",
     val headers: List<String> = emptyList(),
     val rows: List<List<String>> = emptyList(),
-    val truncated: Boolean = false
-)
+    val truncated: Boolean = false,
+    val sheets: List<StockSheetPage> = emptyList()
+) {
+    fun worksheets(): List<StockSheetPage> {
+        if (sheets.isNotEmpty()) return sheets
+        return listOf(
+            StockSheetPage(
+                name = originalName.ifBlank { "Sheet 1" },
+                headers = headers,
+                rows = rows,
+                truncated = truncated
+            )
+        )
+    }
+}
 
 @Serializable
 enum class StockStatus {

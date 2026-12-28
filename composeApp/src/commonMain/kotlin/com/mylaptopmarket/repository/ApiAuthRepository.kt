@@ -603,8 +603,9 @@ class ApiAuthRepository {
 
     private fun VendorData.toSession(daysLeft: Int): VendorSession {
         val resolvedLogo = when {
-            !logo_url.isNullOrBlank() -> logo_url
-            !logo.isNullOrBlank() -> {
+            isOfficial == 1 -> com.mylaptopmarket.util.officialLogoUrl(logo_url)
+            com.mylaptopmarket.ui.adaptive.isUploadedDealerLogo(logo_url) -> logo_url
+            !logo.isNullOrBlank() && com.mylaptopmarket.ui.adaptive.isUploadedDealerLogo(logo) -> {
                 val file = logo.substringAfterLast('/')
                 "${KtorClient.getMediaBaseUrl()}assets/uploads/vendors/$file"
             }

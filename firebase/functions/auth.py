@@ -9,6 +9,7 @@ from firebase_admin import firestore
 
 SITE = "https://mylaptopmarket.com/mylaptop"
 DEFAULT_LOGO = "https://storage.googleapis.com/mylaptopmarket-app-web/images/refurbit-logo.jpg"
+PLACEHOLDER_LOGO_MARKERS = ("mylaptoplogo", "refurbit-logo", "no-image", "no-product")
 
 GST_KEYS = (
     "legal_name",
@@ -39,6 +40,17 @@ def _file_url(raw) -> str | None:
     if not name:
         return None
     return f"{SITE}/assets/uploads/vendors/{name}"
+
+
+def uploaded_dealer_logo_url(raw) -> str:
+    """Return a dealer-uploaded logo URL, or empty when none was uploaded."""
+    url = _file_url(raw) or ""
+    if not url:
+        return ""
+    lower = url.lower()
+    if any(marker in lower for marker in PLACEHOLDER_LOGO_MARKERS):
+        return ""
+    return url
 
 
 def _expired(vendor: dict, today: date) -> bool:
@@ -115,7 +127,7 @@ def vendor_payload(vendor: dict) -> dict:
     from official_account import official_public_fields
 
     official = official_public_fields(vendor)
-    logo_url = official.get("contact_logo_url") if official.get("is_official") else (_file_url(logo) or DEFAULT_LOGO)
+    logo_url = official.get("contact_logo_url") if official.get("is_official") else (uploaded_dealer_logo_url(vendor.get("logo_url") or logo) or None)
     return {
         "id": int(vendor.get("id") or 0),
         "username": _text(vendor.get("username")),

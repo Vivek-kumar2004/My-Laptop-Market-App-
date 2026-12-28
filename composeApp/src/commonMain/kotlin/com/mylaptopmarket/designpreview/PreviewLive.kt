@@ -30,7 +30,9 @@ fun productsToCatalog(products: List<Product>): Pair<List<Lot>, List<Dealer>> {
             },
             phone = phone,
             verified = first.gstVerified,
-            logoUrl = rows.firstNotNullOfOrNull { row -> row.providerLogoUrl?.takeIf { it.isNotBlank() } }.orEmpty(),
+            logoUrl = rows.firstNotNullOfOrNull { row ->
+                row.providerLogoUrl?.takeIf { com.mylaptopmarket.ui.adaptive.isUploadedDealerLogo(it) }
+            }.orEmpty(),
             username = first.vendorUsername,
             state = first.vendorState,
         )

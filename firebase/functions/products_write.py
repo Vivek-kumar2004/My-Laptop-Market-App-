@@ -925,12 +925,24 @@ def _column_index(cell_ref: str) -> int:
 
 
 def _parse_xlsx(data: bytes) -> dict:
+    sheets = _parse_xlsx_sheets(data)
+    first = sheets[0] if sheets else {"name": "Sheet 1", "headers": [], "rows": [], "truncated": False}
+    return {
+        "headers": first["headers"],
+        "rows": first["rows"],
+        "truncated": first["truncated"],
+        "sheets": sheets,
+    }
+
+
+def _parse_xlsx_sheets(data: bytes) -> list[dict]:
     try:
         archive = zipfile.ZipFile(BytesIO(data))
     except zipfile.BadZipFile:
-        return {"headers": [], "rows": [], "truncated": False}
+        return []
+    names = set(archive.namelist())
     shared = []
-    if "xl/sharedStrings.xml" in archive.namelist():
+    if "xl/sharedStrings.xml" in names:
         root = ET.fromstring(archive.read("xl/sharedStrings.xml"))
         for item in root:
             if _local(item.tag) != "si":
@@ -940,10 +952,61 @@ def _parse_xlsx(data: bytes) -> dict:
                 if _local(node.tag) == "t" and node.text:
                     parts.append(node.text)
             shared.append("".join(parts))
-    sheet_name = "xl/worksheets/sheet1.xml"
-    if sheet_name not in archive.namelist():
-        return {"headers": [], "rows": [], "truncated": False}
-    root = ET.fromstring(archive.read(sheet_name))
+    sheets = []
+    for index, (title, path) in enumerate(_xlsx_sheet_index(archive), start=1):
+        if path not in names:
+            continue
+        parsed = _limit_matrix(_xlsx_matrix(archive.read(path), shared))
+        parsed["name"] = title or f"Sheet {index}"
+        sheets.append(parsed)
+    if not sheets and "xl/worksheets/sheet1.xml" in names:
+        parsed = _limit_matrix(_xlsx_matrix(archive.read("xl/worksheets/sheet1.xml"), shared))
+        parsed["name"] = "Sheet 1"
+        sheets.append(parsed)
+    return sheets
+
+
+def _xlsx_sheet_index(archive: zipfile.ZipFile) -> list[tuple[str, str]]:
+    names = set(archive.namelist())
+    rels = {}
+    if "xl/_rels/workbook.xml.rels" in names:
+        root = ET.fromstring(archive.read("xl/_rels/workbook.xml.rels"))
+        for node in root:
+            if _local(node.tag) != "Relationship":
+                continue
+            rel_id = node.attrib.get("Id") or ""
+            target = (node.attrib.get("Target") or "").lstrip("/")
+            if not rel_id or not target:
+                continue
+            if not target.startswith("xl/"):
+                target = "xl/" + target
+            rels[rel_id] = target
+    ordered = []
+    if "xl/workbook.xml" in names:
+        root = ET.fromstring(archive.read("xl/workbook.xml"))
+        for node in root.iter():
+            if _local(node.tag) != "sheet":
+                continue
+            title = node.attrib.get("name") or ""
+            rel_id = ""
+            for key, value in node.attrib.items():
+                if key.endswith("}id") or key == "id" or key.endswith(":id"):
+                    rel_id = value
+                    break
+            path = rels.get(rel_id) or ""
+            if path:
+                ordered.append((title, path))
+    if ordered:
+        return ordered
+    fallback = []
+    for name in sorted(names):
+        if name.startswith("xl/worksheets/sheet") and name.endswith(".xml"):
+            fallback.append((f"Sheet {len(fallback) + 1}", name))
+    return fallback
+
+
+def _xlsx_matrix(sheet_xml: bytes, shared: list[str]) -> list[list[str]]:
+    root = ET.fromstring(sheet_xml)
     matrix = []
     for row in root.iter():
         if _local(row.tag) != "row":
@@ -974,7 +1037,7 @@ def _parse_xlsx(data: bytes) -> dict:
             line.append(value)
             cursor += 1
         matrix.append(line)
-    return _limit_matrix(matrix)
+    return matrix
 
 
 def _limit_matrix(matrix: list) -> dict:
@@ -1070,6 +1133,14 @@ def read_stock_sheet(product_id: int, vendor_id: int) -> tuple[dict, int]:
         "headers": parsed["headers"],
         "rows": parsed["rows"],
         "truncated": parsed["truncated"],
+        "sheets": parsed.get("sheets") or [
+            {
+                "name": "Sheet 1",
+                "headers": parsed["headers"],
+                "rows": parsed["rows"],
+                "truncated": parsed["truncated"],
+            }
+        ],
     }, 200
 
 

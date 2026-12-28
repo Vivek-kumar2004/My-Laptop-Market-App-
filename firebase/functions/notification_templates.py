@@ -34,6 +34,60 @@ TEMPLATES = {
         "en": [("📊 Today's Market Update", "{lotCount} new lots and {requirementCount} new requirements were posted today. Explore the market.")],
         "hi": [("📊 आज का मार्केट अपडेट", "आज {lotCount} नए लॉट और {requirementCount} नई ज़रूरतें पोस्ट हुईं। मार्केट देखें।")],
     },
+    "daily_engagement": {
+        "en": {
+            "match_buyers": (
+                "🤝 {shopName}, a buyer needs your stock",
+                "{matchCount} new requirement{matchSuffix} today match lots you already listed. Open Market to reply.",
+            ),
+            "match_stock": (
+                "🎯 {shopName}, stock matches your requirement",
+                "{matchCount} new lot{matchSuffix} today look close to what you asked for. Tap to review them.",
+            ),
+            "city": (
+                "📍 {shopName}, new stock in {city}",
+                "{cityLotCount} new lot{citySuffix} were posted in {city} today. {lotCount} lots and {requirementCount} requirements went live across India.",
+            ),
+            "unread": (
+                "💬 {shopName}, dealers are waiting",
+                "You have {unreadCount} unread message{unreadSuffix}. Reply while the enquiry is still open.",
+            ),
+            "list_stock": (
+                "📦 {shopName}, buyers are looking today",
+                "{requirementCount} new requirements were posted today. Upload a lot so dealers can find your stock.",
+            ),
+            "market": (
+                "📊 {shopName}, today's market for you",
+                "{lotCount} new lots and {requirementCount} new requirements were posted today. Open Market to see what fits your shop.",
+            ),
+        },
+        "hi": {
+            "match_buyers": (
+                "🤝 {shopName}, एक खरीदार को आपका स्टॉक चाहिए",
+                "आज की {matchCount} नई ज़रूरतें आपके लिस्ट किए लॉट से मेल खाती हैं। जवाब देने के लिए मार्केट खोलें।",
+            ),
+            "match_stock": (
+                "🎯 {shopName}, आपकी ज़रूरत से मेल खाता स्टॉक",
+                "आज के {matchCount} नए लॉट आपकी माँग के करीब हैं। देखने के लिए टैप करें।",
+            ),
+            "city": (
+                "📍 {shopName}, {city} में नया स्टॉक",
+                "आज {city} में {cityLotCount} नए लॉट आए। पूरे भारत में {lotCount} लॉट और {requirementCount} ज़रूरतें पोस्ट हुईं।",
+            ),
+            "unread": (
+                "💬 {shopName}, डीलर इंतज़ार कर रहे हैं",
+                "आपके {unreadCount} अपठित संदेश हैं। पूछताछ खुली हो तब जवाब दें।",
+            ),
+            "list_stock": (
+                "📦 {shopName}, आज खरीदार देख रहे हैं",
+                "आज {requirementCount} नई ज़रूरतें पोस्ट हुईं। अपना लॉट अपलोड करें ताकि डीलर आपका स्टॉक ढूँढ सकें।",
+            ),
+            "market": (
+                "📊 {shopName}, आज का मार्केट आपके लिए",
+                "आज {lotCount} नए लॉट और {requirementCount} नई ज़रूरतें पोस्ट हुईं। अपनी दुकान के हिसाब से मार्केट देखें।",
+            ),
+        },
+    },
     "match_stock": {
         "en": [("🎯 Your requirement has a match!", "{quantity} units of {productName} are now available.")],
         "hi": [("🎯 आपकी ज़रूरत से मेल खाता स्टॉक मिला!", "{productName} की {quantity} यूनिट अब उपलब्ध हैं।")],
@@ -97,6 +151,11 @@ def render(kind: str, language: str, variant: int = 0, **fields) -> tuple[str, s
                 qty = "Stock"
             body = f"{qty} required in {city}. Can you supply them?"
         return title, body
+    if kind == "daily_engagement":
+        reason = str(fields.get("reason") or "market")
+        copies = TEMPLATES["daily_engagement"][lang]
+        title, body = copies.get(reason) or copies["market"]
+        return title.format(**fields), body.format(**fields)
     variants = TEMPLATES[kind][lang]
     title, body = variants[variant % len(variants)]
     return title.format(**fields), body.format(**fields)

@@ -95,7 +95,9 @@ fun OwnerProfileScreen(store: PreviewStore, session: VendorSession) {
             }
             Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val logo = profile.logoUrl
+                    val logo = profile.logoUrl?.takeIf {
+                        profile.isOfficial || com.mylaptopmarket.ui.adaptive.isUploadedDealerLogo(it)
+                    }
                     Box(Modifier.size(72.dp).clip(CircleShape).background(PreviewColor.BlueSoft), contentAlignment = Alignment.Center) {
                         if (!logo.isNullOrBlank()) {
                             AsyncImage(logo, profile.shopName, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)

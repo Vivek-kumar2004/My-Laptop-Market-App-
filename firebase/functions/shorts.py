@@ -13,6 +13,12 @@ from products_write import (
 )
 
 
+def _dealer_logo(vendor: dict) -> str:
+    from auth import uploaded_dealer_logo_url
+
+    return uploaded_dealer_logo_url(vendor.get("logo_url") or vendor.get("logo"))
+
+
 def _shorts():
     return firestore.client().collection("shorts")
 
@@ -65,7 +71,7 @@ def _format_short(doc_id: str, data: dict, vendor: dict | None = None) -> dict:
         "category": _text(data.get("category")),
         "condition": _text(data.get("condition")),
         "vendor_name": _text(vendor.get("shop_name")),
-        "vendor_logo_url": _text(vendor.get("logo_url") or vendor.get("logo")),
+        "vendor_logo_url": _dealer_logo(vendor),
         "vendor_gst_verified": int(vendor.get("gst_verified") or 0),
         "lot_available": available,
         "independent": not bool(product_id),
@@ -100,7 +106,7 @@ def _legacy_product_shorts() -> list[dict]:
                 "category": _text(product.get("category")),
                 "condition": _text(product.get("condition")),
                 "vendor_name": _text(vendor.get("shop_name")),
-                "vendor_logo_url": _text(vendor.get("logo_url") or vendor.get("logo")),
+                "vendor_logo_url": _dealer_logo(vendor),
                 "vendor_gst_verified": int(vendor.get("gst_verified") or 0),
                 "lot_available": _lot_available(product_id),
                 "independent": False,

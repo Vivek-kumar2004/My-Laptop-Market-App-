@@ -857,7 +857,15 @@ class ApiProductRepository : ProductRepository {
                     viewedAt = response.viewedAt.orEmpty(),
                     headers = response.headers,
                     rows = response.rows,
-                    truncated = response.truncated
+                    truncated = response.truncated,
+                    sheets = response.sheets.map { page ->
+                        com.mylaptopmarket.model.StockSheetPage(
+                            name = page.name.orEmpty(),
+                            headers = page.headers,
+                            rows = page.rows,
+                            truncated = page.truncated
+                        )
+                    }
                 )
                 HomeCatalogStore.saveStockSheet(productId, sheet)
                 Result.success(sheet)
@@ -1003,9 +1011,10 @@ class ApiProductRepository : ProductRepository {
     }
 
     private fun resolveLogoFromResponse(logoUrl: String?, logoFile: String?): String? {
-        if (!logoUrl.isNullOrBlank()) return logoUrl
+        val uploaded = logoUrl?.takeIf { com.mylaptopmarket.ui.adaptive.isUploadedDealerLogo(it) }
+        if (!uploaded.isNullOrBlank()) return uploaded
         val file = logoFile?.substringAfterLast('/')?.trim().orEmpty()
-        if (file.isBlank()) return null
+        if (file.isBlank() || !com.mylaptopmarket.ui.adaptive.isUploadedDealerLogo(file)) return null
         return "$baseVendorLogoUrl$file"
     }
 

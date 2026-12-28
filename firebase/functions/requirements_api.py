@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from firebase_admin import firestore
 
-from auth import _file_url
+from auth import uploaded_dealer_logo_url
 from catalog import _trusted
 from cluster import group_key, make_title_key, resolve
 from products_write import CATEGORIES
@@ -98,7 +98,7 @@ def feed(vendor_id: int) -> dict:
                 {
                     "id": owner,
                     "shop_name": vendor.get("shop_name") or vendor.get("username") or f"Vendor #{owner}",
-                    "logo_url": vendor.get("logo_url") or _file_url(vendor.get("logo")),
+                    "logo_url": uploaded_dealer_logo_url(vendor.get("logo_url") or vendor.get("logo")),
                     "requirement_id": int(row.get("id") or 0),
                     "title": _text(row.get("title")),
                     "canonical_title": title,

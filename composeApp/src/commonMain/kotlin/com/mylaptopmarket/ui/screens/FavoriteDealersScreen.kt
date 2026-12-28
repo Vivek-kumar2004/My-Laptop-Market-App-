@@ -166,7 +166,7 @@ fun FavoriteDealersScreen(
                                     color = PrimaryLight,
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    if (!dealer.logoUrl.isNullOrBlank()) {
+                                    if (com.mylaptopmarket.ui.adaptive.isUploadedDealerLogo(dealer.logoUrl)) {
                                         AsyncImage(
                                             model = dealer.logoUrl,
                                             contentDescription = dealer.name,

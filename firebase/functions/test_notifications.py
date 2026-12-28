@@ -8,6 +8,7 @@ from notification_engine import (
     badge_label,
     in_quiet_hours,
     next_allowed_time,
+    personal_daily_copy,
     unit_label,
 )
 
@@ -67,6 +68,60 @@ class TemplateTests(unittest.TestCase):
         self.assertEqual(rotate_index(1), 1)
         self.assertEqual(rotate_index(2), 2)
         self.assertEqual(rotate_index(3), 0)
+
+    def test_daily_engagement_is_personal_and_keeps_shop_name(self):
+        delhi = personal_daily_copy(
+            {"shop_name": "Sharma Computers", "location": "Delhi"},
+            {
+                "lot_count": 12,
+                "requirement_count": 3,
+                "match_buyers": 2,
+                "match_stock": 0,
+                "city_lot_count": 4,
+                "unread_count": 0,
+                "own_lots": 5,
+            },
+            "en",
+        )
+        mumbai = personal_daily_copy(
+            {"shop_name": "Patel Systems", "location": "Mumbai"},
+            {
+                "lot_count": 12,
+                "requirement_count": 3,
+                "match_buyers": 0,
+                "match_stock": 0,
+                "city_lot_count": 1,
+                "unread_count": 0,
+                "own_lots": 2,
+            },
+            "en",
+        )
+        self.assertIsNotNone(delhi)
+        self.assertIsNotNone(mumbai)
+        self.assertIn("Sharma Computers", delhi[0])
+        self.assertIn("Patel Systems", mumbai[0])
+        self.assertNotEqual(delhi, mumbai)
+        hindi = personal_daily_copy(
+            {"shop_name": "Sharma Computers", "location": "Delhi"},
+            {
+                "lot_count": 12,
+                "requirement_count": 3,
+                "match_buyers": 2,
+                "own_lots": 5,
+            },
+            "hi",
+        )
+        self.assertIn("Sharma Computers", hindi[0])
+        self.assertIn("मेल खाती", hindi[1])
+
+    def test_daily_engagement_skips_quiet_days(self):
+        self.assertIsNone(
+            personal_daily_copy(
+                {"shop_name": "Sharma Computers", "location": "Delhi"},
+                {"lot_count": 0, "requirement_count": 0, "unread_count": 0},
+                "en",
+            )
+        )
 
 
 class MatchTests(unittest.TestCase):

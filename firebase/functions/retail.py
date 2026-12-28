@@ -59,10 +59,18 @@ def _image_urls(raw) -> list[str]:
 def _logo_url(vendor: dict) -> str:
     raw = _text(vendor.get("logo_url") or vendor.get("logo"))
     if raw.startswith("http://") or raw.startswith("https://"):
-        return raw.split("?")[0]
+        url = raw.split("?")[0]
+        lower = url.lower()
+        if "mylaptoplogo" in lower or "refurbit-logo" in lower or "no-image" in lower:
+            return ""
+        return url
     if raw:
-        return f"{SITE}/assets/uploads/vendors/{raw.split('/')[-1]}"
-    return DEFAULT_LOGO
+        url = f"{SITE}/assets/uploads/vendors/{raw.split('/')[-1]}"
+        lower = url.lower()
+        if "mylaptoplogo" in lower or "refurbit-logo" in lower or "no-image" in lower:
+            return ""
+        return url
+    return ""
 
 
 def _card(product: dict, vendor: dict) -> dict:

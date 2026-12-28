@@ -794,7 +794,7 @@ fun DealerLogo(dealer: Dealer, size: Dp = 22.dp, bundledOfficial: Boolean = fals
             .background(PreviewColor.BlueSoft),
         contentAlignment = Alignment.Center,
     ) {
-        if (dealer.logoUrl.isNotBlank() && !failed) {
+        if (com.mylaptopmarket.ui.adaptive.isUploadedDealerLogo(dealer.logoUrl) && !failed) {
             AsyncImage(
                 model = dealer.logoUrl,
                 contentDescription = "${dealer.name} logo",
