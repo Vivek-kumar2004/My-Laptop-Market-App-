@@ -556,6 +556,25 @@ def _unread_reminders(vendors: list[dict], moment: datetime, local: datetime, se
             sent["unread"] += 1
 
 
+def engagement_settings() -> dict:
+    snap = _db().collection("settings").document("engagement").get()
+    data = snap.to_dict() or {}
+    ids = []
+    for item in data.get("test_vendor_ids") or [22]:
+        try:
+            vendor_id = int(item)
+        except (TypeError, ValueError):
+            continue
+        if vendor_id > 0 and vendor_id not in ids:
+            ids.append(vendor_id)
+    if 22 not in ids:
+        ids.append(22)
+    return {
+        "production_enabled": bool(data.get("production_enabled")),
+        "test_vendor_ids": ids,
+    }
+
+
 def _city_of(vendor: dict) -> str:
     city = _text(vendor.get("location") or vendor.get("city"))
     return city.split(",")[0].strip()
@@ -648,10 +667,14 @@ def _daily_summary(vendors: list[dict], local: datetime, sent: dict) -> None:
     requirement_count = len(today_requirements)
     if lot_count == 0 and requirement_count == 0 and not any(unread_by_vendor.values()):
         return
+    settings = engagement_settings()
+    allowed = None if settings["production_enabled"] else set(settings["test_vendor_ids"])
     day_key = local.strftime("%Y-%m-%d")
     vendor_city = {int(vendor.get("id") or 0): _city_of(vendor) for vendor in vendors}
     for vendor in vendors:
         vendor_id = int(vendor.get("id") or 0)
+        if allowed is not None and vendor_id not in allowed:
+            continue
         own_lots = lots_by_vendor.get(vendor_id) or []
         own_requirements = requirements_by_vendor.get(vendor_id) or []
         city = vendor_city.get(vendor_id) or ""
@@ -716,6 +739,28 @@ def _daily_summary(vendors: list[dict], local: datetime, sent: dict) -> None:
             event_id=_event_id("daily_summary", vendor_id, day_key),
         ):
             sent["summary"] += 1
+
+
+def run_engagement_reminders(now: datetime | None = None, force: bool = False) -> dict:
+    moment = now or _now()
+    local = _ist(moment)
+    settings = engagement_settings()
+    result = {
+        "success": True,
+        "hour": local.hour,
+        "production_enabled": settings["production_enabled"],
+        "test_vendor_ids": settings["test_vendor_ids"],
+        "summary": 0,
+        "skipped": False,
+    }
+    if local.hour != 19 and not (force and not settings["production_enabled"]):
+        result["skipped"] = True
+        result["reason"] = "Engagement reminders run at 7 PM IST."
+        return result
+    sent = {"summary": 0}
+    _daily_summary(_active_vendors(), local, sent)
+    result["summary"] = sent["summary"]
+    return result
 
 
 def save_preferences(vendor_id: int, body: dict) -> tuple[dict, int]:

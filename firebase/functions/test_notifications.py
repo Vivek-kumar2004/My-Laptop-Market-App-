@@ -9,6 +9,7 @@ from notification_engine import (
     in_quiet_hours,
     next_allowed_time,
     personal_daily_copy,
+    run_engagement_reminders,
     unit_label,
 )
 
@@ -122,6 +123,28 @@ class TemplateTests(unittest.TestCase):
                 "en",
             )
         )
+
+    def test_engagement_reminders_wait_until_7pm_ist(self):
+        from unittest.mock import patch
+
+        morning = datetime(2026, 12, 28, 5, 30, tzinfo=timezone.utc)
+        with patch("notification_engine.engagement_settings", return_value={"production_enabled": False, "test_vendor_ids": [22]}), patch(
+            "notification_engine._daily_summary"
+        ) as summary:
+            result = run_engagement_reminders(now=morning, force=False)
+        self.assertTrue(result["skipped"])
+        summary.assert_not_called()
+
+    def test_forced_engagement_test_stays_off_after_production_activation(self):
+        from unittest.mock import patch
+
+        morning = datetime(2026, 12, 28, 5, 30, tzinfo=timezone.utc)
+        with patch("notification_engine.engagement_settings", return_value={"production_enabled": True, "test_vendor_ids": [22]}), patch(
+            "notification_engine._daily_summary"
+        ) as summary:
+            result = run_engagement_reminders(now=morning, force=True)
+        self.assertTrue(result["skipped"])
+        summary.assert_not_called()
 
 
 class MatchTests(unittest.TestCase):

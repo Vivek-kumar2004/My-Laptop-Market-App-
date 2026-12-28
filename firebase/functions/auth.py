@@ -127,7 +127,7 @@ def vendor_payload(vendor: dict) -> dict:
     from official_account import official_public_fields
 
     official = official_public_fields(vendor)
-    logo_url = official.get("contact_logo_url") if official.get("is_official") else (uploaded_dealer_logo_url(vendor.get("logo_url") or logo) or None)
+    logo_url = official.get("contact_logo_url") if official.get("is_official") else uploaded_dealer_logo_url(vendor.get("logo_url") or logo)
     return {
         "id": int(vendor.get("id") or 0),
         "username": _text(vendor.get("username")),

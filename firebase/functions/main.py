@@ -1034,6 +1034,14 @@ def api(req: Request) -> Response:
 
         return _json(process_listing_notification_jobs())
 
+    if req.method == "POST" and path == "/api/internal/engagement-reminders":
+        if not _scheduler_ok(req):
+            return _json({"success": False, "message": "Scheduler authentication required."}, 401)
+        from notification_engine import run_engagement_reminders
+
+        body = req.get_json(silent=True) or {}
+        return _json(run_engagement_reminders(force=bool(body.get("force"))))
+
     if path in {"/api/admin/search", "/api/admin/official/poll", "/api/admin/dealers/suggest", "/api/admin/dealers/places"}:
         from admin_web import admin_session
 
