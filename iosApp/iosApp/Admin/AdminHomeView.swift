@@ -80,36 +80,12 @@ struct AdminHomeView: View {
     private var attentionBlock: some View {
         VStack(alignment: .leading, spacing: 8) {
             AdminSectionHeader(title: "Needs attention")
-            NavigationLink(value: AdminRoute.approvals) {
-                attentionRow("Pending approvals", value: analytics.pendingApprovals, symbol: "person.badge.clock")
-            }
             Button {
                 model.tab = .messages
             } label: {
                 attentionRow("Unread support messages", value: analytics.unreadSupport, symbol: "envelope.badge")
             }
             .buttonStyle(.plain)
-            if let dealer = analytics.pendingDealers.first {
-                NavigationLink(value: AdminRoute.dealer(dealer.id)) {
-                    HStack(spacing: 12) {
-                        AdminAvatarView(url: dealer.logoUrl, name: dealer.title)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(dealer.title).bold()
-                            Text(dealer.accountLabel)
-                                .font(.footnote)
-                                .foregroundStyle(AdminTheme.warning)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.footnote)
-                            .foregroundStyle(.tertiary)
-                    }
-                    .padding(12)
-                    .frame(minHeight: AdminTheme.rowMinHeight)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: AdminTheme.tileRadius))
-                }
-                .buttonStyle(.plain)
-            }
         }
     }
 
@@ -117,7 +93,10 @@ struct AdminHomeView: View {
         VStack(alignment: .leading, spacing: 8) {
             AdminSectionHeader(title: "Today")
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                metricLink("New registrations", value: analytics.newRegistrationsToday, route: .approvals)
+                Button { model.tab = .dealers } label: {
+                    AdminMetricTile(title: "New registrations", value: analytics.newRegistrationsToday)
+                }
+                .buttonStyle(.plain)
                 Button { model.tab = .dealers } label: {
                     AdminMetricTile(title: "Total dealers", value: analytics.totalDealers)
                 }
@@ -140,8 +119,6 @@ struct AdminHomeView: View {
         VStack(alignment: .leading, spacing: 8) {
             AdminSectionHeader(title: "Quick actions")
             VStack(spacing: 0) {
-                actionLink("Approve dealers", symbol: "checkmark.seal", route: .approvals)
-                Divider().padding(.leading, 44)
                 Button {
                     model.tab = .dealers
                 } label: {
@@ -205,8 +182,6 @@ struct AdminHomeView: View {
             AdminSectionHeader(title: "Lifetime")
             VStack(spacing: 0) {
                 lifetimeRow("Registered dealers", analytics.totalDealers)
-                Divider()
-                lifetimeRow("Pending approvals", analytics.pendingApprovals)
                 Divider()
                 lifetimeRow("Active stock", analytics.activeStock)
             }

@@ -16,6 +16,7 @@ struct AdminMoreView: View {
                 NavigationLink(value: AdminRoute.engagement) { Label("Daily engagement reminders", systemImage: "bell.badge") }
             }
             Section("App and security") {
+                NavigationLink(value: AdminRoute.security) { Label("Security", systemImage: "lock.shield") }
                 NavigationLink(value: AdminRoute.appUpdate) { Label("App updates", systemImage: "arrow.down.app") }
                 NavigationLink(value: AdminRoute.notify) { Label("Administrator notifications", systemImage: "bell") }
                 NavigationLink(value: AdminRoute.audit) { Label("Audit log", systemImage: "list.bullet.rectangle") }
@@ -147,7 +148,7 @@ struct AdminAuditView: View {
 struct AdminNotifyPrefsView: View {
     var body: some View {
         List {
-            Text("Registration alerts open the dealer profile. Support messages open the conversation.")
+            Text("New dealer alerts open the dealer profile. Support messages open the conversation.")
                 .foregroundStyle(.secondary)
         }
         .navigationTitle("Notifications")

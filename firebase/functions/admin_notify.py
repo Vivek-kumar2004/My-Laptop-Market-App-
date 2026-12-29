@@ -97,8 +97,8 @@ def registration_copy(business: str, city: str) -> tuple[str, str]:
     name = _text(business) or "A dealer"
     place = _text(city) or "India"
     return (
-        "New Dealer Registration",
-        f"{name} from {place} is waiting for your approval.",
+        "New Dealer Registered",
+        f"{name} from {place} has joined My Laptop Market.",
     )
 
 
@@ -160,16 +160,14 @@ def notify_event(event_id: str, push_type: str, title: str, body: str, extra: di
         return
 
 
-def notify_registration(vendor_id: int, business: str, city: str, awaiting_approval: bool = True) -> None:
-    if not awaiting_approval:
-        return
+def notify_registration(vendor_id: int, business: str, city: str, awaiting_approval: bool = False) -> None:
     title, body = registration_copy(business, city)
     notify_event(
         f"vendor-register-{int(vendor_id)}",
         "vendor_register",
         title,
         body,
-        extra={"target_id": str(vendor_id), "target_name": _text(business), "route": "dealer_approval"},
+        extra={"target_id": str(vendor_id), "target_name": _text(business), "route": "dealer_profile"},
     )
 
 
@@ -218,13 +216,10 @@ def summary_copy() -> tuple[str, str]:
 
     payload = analytics_payload("today")
     cards = payload.get("cards") or {}
-    pending = cards.get("pending_approvals")
     new_dealers = cards.get("new_registrations_today")
     parts = []
     if new_dealers is not None:
         parts.append(f"{int(new_dealers)} new dealer registration{'s' if int(new_dealers) != 1 else ''}")
-    if pending is not None:
-        parts.append(f"{int(pending)} awaiting approval")
     if cards.get("total_stock") is not None:
         parts.append(f"{int(cards.get('total_stock') or 0)} live listings")
     body = ", ".join(parts) if parts else "Open the admin dashboard for today's marketplace totals."

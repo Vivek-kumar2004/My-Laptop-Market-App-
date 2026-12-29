@@ -41,9 +41,10 @@ class AdminMobileHelpersTest(unittest.TestCase):
 
     def test_registration_copy_hides_personal_contact(self):
         title, body = registration_copy("City Laptops", "Surat")
-        self.assertEqual(title, "New Dealer Registration")
-        self.assertIn("City Laptops from Surat is waiting for your approval.", body)
+        self.assertEqual(title, "New Dealer Registered")
+        self.assertIn("City Laptops from Surat has joined My Laptop Market.", body)
         self.assertNotIn("@", body)
+        self.assertNotIn("approval", body.lower())
 
     def test_support_preview_truncates(self):
         title, body = support_copy("City Laptops", "A" * 120)
@@ -69,13 +70,15 @@ class AdminMobileHelpersTest(unittest.TestCase):
         self.assertEqual(dealer_display_name({"id": 92, "email": "owner@example.com"}), "owner@example.com")
         self.assertEqual(dealer_display_name({"id": 93}), "Dealer #93")
 
-    def test_registration_notice_requires_pending_approval(self):
+    def test_registration_notice_fires_for_successful_signup(self):
         with patch("admin_notify.notify_event") as notify_event:
             notify_registration(12, "City Laptops", "Surat", awaiting_approval=False)
-            notify_event.assert_not_called()
-            notify_registration(12, "City Laptops", "Surat", awaiting_approval=True)
             notify_event.assert_called_once()
+            self.assertEqual(notify_event.call_args.args[0], "vendor-register-12")
             self.assertEqual(notify_event.call_args.args[1], "vendor_register")
+            self.assertEqual(notify_event.call_args.args[2], "New Dealer Registered")
+            self.assertEqual(notify_event.call_args.args[3], "City Laptops from Surat has joined My Laptop Market.")
+            self.assertEqual(notify_event.call_args.kwargs["extra"]["route"], "dealer_profile")
 
     def test_daily_summary_defaults_are_safe(self):
         with patch("admin_notify.firestore") as firestore_mod:

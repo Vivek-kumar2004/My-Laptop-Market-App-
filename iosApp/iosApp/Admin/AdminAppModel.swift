@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import SwiftUI
 
 @MainActor
 final class AdminAppModel: ObservableObject {
@@ -11,30 +12,111 @@ final class AdminAppModel: ObservableObject {
     @Published var messagesPath: [AdminRoute] = []
     @Published var morePath: [AdminRoute] = []
     @Published var banner: String?
+    @Published var isLocked = false
+    @Published var offerFaceID = false
+
+    private var backgroundedAt: Date?
+    private let backgroundLockInterval: TimeInterval = 5 * 60
 
     init() {
         session = AdminSessionStore.shared.load()
+        isLocked = session != nil && AdminFaceIDSettings.isEnabled
     }
 
     func signedIn(_ session: AdminSession) {
         AdminSessionStore.shared.save(session)
         self.session = session
+        isLocked = false
+        if AdminBiometricAuth.isAvailable && !AdminFaceIDSettings.isEnabled && !AdminFaceIDSettings.hasOffered {
+            offerFaceID = true
+        }
+    }
+
+    func offerFaceIDIfNeeded() {
+        guard session != nil, !isLocked else { return }
+        if AdminBiometricAuth.isAvailable && !AdminFaceIDSettings.isEnabled && !AdminFaceIDSettings.hasOffered {
+            offerFaceID = true
+        }
+    }
+
+    func enableFaceIDFromOffer() async {
+        AdminFaceIDSettings.hasOffered = true
+        offerFaceID = false
+        let ok = await AdminBiometricAuth.authenticate(reason: "Enable \(AdminBiometricAuth.biometryName) for MLM Admin")
+        if ok {
+            AdminFaceIDSettings.isEnabled = true
+            banner = "\(AdminBiometricAuth.biometryName) is on. MLM Admin will ask for it the next time you open the app."
+            AdminHaptics.success()
+        }
+    }
+
+    func skipFaceIDOffer() {
+        AdminFaceIDSettings.hasOffered = true
+        offerFaceID = false
+    }
+
+    func unlock() {
+        isLocked = false
+        backgroundedAt = nil
+    }
+
+    func lockIfNeeded() {
+        guard session != nil else { return }
+        isLocked = true
+    }
+
+    func handleScenePhase(_ phase: ScenePhase) {
+        switch phase {
+        case .background:
+            backgroundedAt = Date()
+        case .active:
+            if session != nil, let backgroundedAt, Date().timeIntervalSince(backgroundedAt) >= backgroundLockInterval {
+                isLocked = true
+            }
+            self.backgroundedAt = nil
+            if let current = session, current.isExpired {
+                handleUnauthorized()
+            } else if session != nil, AdminSessionStore.shared.load() == nil {
+                handleUnauthorized()
+            }
+        default:
+            break
+        }
+    }
+
+    func confirmSensitiveAction(reason: String) async -> Bool {
+        if AdminFaceIDSettings.isEnabled && AdminBiometricAuth.isAvailable {
+            return await AdminBiometricAuth.authenticate(reason: reason)
+        }
+        return true
     }
 
     func signOut() {
         AdminSessionStore.shared.clear()
         session = nil
+        isLocked = false
+        offerFaceID = false
         tab = .home
         homePath = []
         dealersPath = []
         marketplacePath = []
         messagesPath = []
         morePath = []
+        backgroundedAt = nil
     }
 
     func handleUnauthorized() {
         signOut()
         banner = "Your administrator session expired. Sign in again."
+    }
+
+    func openCampaignHistory() {
+        if tab == .home {
+            homePath = [.campaigns]
+        } else {
+            tab = .more
+            morePath = [.campaigns]
+        }
     }
 
     func openPush(type: String, targetId: String) {
@@ -43,7 +125,7 @@ final class AdminAppModel: ObservableObject {
         case "vendor_register", "pending_reminder", "gst_review":
             tab = .dealers
             if dealerId > 0 { dealersPath = [.dealer(dealerId)] }
-            else { dealersPath = [.approvals] }
+            else { dealersPath = [] }
         case "support_message":
             tab = .messages
             if dealerId > 0 { messagesPath = [.chat(dealerId)] }

@@ -88,7 +88,7 @@ struct AdminDealerProfileView: View {
                             Button("Approve") { Task { await approve() } }
                         }
                         Button("Suspend", role: .destructive) { confirmSuspend = true }
-                        Button("Reset password") { confirmReset = true }
+                        Button("Reset password") { Task { await requestPasswordReset() } }
                     }
                 }
             } else {
@@ -189,6 +189,16 @@ struct AdminDealerProfileView: View {
         } catch {
             actionMessage = error.localizedDescription
         }
+    }
+
+    private func requestPasswordReset() async {
+        let allowed = await model.confirmSensitiveAction(reason: "Confirm this dealer password reset")
+        guard allowed else {
+            actionMessage = "Face ID is required before sending a password reset."
+            AdminHaptics.warning()
+            return
+        }
+        confirmReset = true
     }
 
     private func resetPassword() async {

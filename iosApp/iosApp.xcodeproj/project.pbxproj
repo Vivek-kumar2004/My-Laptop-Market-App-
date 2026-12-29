@@ -46,6 +46,10 @@
 		D8228B4DF85F7292D11DACA7 /* AdminRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 938E3F82C52087A73C3BF6F5 /* AdminRootView.swift */; };
 		68239B5B2EC9872123F5C1AC /* AdminSessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA1AFD516F41568F2983A4A8 /* AdminSessionStore.swift */; };
 		EED8230B7D485E706DBF20D4 /* AdminTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5995C1B4548857B2959C3402 /* AdminTheme.swift */; };
+		C0FACE022F00000100C0FACE /* AdminBiometricAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FACE012F00000100C0FACE /* AdminBiometricAuth.swift */; };
+		C0FACE042F00000100C0FACE /* AdminKeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FACE032F00000100C0FACE /* AdminKeychainStore.swift */; };
+		C0FACE062F00000100C0FACE /* AdminLockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FACE052F00000100C0FACE /* AdminLockView.swift */; };
+		C0FACE082F00000100C0FACE /* AdminSecurityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FACE072F00000100C0FACE /* AdminSecurityView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -82,6 +86,10 @@
 		938E3F82C52087A73C3BF6F5 /* AdminRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminRootView.swift; sourceTree = "<group>"; };
 		EA1AFD516F41568F2983A4A8 /* AdminSessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminSessionStore.swift; sourceTree = "<group>"; };
 		5995C1B4548857B2959C3402 /* AdminTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminTheme.swift; sourceTree = "<group>"; };
+		C0FACE012F00000100C0FACE /* AdminBiometricAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminBiometricAuth.swift; sourceTree = "<group>"; };
+		C0FACE032F00000100C0FACE /* AdminKeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminKeychainStore.swift; sourceTree = "<group>"; };
+		C0FACE052F00000100C0FACE /* AdminLockView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminLockView.swift; sourceTree = "<group>"; };
+		C0FACE072F00000100C0FACE /* AdminSecurityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminSecurityView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -165,6 +173,10 @@
 				AED260481B8DBCE7F583A7AE /* AdminHomeView.swift */,
 				8FD0FDA07F9EC55E943B0617 /* AdminJSON.swift */,
 				82F9D5513A667A69690AC5FB /* AdminLoginView.swift */,
+				C0FACE012F00000100C0FACE /* AdminBiometricAuth.swift */,
+				C0FACE032F00000100C0FACE /* AdminKeychainStore.swift */,
+				C0FACE052F00000100C0FACE /* AdminLockView.swift */,
+				C0FACE072F00000100C0FACE /* AdminSecurityView.swift */,
 				0C2D5B996BC23A5129DE10BA /* AdminMarketplaceView.swift */,
 				197A5F42EB3F0767D356D6D6 /* AdminMessagesView.swift */,
 				B0DA17E7D01072EB7360B339 /* AdminModels.swift */,
@@ -427,6 +439,10 @@
 				D8228B4DF85F7292D11DACA7 /* AdminRootView.swift in Sources */,
 				68239B5B2EC9872123F5C1AC /* AdminSessionStore.swift in Sources */,
 				EED8230B7D485E706DBF20D4 /* AdminTheme.swift in Sources */,
+				C0FACE022F00000100C0FACE /* AdminBiometricAuth.swift in Sources */,
+				C0FACE042F00000100C0FACE /* AdminKeychainStore.swift in Sources */,
+				C0FACE062F00000100C0FACE /* AdminLockView.swift in Sources */,
+				C0FACE082F00000100C0FACE /* AdminSecurityView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

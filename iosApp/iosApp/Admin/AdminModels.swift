@@ -256,6 +256,8 @@ struct AdminCampaign: Identifiable, Hashable {
     var status: String
     var recipients: Int
     var sent: Int
+    var failed: Int
+    var delivered: Int
 
     static func parse(_ row: [String: Any]) -> AdminCampaign {
         AdminCampaign(
@@ -265,7 +267,9 @@ struct AdminCampaign: Identifiable, Hashable {
             audience: AdminJSON.string(row["audience"]),
             status: AdminJSON.string(row["status"]),
             recipients: AdminJSON.int(row["recipient_count"]),
-            sent: AdminJSON.int(row["sent"])
+            sent: AdminJSON.int(row["sent"]),
+            failed: AdminJSON.int(row["failed"]),
+            delivered: AdminJSON.int(row["delivered"])
         )
     }
 }
@@ -430,6 +434,7 @@ enum AdminRoute: Hashable {
     case notify
     case engagement
     case appUpdate
+    case security
 }
 
 enum AdminTab: Hashable {

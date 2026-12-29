@@ -55,9 +55,6 @@ struct AdminDealersView: View {
                     showFilters = true
                 }
             }
-            ToolbarItem(placement: .topBarLeading) {
-                NavigationLink("Approvals", value: AdminRoute.approvals)
-            }
         }
         .refreshable { await load(reset: true) }
         .task { await load(reset: true) }

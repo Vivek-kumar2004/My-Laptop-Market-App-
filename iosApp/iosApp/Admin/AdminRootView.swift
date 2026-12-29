@@ -2,17 +2,26 @@ import SwiftUI
 
 struct AdminRootView: View {
     @StateObject private var model = AdminAppModel()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
             if model.session == nil {
                 AdminLoginView()
+            } else if model.isLocked {
+                AdminLockView()
             } else {
                 AdminTabView()
             }
         }
         .environmentObject(model)
         .tint(AdminTheme.accent)
+        .onChange(of: scenePhase) { _, phase in
+            model.handleScenePhase(phase)
+        }
+        .task {
+            model.offerFaceIDIfNeeded()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .adminPushOpen)) { note in
             let type = note.userInfo?["type"] as? String ?? ""
             let target = note.userInfo?["target_id"] as? String ?? ""
@@ -31,6 +40,16 @@ struct AdminRootView: View {
             Button("OK", role: .cancel) { model.banner = nil }
         } message: {
             Text(model.banner ?? "")
+        }
+        .alert("Enable \(AdminBiometricAuth.biometryName)?", isPresented: $model.offerFaceID) {
+            Button("Enable") {
+                Task { await model.enableFaceIDFromOffer() }
+            }
+            Button("Not now", role: .cancel) {
+                model.skipFaceIDOffer()
+            }
+        } message: {
+            Text("Unlock MLM Admin with \(AdminBiometricAuth.biometryName) next time. Your password stays off this iPhone.")
         }
     }
 }
@@ -102,6 +121,7 @@ struct AdminDestination: View {
             case .notify: AdminNotifyPrefsView()
             case .engagement: AdminEngagementView()
             case .appUpdate: AdminAppUpdateView()
+            case .security: AdminSecurityView()
             }
         }
         .adminPushedScreen()

@@ -252,8 +252,26 @@ final class AdminAPI {
         return AdminJSON.int(root["count"])
     }
 
-    func saveCampaign(_ body: [String: Any]) async throws -> String {
-        try await messageAction("campaigns/save", body: body)
+    func saveCampaign(_ body: [String: Any]) async throws -> AdminCampaign {
+        let root = try await send(path: "campaigns/save", method: "POST", body: body)
+        guard AdminJSON.bool(root["success"]) else {
+            throw AdminAPIError.message(AdminJSON.string(root["message"]).ifEmpty("Could not save campaign"))
+        }
+        let row = AdminJSON.dictionary(root["data"])
+        if row.isEmpty {
+            return AdminCampaign(
+                id: AdminJSON.string(root["id"]),
+                title: "",
+                body: AdminJSON.string(root["message"]),
+                audience: "",
+                status: "sent",
+                recipients: AdminJSON.int(root["recipient_count"]),
+                sent: 0,
+                failed: 0,
+                delivered: 0
+            )
+        }
+        return AdminCampaign.parse(row)
     }
 
     func invoices() async throws -> [AdminInvoice] {
