@@ -88,7 +88,6 @@ from official_messages import (
     inbox as official_inbox,
     list_campaigns,
     preview_recipients,
-    process_due,
     reply as official_reply,
     reports as official_reports,
     save_template,
@@ -1034,6 +1033,14 @@ def api(req: Request) -> Response:
 
         return _json(process_listing_notification_jobs())
 
+    if req.method == "POST" and path == "/api/internal/campaign-delivery":
+        if not _scheduler_ok(req):
+            return _json({"success": False, "message": "Scheduler authentication required."}, 401)
+        from official_messages import process_campaign_jobs
+
+        body = req.get_json(silent=True) or {}
+        return _json(process_campaign_jobs(str(body.get("campaign_id") or "")))
+
     if req.method == "POST" and path == "/api/internal/engagement-reminders":
         if not _scheduler_ok(req):
             return _json({"success": False, "message": "Scheduler authentication required."}, 401)
@@ -1472,7 +1479,6 @@ def api(req: Request) -> Response:
 
     if path.startswith("/api/admin/official"):
         ensure_official_account()
-        process_due()
     if req.method == "GET" and path == "/api/admin/official/dealers":
         return _json(search_dealers(req.args.get("q") or ""))
     if req.method == "POST" and path == "/api/admin/official/preview":

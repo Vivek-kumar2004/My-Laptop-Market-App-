@@ -108,8 +108,10 @@ def campaigns(status: str = "") -> dict:
         rows = [row for row in rows if row.get("status") == "draft"]
     elif status == "scheduled":
         rows = [row for row in rows if row.get("status") == "scheduled"]
+    elif status == "queued":
+        rows = [row for row in rows if row.get("status") in {"queued", "sending"}]
     elif status == "sent":
-        rows = [row for row in rows if row.get("status") == "sent"]
+        rows = [row for row in rows if row.get("status") in {"sent", "partial", "failed"}]
     payload["data"] = rows
     return payload
 

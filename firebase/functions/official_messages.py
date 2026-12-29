@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import secrets
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 
 from firebase_admin import firestore
@@ -465,14 +467,44 @@ def _idempotency_key(body: dict, admin: dict | None) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def _recent_duplicate(key: str) -> bool:
+def _recent_duplicate(key: str) -> dict | None:
     cutoff = time.time() - 120
     for doc in firestore.client().collection("official_campaigns").where("idempotency_key", "==", key).limit(5).stream():
         row = doc.to_dict() or {}
         created = float(row.get("created_ts") or 0)
         if created >= cutoff and _text(row.get("status")) not in {"cancelled", "failed"}:
-            return True
-    return False
+            row["id"] = row.get("id") or doc.id
+            return row
+    return None
+
+
+CAMPAIGN_WORKER_URL = "https://api-cpdjr5brxa-el.a.run.app/api/internal/campaign-delivery"
+CAMPAIGN_WORKER_SA = "260494254228-compute@developer.gserviceaccount.com"
+CAMPAIGN_QUEUE = "mlm-listing-notifications"
+CAMPAIGN_BATCH_SIZE = 40
+
+
+def enqueue_campaign_worker(campaign_id: str = "") -> None:
+    from google.cloud import tasks_v2
+
+    client = tasks_v2.CloudTasksClient()
+    parent = client.queue_path("mylaptopmarket-app", "asia-south1", CAMPAIGN_QUEUE)
+    body = {"campaign_id": campaign_id} if campaign_id else {}
+    client.create_task(
+        parent=parent,
+        task={
+            "http_request": {
+                "http_method": tasks_v2.HttpMethod.POST,
+                "url": CAMPAIGN_WORKER_URL,
+                "headers": {"Content-Type": "application/json"},
+                "body": json.dumps(body).encode("utf-8"),
+                "oidc_token": {
+                    "service_account_email": CAMPAIGN_WORKER_SA,
+                    "audience": CAMPAIGN_WORKER_URL,
+                },
+            }
+        },
+    )
 
 
 def compose(req, admin: dict | None) -> tuple[dict, int]:
@@ -517,9 +549,21 @@ def compose(req, admin: dict | None) -> tuple[dict, int]:
     if action != "draft" and text == "":
         return {"success": False, "message": "Message body is required."}, 422
 
-    key = _idempotency_key(body, admin)
-    if action == "send" and _recent_duplicate(key):
-        return {"success": False, "message": "This broadcast was already submitted. Wait before sending it again."}, 409
+    key = _text(body.get("idempotency_key")) or _idempotency_key(body, admin)
+    existing = _recent_duplicate(key) if action == "send" else None
+    if existing:
+        if _text(existing.get("status")) in {"queued", "sending"}:
+            try:
+                enqueue_campaign_worker(_text(existing.get("id")))
+            except Exception:
+                pass
+        return {
+            "success": True,
+            "duplicate": True,
+            "message": "Campaign submitted successfully.",
+            "data": existing,
+            "recipient_count": int(existing.get("recipient_count") or 0),
+        }, 200
 
     campaign_id = _campaign_id()
     schedule_at = _text(body.get("schedule_at"))
@@ -572,11 +616,21 @@ def compose(req, admin: dict | None) -> tuple[dict, int]:
 
     audit(admin, action, "official_campaign", campaign_id, {"audience": campaign["audience"], "recipients": len(recipients)})
     if status == "queued":
-        process_campaign(campaign_id)
-        campaign = firestore.client().collection("official_campaigns").document(campaign_id).get().to_dict() or campaign
+        try:
+            enqueue_campaign_worker(campaign_id)
+        except Exception:
+            campaign["queue_error"] = "Worker enqueue failed; the scheduled worker will retry."
+            firestore.client().collection("official_campaigns").document(campaign_id).set(
+                {"queue_error": campaign["queue_error"]},
+                merge=True,
+            )
     return {
         "success": True,
-        "message": "Draft saved." if status == "draft" else ("Message scheduled." if status == "scheduled" else "Message sent."),
+        "message": (
+            "Draft saved."
+            if status == "draft"
+            else ("Message scheduled." if status == "scheduled" else "Campaign submitted successfully.")
+        ),
         "data": campaign,
         "recipient_count": len(recipients),
     }, 200
@@ -652,19 +706,22 @@ def process_due() -> int:
             except ValueError:
                 due = when <= now
         if due:
+            doc.reference.set({"status": "queued", "queued_at": _now()}, merge=True)
             process_campaign(doc.id)
             processed += 1
-    for doc in firestore.client().collection("official_campaigns").where("status", "==", "queued").stream():
-        process_campaign(doc.id)
-        processed += 1
-    for doc in firestore.client().collection("official_campaigns").where("status", "==", "sent").stream():
-        row = doc.to_dict() or {}
-        if int(row.get("failed") or 0) <= 0:
-            continue
-        if int(row.get("retry_count") or 0) >= 3:
-            continue
-        _retry_failed(doc.id)
-        processed += 1
+    for status_name in ("queued", "sending"):
+        for doc in firestore.client().collection("official_campaigns").where("status", "==", status_name).stream():
+            process_campaign(doc.id)
+            processed += 1
+    for status_name in ("sent", "partial", "failed"):
+        for doc in firestore.client().collection("official_campaigns").where("status", "==", status_name).stream():
+            row = doc.to_dict() or {}
+            if int(row.get("failed") or 0) <= 0 and status_name != "failed":
+                continue
+            if int(row.get("retry_count") or 0) >= 3:
+                continue
+            _retry_failed(doc.id)
+            processed += 1
     return processed
 
 
@@ -678,11 +735,8 @@ def _retry_failed(campaign_id: str) -> None:
         if _text(row.get("status")) != "failed":
             continue
         dealer_id = int(row.get("dealer_id") or 0)
-        try:
-            _deliver_one(official_id, dealer_id, campaign)
+        if _deliver_with_retry(official_id, dealer_id, campaign):
             retried += 1
-        except Exception:
-            continue
     failed = 0
     sent = 0
     for doc in firestore.client().collection("official_deliveries").where("campaign_id", "==", campaign_id).stream():
@@ -691,39 +745,149 @@ def _retry_failed(campaign_id: str) -> None:
             failed += 1
         elif status in {"sent", "delivered", "read"}:
             sent += 1
-    ref.update({"sent": sent, "failed": failed, "retry_count": int(campaign.get("retry_count") or 0) + 1, "retried_at": _now()})
+    final_status = "sent"
+    if failed and sent:
+        final_status = "partial"
+    elif failed and not sent:
+        final_status = "failed"
+    ref.update(
+        {
+            "status": final_status,
+            "sent": sent,
+            "failed": failed,
+            "retry_count": int(campaign.get("retry_count") or 0) + 1,
+            "retried_at": _now(),
+        }
+    )
 
 
-def process_campaign(campaign_id: str) -> None:
+def _claim_campaign(campaign_id: str) -> dict | None:
     ref = firestore.client().collection("official_campaigns").document(campaign_id)
-    snap = ref.get()
-    if not snap.exists:
-        return
-    campaign = snap.to_dict() or {}
-    if _text(campaign.get("status")) in {"sent", "cancelled", "draft"}:
-        return
-    ref.update({"status": "sending", "started_at": _now()})
+
+    @firestore.transactional
+    def claim(transaction):
+        snap = ref.get(transaction=transaction)
+        if not snap.exists:
+            return None
+        row = snap.to_dict() or {}
+        status = _text(row.get("status"))
+        if status in {"sent", "partial", "failed", "cancelled", "draft", "scheduled"}:
+            return None
+        started = float(row.get("worker_started_ts") or 0)
+        if status == "sending" and started and time.time() - started < 150:
+            return None
+        transaction.set(
+            ref,
+            {"status": "sending", "started_at": row.get("started_at") or _now(), "worker_started_ts": time.time()},
+            merge=True,
+        )
+        row["status"] = "sending"
+        return row
+
+    return claim(firestore.client().transaction())
+
+
+def _delivery_done(campaign_id: str, dealer_id: int) -> bool:
+    snap = firestore.client().collection("official_deliveries").document(f"{campaign_id}_{dealer_id}").get()
+    return snap.exists and _text((snap.to_dict() or {}).get("status")) in {"sent", "delivered", "read"}
+
+
+def _deliver_with_retry(official_id: int, dealer_id: int, campaign: dict) -> bool:
+    last_error = None
+    for attempt in range(3):
+        try:
+            _deliver_one(official_id, dealer_id, campaign)
+            return True
+        except Exception as error:
+            last_error = error
+            time.sleep(0.2 * (attempt + 1))
+    firestore.client().collection("official_deliveries").document(f"{campaign.get('id')}_{dealer_id}").set(
+        {
+            "campaign_id": campaign.get("id"),
+            "dealer_id": dealer_id,
+            "status": "failed",
+            "error": _text(last_error)[:180],
+            "updated_at": _now(),
+        },
+        merge=True,
+    )
+    return False
+
+
+def process_campaign(campaign_id: str, limit: int = CAMPAIGN_BATCH_SIZE) -> dict:
+    campaign = _claim_campaign(campaign_id)
+    if not campaign:
+        return {"success": True, "skipped": True}
     official_id = official_vendor_id()
-    sent = failed = 0
     dealer_ids = [int(item) for item in (campaign.get("dealer_ids") or []) if str(item).isdigit()]
-    for index in range(0, len(dealer_ids), 25):
-        batch_ids = dealer_ids[index : index + 25]
-        for dealer_id in batch_ids:
-            try:
-                _deliver_one(official_id, dealer_id, campaign)
-                sent += 1
-            except Exception:
-                failed += 1
-                firestore.client().collection("official_deliveries").document(f"{campaign_id}_{dealer_id}").set(
-                    {
-                        "campaign_id": campaign_id,
-                        "dealer_id": dealer_id,
-                        "status": "failed",
-                        "updated_at": _now(),
-                    },
-                    merge=True,
-                )
-    ref.update({"status": "sent", "sent": sent, "failed": failed, "finished_at": _now()})
+    pending = [dealer_id for dealer_id in dealer_ids if not _delivery_done(campaign_id, dealer_id)]
+    batch_ids = pending[: max(1, int(limit or CAMPAIGN_BATCH_SIZE))]
+    sent = int(campaign.get("sent") or 0)
+    failed = int(campaign.get("failed") or 0)
+    if batch_ids:
+        with ThreadPoolExecutor(max_workers=min(8, len(batch_ids))) as pool:
+            futures = {pool.submit(_deliver_with_retry, official_id, dealer_id, campaign): dealer_id for dealer_id in batch_ids}
+            for future in as_completed(futures):
+                if future.result():
+                    sent += 1
+                else:
+                    failed += 1
+    sent, failed, remaining = _campaign_progress(campaign_id, dealer_ids)
+    ref = firestore.client().collection("official_campaigns").document(campaign_id)
+    if remaining:
+        ref.set(
+            {
+                "status": "sending",
+                "sent": sent,
+                "failed": failed,
+                "worker_started_ts": 0,
+                "updated_at": _now(),
+            },
+            merge=True,
+        )
+        try:
+            enqueue_campaign_worker(campaign_id)
+        except Exception:
+            pass
+        return {"success": True, "status": "sending", "sent": sent, "failed": failed, "remaining": remaining}
+    final_status = "sent"
+    if failed and sent:
+        final_status = "partial"
+    elif failed and not sent:
+        final_status = "failed"
+    ref.set(
+        {
+            "status": final_status,
+            "sent": sent,
+            "failed": failed,
+            "finished_at": _now(),
+            "updated_at": _now(),
+            "worker_started_ts": 0,
+        },
+        merge=True,
+    )
+    return {"success": True, "status": final_status, "sent": sent, "failed": failed, "remaining": 0}
+
+
+def _campaign_progress(campaign_id: str, dealer_ids: list[int]) -> tuple[int, int, int]:
+    sent = failed = remaining = 0
+    for dealer_id in dealer_ids:
+        snap = firestore.client().collection("official_deliveries").document(f"{campaign_id}_{dealer_id}").get()
+        status = _text((snap.to_dict() or {}).get("status")) if snap.exists else ""
+        if status in {"sent", "delivered", "read"}:
+            sent += 1
+        elif status == "failed":
+            failed += 1
+        else:
+            remaining += 1
+    return sent, failed, remaining
+
+
+def process_campaign_jobs(campaign_id: str = "") -> dict:
+    if campaign_id:
+        return process_campaign(campaign_id)
+    processed = process_due()
+    return {"success": True, "processed": processed}
 
 
 def _language(vendor: dict) -> str:
@@ -871,11 +1035,16 @@ def send_template_to_dealer(vendor_id: int, template_id: str, values: dict) -> N
 
 
 def list_campaigns(status: str = "") -> dict:
-    process_due()
     rows = []
+    wanted = _text(status)
+    grouped = {
+        "queued": {"queued", "sending"},
+        "sent": {"sent", "partial", "failed"},
+    }
     for doc in firestore.client().collection("official_campaigns").stream():
         row = doc.to_dict() or {}
-        if status and _text(row.get("status")) != status:
+        current = _text(row.get("status"))
+        if wanted and current != wanted and current not in grouped.get(wanted, set()):
             continue
         stats = campaign_stats(doc.id)
         row.update(stats)
@@ -996,7 +1165,6 @@ def reply(dealer_id: int, text: str, admin: dict | None, client_message_id: str 
 
 
 def reports(filters: dict | None = None) -> dict:
-    process_due()
     filters = filters or {}
     campaigns = list_campaigns().get("data") or []
     totals = {

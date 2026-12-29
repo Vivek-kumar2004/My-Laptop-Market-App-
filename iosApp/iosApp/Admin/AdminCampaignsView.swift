@@ -11,7 +11,7 @@ struct AdminCampaignsView: View {
         List {
             Picker("Status", selection: $status) {
                 Text("All").tag("")
-                Text("Drafts").tag("draft")
+                Text("Queued").tag("queued")
                 Text("Scheduled").tag("scheduled")
                 Text("Sent").tag("sent")
             }
@@ -35,7 +35,7 @@ struct AdminCampaignsView: View {
                         Text(item.body).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                         Text(historyLine(item))
                             .font(.caption)
-                            .foregroundStyle(item.failed > 0 ? AdminTheme.danger : .secondary)
+                            .foregroundStyle(item.failed > 0 || item.status == "failed" ? AdminTheme.danger : .secondary)
                     }
                     .padding(.vertical, 4)
                 }
@@ -53,9 +53,9 @@ struct AdminCampaignsView: View {
 
     private func historyLine(_ item: AdminCampaign) -> String {
         var parts = [
-            item.status.capitalized,
+            item.statusLabel,
             "\(item.recipients) recipients",
-            "\(item.sent) sent",
+            "\(item.sent) successful",
         ]
         if item.delivered > 0 {
             parts.append("\(item.delivered) delivered")
@@ -100,6 +100,7 @@ struct AdminCampaignComposerView: View {
     @State private var busy = false
     @State private var confirmSend = false
     @State private var searchTask: Task<Void, Never>?
+    @State private var idempotencyKey = UUID().uuidString
     @FocusState private var focusedField: Field?
 
     private enum Field { case dealer, city, state, title, message }
@@ -164,6 +165,10 @@ struct AdminCampaignComposerView: View {
                 }
                 .disabled(busy || !canContinue)
                 .fontWeight(.semibold)
+                if busy {
+                    ProgressView()
+                        .padding(.leading, 8)
+                }
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
@@ -418,17 +423,16 @@ struct AdminCampaignComposerView: View {
         }
         do {
             let saved = try await AdminAPI.shared.saveCampaign(payload(action))
-            AdminHaptics.success()
             if action == "draft" {
                 status = "Draft saved."
-            } else {
-                var summary = saved.status == "scheduled" ? "Campaign scheduled." : "Campaign sent."
-                summary += " \(saved.recipients) recipients, \(saved.sent) sent"
-                if saved.failed > 0 {
-                    summary += ", \(saved.failed) failed"
-                }
-                status = summary
+                AdminHaptics.success()
+            } else if action == "schedule" {
+                status = "Campaign scheduled."
+                AdminHaptics.success()
                 model.openCampaignHistory()
+            } else {
+                resetForm()
+                model.completeCampaignSubmit(saved)
             }
         } catch AdminAPIError.unauthorized {
             model.handleUnauthorized()
@@ -458,10 +462,31 @@ struct AdminCampaignComposerView: View {
             "allow_replies": true,
             "schedule_at": schedule ? formatter.string(from: scheduleDate) : "",
             "confirm_broadcast": action == "send" || action == "schedule",
+            "idempotency_key": idempotencyKey,
         ]
         if audience != "individual" && audience != "selected" {
             body["filters"] = [audience]
         }
         return body
+    }
+
+    private func resetForm() {
+        step = 1
+        audience = "all"
+        dealerQuery = ""
+        searchResults = []
+        selectedDealers = []
+        city = ""
+        state = ""
+        messageType = "promotional"
+        deliveryMethod = "both"
+        title = ""
+        message = ""
+        recipientCount = nil
+        schedule = false
+        scheduleDate = Date().addingTimeInterval(3600)
+        status = ""
+        confirmSend = false
+        idempotencyKey = UUID().uuidString
     }
 }

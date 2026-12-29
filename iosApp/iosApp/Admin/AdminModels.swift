@@ -440,3 +440,24 @@ enum AdminRoute: Hashable {
 enum AdminTab: Hashable {
     case home, dealers, marketplace, messages, more
 }
+
+struct AdminSuccessNotice: Equatable {
+    var title: String
+    var detail: String
+}
+
+extension AdminCampaign {
+    var statusLabel: String {
+        switch status.lowercased() {
+        case "queued": return "Queued"
+        case "sending": return "Sending"
+        case "sent": return "Sent"
+        case "partial": return "Partially failed"
+        case "failed": return "Failed"
+        case "scheduled": return "Scheduled"
+        case "draft": return "Draft"
+        case "cancelled": return "Cancelled"
+        default: return status.capitalized
+        }
+    }
+}

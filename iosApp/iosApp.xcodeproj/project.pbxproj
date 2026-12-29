@@ -50,6 +50,7 @@
 		C0FACE042F00000100C0FACE /* AdminKeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FACE032F00000100C0FACE /* AdminKeychainStore.swift */; };
 		C0FACE062F00000100C0FACE /* AdminLockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FACE052F00000100C0FACE /* AdminLockView.swift */; };
 		C0FACE082F00000100C0FACE /* AdminSecurityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FACE072F00000100C0FACE /* AdminSecurityView.swift */; };
+		C0FACE0A2F00000100C0FACE /* AdminSuccessBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FACE092F00000100C0FACE /* AdminSuccessBanner.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -90,6 +91,7 @@
 		C0FACE032F00000100C0FACE /* AdminKeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminKeychainStore.swift; sourceTree = "<group>"; };
 		C0FACE052F00000100C0FACE /* AdminLockView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminLockView.swift; sourceTree = "<group>"; };
 		C0FACE072F00000100C0FACE /* AdminSecurityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminSecurityView.swift; sourceTree = "<group>"; };
+		C0FACE092F00000100C0FACE /* AdminSuccessBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminSuccessBanner.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -177,6 +179,7 @@
 				C0FACE032F00000100C0FACE /* AdminKeychainStore.swift */,
 				C0FACE052F00000100C0FACE /* AdminLockView.swift */,
 				C0FACE072F00000100C0FACE /* AdminSecurityView.swift */,
+				C0FACE092F00000100C0FACE /* AdminSuccessBanner.swift */,
 				0C2D5B996BC23A5129DE10BA /* AdminMarketplaceView.swift */,
 				197A5F42EB3F0767D356D6D6 /* AdminMessagesView.swift */,
 				B0DA17E7D01072EB7360B339 /* AdminModels.swift */,
@@ -443,6 +446,7 @@
 				C0FACE042F00000100C0FACE /* AdminKeychainStore.swift in Sources */,
 				C0FACE062F00000100C0FACE /* AdminLockView.swift in Sources */,
 				C0FACE082F00000100C0FACE /* AdminSecurityView.swift in Sources */,
+				C0FACE0A2F00000100C0FACE /* AdminSuccessBanner.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

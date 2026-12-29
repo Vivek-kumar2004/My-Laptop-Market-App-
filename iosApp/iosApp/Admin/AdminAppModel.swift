@@ -12,8 +12,10 @@ final class AdminAppModel: ObservableObject {
     @Published var messagesPath: [AdminRoute] = []
     @Published var morePath: [AdminRoute] = []
     @Published var banner: String?
+    @Published var successNotice: AdminSuccessNotice?
     @Published var isLocked = false
     @Published var offerFaceID = false
+    private var successNoticeTask: Task<Void, Never>?
 
     private var backgroundedAt: Date?
     private let backgroundLockInterval: TimeInterval = 5 * 60
@@ -116,6 +118,26 @@ final class AdminAppModel: ObservableObject {
         } else {
             tab = .more
             morePath = [.campaigns]
+        }
+    }
+
+    func completeCampaignSubmit(_ campaign: AdminCampaign) {
+        tab = .home
+        homePath = []
+        morePath = []
+        let recipients = max(campaign.recipients, 0)
+        let completed = campaign.status.lowercased() == "sent"
+        let title = completed ? "Campaign sent successfully!" : "Campaign submitted successfully!"
+        let detail = completed
+            ? "Your notification reached \(recipients) dealers."
+            : "Your notification is being sent to \(recipients) dealers."
+        successNoticeTask?.cancel()
+        successNotice = AdminSuccessNotice(title: title, detail: detail)
+        AdminHaptics.success()
+        successNoticeTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.successNotice = nil
         }
     }
 

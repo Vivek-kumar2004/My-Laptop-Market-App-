@@ -264,7 +264,7 @@ final class AdminAPI {
                 title: "",
                 body: AdminJSON.string(root["message"]),
                 audience: "",
-                status: "sent",
+                status: "queued",
                 recipients: AdminJSON.int(root["recipient_count"]),
                 sent: 0,
                 failed: 0,

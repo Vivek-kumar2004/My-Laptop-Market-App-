@@ -16,6 +16,12 @@ struct AdminRootView: View {
         }
         .environmentObject(model)
         .tint(AdminTheme.accent)
+        .overlay(alignment: .top) {
+            if let notice = model.successNotice {
+                AdminSuccessBanner(notice: notice)
+            }
+        }
+        .animation(.easeOut(duration: 0.22), value: model.successNotice)
         .onChange(of: scenePhase) { _, phase in
             model.handleScenePhase(phase)
         }
