@@ -160,14 +160,16 @@ def notify_event(event_id: str, push_type: str, title: str, body: str, extra: di
         return
 
 
-def notify_registration(vendor_id: int, business: str, city: str) -> None:
+def notify_registration(vendor_id: int, business: str, city: str, awaiting_approval: bool = True) -> None:
+    if not awaiting_approval:
+        return
     title, body = registration_copy(business, city)
     notify_event(
         f"vendor-register-{int(vendor_id)}",
         "vendor_register",
         title,
         body,
-        extra={"target_id": str(vendor_id), "target_name": _text(business)},
+        extra={"target_id": str(vendor_id), "target_name": _text(business), "route": "dealer_approval"},
     )
 
 
@@ -248,5 +250,5 @@ def notify_support(dealer_id: int, business: str, preview: str, message_id: int)
         "support_message",
         title,
         body,
-        extra={"target_id": str(dealer_id), "target_name": _text(business)},
+        extra={"target_id": str(dealer_id), "target_name": _text(business), "route": "support_thread"},
     )

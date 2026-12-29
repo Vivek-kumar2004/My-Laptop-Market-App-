@@ -191,8 +191,8 @@ def complete_profile(dealer_id: int) -> tuple[dict, int]:
         "notification_registered": bool(tokens),
         "subscription_end": _shown(vendor.get("subscription_end")),
         "admin_warning": _text(vendor.get("admin_warning")),
-        "password_plain": _text(vendor.get("password_plain")),
-        "password_available": bool(_text(vendor.get("password_plain"))),
+        "password_plain": "",
+        "password_available": False,
         "raw": {
             key: _text(vendor.get(key))
             for key in EDITABLE
@@ -398,7 +398,7 @@ def set_password(dealer_id: int, body: dict, admin: dict | None) -> tuple[dict, 
     if not _admin_reauth(admin, _text(body.get("admin_password"))):
         return {"success": False, "message": "Re-enter your administrator password to change a dealer password."}, 403
     hashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
-    vendor["_ref"].set({"password": hashed, "password_plain": password}, merge=True)
+    vendor["_ref"].set({"password": hashed, "password_plain": ""}, merge=True)
     notified = False
     try:
         from admin_mobile import _send_status_message

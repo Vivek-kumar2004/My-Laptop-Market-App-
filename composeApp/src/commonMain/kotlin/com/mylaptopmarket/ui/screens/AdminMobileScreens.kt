@@ -310,6 +310,9 @@ fun AdminDealersInboxScreen(
     onDealerClick: (Int) -> Unit,
     onBackToDealerMode: () -> Unit,
     bottomBar: @Composable () -> Unit,
+    initialTab: String = "all",
+    onMessage: (Int) -> Unit = onDealerClick,
+    onEdit: (Int) -> Unit = onDealerClick,
 ) {
     val tabs = listOf(
         "all" to "All Dealers",
@@ -324,7 +327,7 @@ fun AdminDealersInboxScreen(
         "android" to "Android Users",
         "ios" to "iOS Users",
     )
-    var tab by remember { mutableStateOf("all") }
+    var tab by remember { mutableStateOf(initialTab) }
     var query by remember { mutableStateOf("") }
     var city by remember { mutableStateOf("") }
     var state by remember { mutableStateOf("") }
@@ -338,11 +341,19 @@ fun AdminDealersInboxScreen(
     var counts by remember { mutableStateOf(AdminDealerFilterCounts()) }
     var loading by remember { mutableStateOf(true) }
     var loadingMore by remember { mutableStateOf(false) }
+    var loaded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var generation by remember { mutableStateOf(0) }
+    var manage by remember { mutableStateOf<AdminDealerCard?>(null) }
+    var manageAction by remember { mutableStateOf("") }
+    var manageReason by remember { mutableStateOf("") }
+    var notice by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val dismissKeyboard = rememberAdminKeyboardDismiss()
     fun load(reset: Boolean) {
+        val token = generation + 1
+        generation = token
         scope.launch {
             if (reset) {
                 loading = true
@@ -354,15 +365,21 @@ fun AdminDealersInboxScreen(
             val nextPage = if (reset) 1 else page + 1
             repository.dealers(tab, query.trim(), nextPage, 50, city.trim(), state.trim(), sort, start.trim(), end.trim())
                 .onSuccess { payload ->
+                    if (token != generation) return@onSuccess
                     rows = if (reset) payload.dealers else (rows + payload.dealers).distinctBy { it.id }
                     total = payload.total
                     page = payload.page
                     pages = payload.pages
                     counts = payload.counts
+                    loaded = true
                 }
-                .onFailure { error = it.message ?: "Could not load dealers" }
-            loading = false
-            loadingMore = false
+                .onFailure {
+                    if (token == generation) error = it.message ?: "Could not load dealers"
+                }
+            if (token == generation) {
+                loading = false
+                loadingMore = false
+            }
         }
     }
     LaunchedEffect(tab, query, city, state, start, end, sort) {
@@ -383,7 +400,7 @@ fun AdminDealersInboxScreen(
                     query,
                     { query = it },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    placeholder = { Text("Search by dealer name, business, mobile, city or state") },
+                    placeholder = { Text("Search name, username, mobile, email, GSTIN, city or state") },
                     singleLine = true,
                     keyboardOptions = adminSearchKeyboardOptions(),
                     keyboardActions = adminKeyboardActions(dismissKeyboard),
@@ -404,7 +421,7 @@ fun AdminDealersInboxScreen(
                             "ios" -> counts.ios
                             else -> null
                         }
-                        FilterChip(selected = tab == key, onClick = { tab = key }, label = { Text(if (count != null) "$label ($count)" else label) })
+                        FilterChip(selected = tab == key, onClick = { tab = key }, label = { Text(if (loaded && count != null) "$label ($count)" else label) })
                     }
                 }
                 Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -423,29 +440,116 @@ fun AdminDealersInboxScreen(
                     }) { Text("Reset Filters") }
                 }
                 val shownFrom = if (rows.isEmpty()) 0 else 1
-                Text("Showing $shownFrom–${rows.size} of $total", modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = Color(0xFF5B6775))
-                if (error.isNotBlank()) Text(error, color = Color(0xFFB42318), modifier = Modifier.padding(horizontal = 16.dp))
+                Text(
+                    if (!loaded && loading) "Loading dealers…" else "Showing $shownFrom–${rows.size} of $total",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = Color(0xFF5B6775),
+                )
+                if (notice.isNotBlank()) Text(notice, color = PrimaryBlue, modifier = Modifier.padding(horizontal = 16.dp))
+                if (error.isNotBlank()) {
+                    Text(error, color = Color(0xFFB42318), modifier = Modifier.padding(horizontal = 16.dp))
+                    TextButton(onClick = { load(true) }) { Text("Retry") }
+                }
                 LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (!loading && rows.isEmpty() && error.isBlank()) item { Text("No dealers match this search.") }
-                    items(rows, key = { it.id }) { dealer -> DealerCard(dealer) { dismissKeyboard(); onDealerClick(dealer.id) } }
+                    if (loading && !loaded) item { Text("Loading dealer records…") }
+                    if (!loading && loaded && rows.isEmpty() && error.isBlank()) item { Text("No dealers match this search.") }
+                    items(rows, key = { it.id }) { dealer ->
+                        AdminDealerListCard(
+                            dealer = dealer,
+                            onView = { dismissKeyboard(); onDealerClick(dealer.id) },
+                            onCall = { if (dealer.mobile.isNotBlank()) makeCall(dealer.mobile) },
+                            onMessage = { dismissKeyboard(); onMessage(dealer.id) },
+                            onEdit = { dismissKeyboard(); onEdit(dealer.id) },
+                            onManage = { dismissKeyboard(); manage = dealer },
+                        )
+                    }
                     if (loadingMore) item { Text("Loading more dealers…") }
                     if (!loading && page < pages) item { Button(onClick = { load(false) }) { Text("Load More") } }
                 }
             }
         }
     }
+    manage?.let { dealer ->
+        AlertDialog(
+            onDismissRequest = { manage = null; manageAction = ""; manageReason = "" },
+            title = { Text("Account management") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(dealer.shopName.ifBlank { dealer.displayName })
+                    if (manageAction.isBlank()) {
+                        TextButton(onClick = { manageAction = "deactivate" }) { Text("Deactivate account") }
+                        TextButton(onClick = { manageAction = "suspend" }) { Text("Suspend account") }
+                        TextButton(onClick = { manageAction = "restore" }) { Text("Restore account") }
+                    } else {
+                        Text("Confirm ${manageAction} for this dealer. Listings stay stored.")
+                        OutlinedTextField(manageReason, { manageReason = it }, label = { Text("Reason") }, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (manageAction.isBlank()) {
+                        manage = null
+                    } else {
+                        scope.launch {
+                            repository.dealerAccountAction(dealer.id, manageAction, manageReason)
+                                .onSuccess { notice = it; load(true) }
+                                .onFailure { error = it.message ?: "Could not update account" }
+                            manage = null
+                            manageAction = ""
+                            manageReason = ""
+                        }
+                    }
+                }) { Text(if (manageAction.isBlank()) "Close" else "Confirm") }
+            },
+            dismissButton = { TextButton(onClick = { manage = null; manageAction = ""; manageReason = "" }) { Text("Cancel") } },
+        )
+    }
 }
 
 @Composable
 private fun DealerCard(dealer: AdminDealerCard, onClick: () -> Unit) {
+    PendingDealerCard(dealer, onClick)
+}
+
+@Composable
+private fun AdminDealerListCard(
+    dealer: AdminDealerCard,
+    onView: () -> Unit,
+    onCall: () -> Unit,
+    onMessage: () -> Unit,
+    onEdit: () -> Unit,
+    onManage: () -> Unit,
+) {
+    val name = dealer.shopName.ifBlank { dealer.displayName }.ifBlank { dealer.username }.ifBlank { "Dealer #${dealer.id}" }
     Column(
-        Modifier.fillMaxWidth().background(Color(0xFFF4F7FB), RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(12.dp)
+        Modifier.fillMaxWidth().background(Color(0xFFF4F7FB), RoundedCornerShape(14.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(dealer.shopName.ifBlank { dealer.username }, fontWeight = FontWeight.Bold)
-        Text(listOf(dealer.contactPerson, dealer.location, dealer.state).filter { it.isNotBlank() }.joinToString(" · "), color = Color(0xFF5B6775), fontSize = 13.sp)
-        Text(dealer.createdLabel.ifBlank { "Registration time unavailable" }, color = Color(0xFF5B6775), fontSize = 12.sp)
-        Text(if (dealer.gstVerified) "GST verified" else "GST not verified", color = PrimaryBlue, fontSize = 12.sp)
-        Text(dealer.applicationStatus.ifBlank { if (dealer.status == 1) "approved" else "pending" }, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            DealerAvatar(name, dealer.logoUrl)
+            Column(Modifier.weight(1f)) {
+                Text(name, fontWeight = FontWeight.Bold)
+                Text("@${dealer.username.ifBlank { "username not recorded" }}", color = Color(0xFF5B6775), fontSize = 13.sp)
+                Text(dealer.mobile.ifBlank { "Mobile not recorded" }, color = Color(0xFF5B6775), fontSize = 13.sp)
+                Text(listOf(dealer.location, dealer.state).filter { it.isNotBlank() }.joinToString(", ").ifBlank { "City not recorded" }, color = Color(0xFF5B6775), fontSize = 12.sp)
+            }
+        }
+        Text(
+            "${dealer.accountStatus.ifBlank { if (dealer.status == 1) "Enabled" else "Disabled" }} · ${if (dealer.gstVerified) "GST verified" else "GST not verified"}" +
+                if (dealer.subscriptionEnd.isNotBlank()) " · Subscription ${dealer.subscriptionEnd}" else "",
+            color = PrimaryBlue,
+            fontSize = 12.sp,
+        )
+        Text("Registered ${dealer.createdLabel.ifBlank { "date unavailable" }}", color = Color(0xFF5B6775), fontSize = 12.sp)
+        if (dealer.lastActiveLabel.isNotBlank()) Text("Last activity ${dealer.lastActiveLabel}", color = Color(0xFF5B6775), fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = onView) { Text("View Profile") }
+            TextButton(onClick = onCall) { Text("Call") }
+            TextButton(onClick = onMessage) { Text("Message") }
+            TextButton(onClick = onEdit) { Text("Edit") }
+        }
+        TextButton(onClick = onManage) { Text("Account management") }
     }
 }
 
@@ -531,13 +635,13 @@ fun AdminManageHubScreen(
     onWarnings: () -> Unit,
     bottomBar: @Composable () -> Unit,
 ) {
-    Scaffold(topBar = { TopAppBar(title = { Text("Manage") }) }, bottomBar = bottomBar, containerColor = Color.White) { padding ->
+    Scaffold(topBar = { TopAppBar(title = { Text("Market") }) }, bottomBar = bottomBar, containerColor = Color.White) { padding ->
         Column(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            HubRow("Stock Management", onStock)
-            HubRow("Buyer Requirements", onRequirements)
-            HubRow("Shorts Management", onShorts)
-            HubRow("Correction Requests", onStock)
-            HubRow("Warnings and Reports", onWarnings)
+            HubRow("Stock listings", onStock)
+            HubRow("Buyer requirements", onRequirements)
+            HubRow("Published Shorts", onShorts)
+            HubRow("Correction requests", onStock)
+            HubRow("Moderation and reports", onWarnings)
         }
     }
 }
@@ -559,15 +663,18 @@ fun AdminMoreHubScreen(
 ) {
     Scaffold(topBar = { TopAppBar(title = { Text("More") }) }, bottomBar = bottomBar, containerColor = Color.White) { padding ->
         Column(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Business records", fontWeight = FontWeight.Bold)
             HubRow("Invoices", onInvoices)
+            HubRow("GST management", onGst)
             HubRow("Business inquiries", onInquiries)
-            HubRow("GST verification", onGst)
-            HubRow("Audit logs", onAudit)
-            HubRow("Marketing and campaigns", onCampaigns)
-            HubRow("Broadcasts and templates", onBroadcast)
-            HubRow("App update management", onAppUpdate)
+            Text("Communication", fontWeight = FontWeight.Bold)
+            HubRow("Send notification", onCampaigns)
+            HubRow("Campaign history", onCampaigns)
+            HubRow("Daily engagement reminders", onDailySummary)
+            Text("App and security", fontWeight = FontWeight.Bold)
+            HubRow("App updates", onAppUpdate)
             HubRow("Administrator notifications", onNotify)
-            HubRow("Daily summary schedule", onDailySummary)
+            HubRow("Audit logs", onAudit)
             HubRow("Sign out", onDealerMode)
         }
     }
@@ -616,6 +723,8 @@ private fun Pref(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
 fun AdminShortsScreen(repository: ApiAdminRepository, onBack: () -> Unit, bottomBar: @Composable () -> Unit) {
     var rows by remember { mutableStateOf<List<AdminShortData>>(emptyList()) }
     var status by remember { mutableStateOf("Loading Shorts") }
+    var pendingHide by remember { mutableStateOf<AdminShortData?>(null) }
+    var hideReason by remember { mutableStateOf("Policy violation") }
     val scope = rememberCoroutineScope()
     fun load() {
         scope.launch {
@@ -640,42 +749,82 @@ fun AdminShortsScreen(repository: ApiAdminRepository, onBack: () -> Unit, bottom
                         if (row.status == "hidden" || row.status == "deleted") {
                             TextButton(onClick = { scope.launch { repository.restoreShort(row.id).onSuccess { load() }.onFailure { status = it.message ?: "Could not restore" } } }) { Text("Restore") }
                         } else {
-                            TextButton(onClick = { scope.launch { repository.hideShort(row.id).onSuccess { load() }.onFailure { status = it.message ?: "Could not hide" } } }) { Text("Hide") }
+                            TextButton(onClick = { pendingHide = row }) { Text("Hide") }
                         }
                     }
                 }
             }
         }
     }
+    pendingHide?.let { short ->
+        AlertDialog(
+            onDismissRequest = { pendingHide = null },
+            title = { Text("Hide Short?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Short ${short.id} stays stored and can be restored.")
+                    OutlinedTextField(hideReason, { hideReason = it }, label = { Text("Moderation reason") }, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        repository.hideShort(short.id, hideReason).onSuccess { load() }.onFailure { status = it.message ?: "Could not hide" }
+                    }
+                    pendingHide = null
+                }) { Text("Hide") }
+            },
+            dismissButton = { TextButton(onClick = { pendingHide = null }) { Text("Cancel") } },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminDailySummaryScreen(repository: ApiAdminRepository, onBack: () -> Unit, bottomBar: @Composable () -> Unit) {
-    var config by remember { mutableStateOf(AdminDailySummaryConfig()) }
+    var engagement by remember { mutableStateOf(com.mylaptopmarket.repository.AdminEngagementConfig()) }
+    var summary by remember { mutableStateOf(AdminDailySummaryConfig()) }
     var status by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { repository.dailySummaryConfig().onSuccess { config = it }.onFailure { status = it.message } }
-    Scaffold(topBar = { TopAppBar(title = { Text("Daily summary") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }) }, bottomBar = bottomBar, containerColor = Color.White) { padding ->
+    LaunchedEffect(Unit) {
+        repository.engagementConfig().onSuccess { engagement = it }.onFailure { status = it.message }
+        repository.dailySummaryConfig().onSuccess { summary = it }
+    }
+    Scaffold(topBar = { TopAppBar(title = { Text("Daily engagement") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }) }, bottomBar = bottomBar, containerColor = Color.White) { padding ->
         Column(Modifier.padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Sends one administrator summary at the selected India time. Dealers are not notified.")
-            Pref("Enable daily summary", config.enabled) { config = config.copy(enabled = it) }
+            Text("Dealer reminders stay on the existing 7 PM IST schedule unless you change the hour. Production sends stay limited to authorised test accounts until production is enabled on the server.")
+            Pref("Enable reminders", engagement.enabled) { engagement = engagement.copy(enabled = it) }
+            Pref("Missing-stock reminders", engagement.missingStock) { engagement = engagement.copy(missingStock = it) }
+            Pref("Missing-requirement reminders", engagement.missingRequirement) { engagement = engagement.copy(missingRequirement = it) }
+            Pref("Inactive-user reminders", engagement.inactiveUsers) { engagement = engagement.copy(inactiveUsers = it) }
             OutlinedTextField(
-                value = config.hourIst.toString(),
-                onValueChange = { value -> config = config.copy(hourIst = value.filter(Char::isDigit).toIntOrNull()?.coerceIn(0, 23) ?: 0) },
-                label = { Text("Hour in IST (0-23)") },
+                value = engagement.hourIst.toString(),
+                onValueChange = { value -> engagement = engagement.copy(hourIst = value.filter(Char::isDigit).toIntOrNull()?.coerceIn(0, 23) ?: 19) },
+                label = { Text("Sending hour in IST (0-23)") },
                 modifier = Modifier.fillMaxWidth(),
             )
+            OutlinedTextField(engagement.dailyLimit.toString(), { engagement = engagement.copy(dailyLimit = it.filter(Char::isDigit).toIntOrNull()?.coerceIn(1, 3) ?: 1) }, label = { Text("Daily frequency limit") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(engagement.titleEn, { engagement = engagement.copy(titleEn = it) }, label = { Text("Notification title") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(engagement.bodyEn, { engagement = engagement.copy(bodyEn = it) }, label = { Text("English template") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+            OutlinedTextField(engagement.bodyHi, { engagement = engagement.copy(bodyHi = it) }, label = { Text("Hindi template") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+            Text("Preview: ${engagement.titleEn.ifBlank { "My Laptop Market" }} — ${engagement.bodyEn.ifBlank { "Personalised reminder using the dealer shop name." }}", color = Color(0xFF5B6775), fontSize = 13.sp)
             Button(onClick = {
                 scope.launch {
-                    repository.saveDailySummaryConfig(config)
+                    repository.saveEngagementConfig(engagement)
                         .onSuccess {
-                            config = it
-                            status = "Schedule saved"
+                            engagement = it
+                            status = "Engagement settings saved"
                         }
                         .onFailure { status = it.message }
                 }
-            }) { Text("Save schedule") }
+            }) { Text("Save engagement settings") }
+            Text("Administrator daily summary", fontWeight = FontWeight.Bold)
+            Pref("Enable admin daily summary", summary.enabled) { summary = summary.copy(enabled = it) }
+            Button(onClick = {
+                scope.launch {
+                    repository.saveDailySummaryConfig(summary).onSuccess { summary = it; status = "Summary schedule saved" }.onFailure { status = it.message }
+                }
+            }) { Text("Save summary schedule") }
             status?.let { Text(it) }
         }
     }

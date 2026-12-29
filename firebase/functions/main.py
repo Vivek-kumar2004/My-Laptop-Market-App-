@@ -1225,6 +1225,17 @@ def api(req: Request) -> Response:
         payload, status = save_summary_config(req.get_json(silent=True) or {}, admin_session_row)
         return _json(payload, status)
 
+    if req.method == "GET" and path == "/api/admin/engagement":
+        from notification_engine import engagement_settings
+
+        return _json({"success": True, "config": engagement_settings()})
+
+    if req.method == "POST" and path == "/api/admin/engagement":
+        from notification_engine import save_engagement_settings
+
+        payload, status = save_engagement_settings(req.get_json(silent=True) or {}, admin_session_row)
+        return _json(payload, status)
+
     if req.method == "POST" and path == "/api/admin/logout":
         token = ""
         header = req.headers.get("Authorization") or ""

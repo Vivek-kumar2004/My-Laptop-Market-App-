@@ -483,13 +483,13 @@ def _create_vendor_after_google(body: dict) -> dict:
     }
     if password:
         vendor["password"] = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
-        vendor["password_plain"] = password
+        vendor["password_plain"] = ""
     firestore.client().collection("vendors").document(str(vendor_id)).set(vendor)
     signup["_ref"].delete()
     try:
         from admin_notify import notify_registration
 
-        notify_registration(vendor_id, shop, city)
+        notify_registration(vendor_id, shop, city, awaiting_approval=not auto_activate)
     except Exception:
         pass
     return {
@@ -648,12 +648,12 @@ def complete_google_profile(vendor_id: int, body: dict) -> dict:
         vendor["application_status"] = vendor.get("application_status") or "pending"
     if password:
         vendor["password"] = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
-        vendor["password_plain"] = password
+        vendor["password_plain"] = ""
     _save_vendor(vendor)
     try:
         from admin_notify import notify_registration
 
-        notify_registration(vendor_id, shop, city)
+        notify_registration(vendor_id, shop, city, awaiting_approval=not auto_activate)
     except Exception:
         pass
     return {
@@ -742,7 +742,7 @@ def register(body: dict) -> dict:
         "id": vendor_id,
         "username": username,
         "password": hashed,
-        "password_plain": password,
+        "password_plain": "",
         "shop_name": shop,
         "logo": None,
         "logo_url": None,
@@ -770,7 +770,7 @@ def register(body: dict) -> dict:
     try:
         from admin_notify import notify_registration
 
-        notify_registration(vendor_id, shop, city)
+        notify_registration(vendor_id, shop, city, awaiting_approval=not auto_activate)
     except Exception:
         pass
     return {

@@ -91,13 +91,14 @@ fun AdminDealerProfileScreen(
     onBack: () -> Unit,
     onMessage: (Int) -> Unit,
     bottomBar: @Composable () -> Unit,
+    startEditing: Boolean = false,
 ) {
     var dealer by remember { mutableStateOf<AdminDealerCard?>(null) }
     var records by remember { mutableStateOf(AdminDealerRecords()) }
     var error by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf("overview") }
-    var editing by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(startEditing) }
     var fields by remember { mutableStateOf(mapOf<String, String>()) }
     var original by remember { mutableStateOf(mapOf<String, String>()) }
     var confirmSave by remember { mutableStateOf(false) }
@@ -109,7 +110,7 @@ fun AdminDealerProfileScreen(
     var actionText by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
-    var showPassword by remember { mutableStateOf(false) }
+    var showSecurity by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun load() {
@@ -119,7 +120,7 @@ fun AdminDealerProfileScreen(
                 records = it.records
                 val raw = it.dealer?.raw.orEmpty()
                 original = raw
-                if (!editing) fields = raw
+                if (!editing || fields.isEmpty()) fields = raw
                 error = ""
             }.onFailure { error = it.message ?: "Could not load dealer" }
         }
@@ -130,7 +131,10 @@ fun AdminDealerProfileScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (editing) "Edit profile" else (dealer?.shopName ?: "Dealer")) },
+                title = {
+                    val current = dealer
+                    Text(if (editing) "Edit profile" else current?.shopName?.ifBlank { current.displayName }?.ifBlank { "Dealer" } ?: "Dealer")
+                },
                 navigationIcon = {
                     TextButton(onClick = {
                         if (dirty) discard = true else if (editing) editing = false else onBack()
@@ -171,7 +175,6 @@ fun AdminDealerProfileScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                item { PasswordInfo(row.passwordPlain, showPassword) { showPassword = !showPassword } }
                 item {
                     OutlinedTextField(newPassword, { newPassword = it }, label = { Text("Set new password") }, modifier = Modifier.fillMaxWidth())
                 }
@@ -182,7 +185,7 @@ fun AdminDealerProfileScreen(
                     OutlinedTextField(reason, { reason = it }, label = { Text("Reason for change") }, modifier = Modifier.fillMaxWidth())
                 }
             } else {
-                item { Text(row.shopName, fontWeight = FontWeight.Bold, fontSize = 22.sp) }
+                item { Text(row.shopName.ifBlank { row.displayName }.ifBlank { "Dealer #${row.id}" }, fontWeight = FontWeight.Bold, fontSize = 22.sp) }
                 item { Text("Dealer #${row.id} · @${row.username} · ${row.accountStatus.ifBlank { if (row.status == 1) "Enabled" else "Disabled" }}") }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -209,7 +212,6 @@ fun AdminDealerProfileScreen(
                         item { Info("WhatsApp", row.whatsapp) }
                         item { Info("Email", row.email) }
                         item { Info("Preferred language", row.appLanguage) }
-                        item { PasswordInfo(row.passwordPlain, showPassword) { showPassword = !showPassword } }
                     }
                     "business" -> {
                         item { Info("Business name", row.shopName) }
@@ -271,7 +273,15 @@ fun AdminDealerProfileScreen(
                         item { Info("App version", row.appVersion) }
                         item { Info("Operating system", row.operatingSystem) }
                         item { Info("Notifications", if (row.notificationRegistered) "Registered" else "Not recorded") }
-                        item { PasswordInfo(row.passwordPlain, showPassword) { showPassword = !showPassword } }
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Account Security", fontWeight = FontWeight.Bold)
+                                Text("Existing passwords are never shown. Reset, change, or revoke sessions after administrator confirmation.", color = Color(0xFF5B6B7C), fontSize = 12.sp)
+                                Button(onClick = { action = "password_reset" }) { Text("Send password reset") }
+                                Button(onClick = { showSecurity = true }) { Text("Set a new password") }
+                                Button(onClick = { action = "revoke_sessions" }) { Text("Revoke active sessions") }
+                            }
+                        }
                         item {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { onMessage(row.id) }) { Text("Message") }
@@ -352,6 +362,30 @@ fun AdminDealerProfileScreen(
             confirmButton = { TextButton(onClick = { more = false }) { Text("Close") } },
         )
     }
+    if (showSecurity) {
+        AlertDialog(
+            onDismissRequest = { showSecurity = false },
+            title = { Text("Set a new password") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("The current password cannot be viewed. Enter a new password and your administrator password.")
+                    OutlinedTextField(newPassword, { newPassword = it }, label = { Text("New dealer password") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(adminPassword, { adminPassword = it }, label = { Text("Administrator password") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(reason, { reason = it }, label = { Text("Reason") }, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        repository.setDealerPassword(dealerId, newPassword, adminPassword, reason)
+                            .onSuccess { notice = it; newPassword = ""; showSecurity = false }
+                            .onFailure { error = it.message ?: "Could not update password" }
+                    }
+                }) { Text("Save password") }
+            },
+            dismissButton = { TextButton(onClick = { showSecurity = false }) { Text("Cancel") } },
+        )
+    }
     if (action.isNotBlank()) {
         AlertDialog(
             onDismissRequest = { action = "" },
@@ -394,23 +428,6 @@ fun AdminDealerProfileScreen(
     }
 }
 
-@Composable
-private fun PasswordInfo(password: String, visible: Boolean, onToggle: () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Color(0xFFF4F7FB), RoundedCornerShape(12.dp)).padding(12.dp)) {
-        Text("Dealer password", color = Color(0xFF5B6B7C), fontSize = 12.sp)
-        Text(
-            when {
-                password.isBlank() -> "Not stored in a viewable form. Set a new password to view it."
-                visible -> password
-                else -> "••••••••"
-            },
-            fontWeight = FontWeight.SemiBold,
-        )
-        if (password.isNotBlank()) {
-            TextButton(onClick = onToggle) { Text(if (visible) "Hide password" else "Show password") }
-        }
-    }
-}
 
 @Composable
 private fun Info(label: String, value: String) {

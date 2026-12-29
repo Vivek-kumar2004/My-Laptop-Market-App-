@@ -275,7 +275,11 @@ data class OfficialConversationData(
     @SerialName("contact_id") val contactId: Int = 0,
     @SerialName("contact_name") val contactName: String = "",
     @SerialName("last_message") val lastMessage: String = "",
-    @SerialName("unread_count") val unreadCount: Int = 0
+    @SerialName("unread_count") val unreadCount: Int = 0,
+    @SerialName("last_message_time") val lastMessageTime: String = "",
+    @SerialName("contact_logo_url") val contactLogoUrl: String? = null,
+    @SerialName("gst_verified") val gstVerified: Int = 0,
+    @SerialName("thread_status") val threadStatus: String = "open",
 )
 
 @Serializable
@@ -644,6 +648,45 @@ class ApiAdminRepository {
             else Result.failure(Exception("Could not load official inbox"))
         } catch (e: Exception) {
             Result.failure(authOrNetworkError(e, "Could not load official inbox"))
+        }
+    }
+
+    suspend fun officialThread(dealerId: Int): Result<List<AdminChatMessageData>> {
+        return try {
+            val response: OfficialThreadResponse = authedGet("official/inbox/$dealerId").body()
+            if (response.success) Result.success(response.data)
+            else Result.failure(Exception("Could not load conversation"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not load conversation"))
+        }
+    }
+
+    suspend fun officialReply(dealerId: Int, message: String, clientMessageId: String): Result<String> {
+        return productAction(
+            "official/inbox/$dealerId",
+            """{"message":${jsonString(message)},"client_message_id":${jsonString(clientMessageId)}}""",
+            "Could not send message",
+        )
+    }
+
+    suspend fun engagementConfig(): Result<AdminEngagementConfig> {
+        return try {
+            val response: AdminEngagementResponse = authedGet("engagement").body()
+            if (response.success) Result.success(response.config)
+            else Result.failure(Exception(response.message ?: "Could not load engagement settings"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not load engagement settings"))
+        }
+    }
+
+    suspend fun saveEngagementConfig(config: AdminEngagementConfig): Result<AdminEngagementConfig> {
+        return try {
+            val payload = com.mylaptopmarket.network.AppJson.encodeToString(AdminEngagementConfig.serializer(), config)
+            val response: AdminEngagementResponse = authedPostBody("engagement", payload).body()
+            if (response.success) Result.success(response.config)
+            else Result.failure(Exception(response.message ?: "Could not save engagement settings"))
+        } catch (e: Exception) {
+            Result.failure(authOrNetworkError(e, "Could not save engagement settings"))
         }
     }
 
@@ -1322,6 +1365,9 @@ data class AdminDealerCard(
     @SerialName("gst_pending") val gstPending: Boolean = false,
     @SerialName("last_login_label") val lastLoginLabel: String = "",
     @SerialName("last_active_label") val lastActiveLabel: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("subscription_status") val subscriptionStatus: String = "",
+    @SerialName("subscription_end") val subscriptionEnd: String = "",
     @SerialName("account_status") val accountStatus: String = "",
     @SerialName("suspension_status") val suspensionStatus: String = "",
     @SerialName("app_version") val appVersion: String = "",
@@ -1408,6 +1454,7 @@ data class AdminAnalyticsResponse(
     val charts: AdminCharts = AdminCharts(),
     @SerialName("updated_at") val updatedAt: String = "",
     @SerialName("pending_dealers") val pendingDealers: List<AdminDealerCard> = emptyList(),
+    @SerialName("recently_active_dealers") val recentlyActiveDealers: List<AdminDealerCard> = emptyList(),
 )
 
 @Serializable
@@ -1494,6 +1541,35 @@ data class OfficialTemplateData(
 
 @Serializable
 data class OfficialTemplatesResponse(val success: Boolean = false, val data: List<OfficialTemplateData> = emptyList())
+
+@Serializable
+data class OfficialThreadResponse(
+    val success: Boolean = false,
+    val data: List<AdminChatMessageData> = emptyList(),
+    @SerialName("dealer_id") val dealerId: Int = 0,
+)
+
+@Serializable
+data class AdminEngagementConfig(
+    val enabled: Boolean = true,
+    @SerialName("hour_ist") val hourIst: Int = 19,
+    val timezone: String = "Asia/Kolkata",
+    @SerialName("missing_stock") val missingStock: Boolean = true,
+    @SerialName("missing_requirement") val missingRequirement: Boolean = true,
+    @SerialName("inactive_users") val inactiveUsers: Boolean = true,
+    @SerialName("daily_limit") val dailyLimit: Int = 1,
+    @SerialName("title_en") val titleEn: String = "My Laptop Market",
+    @SerialName("body_en") val bodyEn: String = "",
+    @SerialName("body_hi") val bodyHi: String = "",
+    @SerialName("production_enabled") val productionEnabled: Boolean = false,
+)
+
+@Serializable
+data class AdminEngagementResponse(
+    val success: Boolean = false,
+    val message: String? = null,
+    val config: AdminEngagementConfig = AdminEngagementConfig(),
+)
 
 @Serializable
 data class AdminCampaignPreviewRow(

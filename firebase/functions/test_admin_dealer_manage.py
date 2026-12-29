@@ -7,7 +7,7 @@ from admin_dealer_manage import SECRET_KEYS, _safe_vendor, complete_profile, pre
 
 
 class AdminDealerManageTest(unittest.TestCase):
-    def test_vendor_row_returns_viewable_password_and_hides_hash(self):
+    def test_vendor_row_hides_password_and_hash(self):
         row = _vendor_row(
             {
                 "id": 9,
@@ -19,7 +19,7 @@ class AdminDealerManageTest(unittest.TestCase):
             }
         )
         self.assertNotIn("password", row)
-        self.assertEqual(row["password_plain"], "secret")
+        self.assertFalse(row.get("password_plain"))
         self.assertNotIn("pwd", row)
 
     def test_safe_vendor_strips_secrets(self):
@@ -28,7 +28,7 @@ class AdminDealerManageTest(unittest.TestCase):
         self.assertNotIn("token", cleaned)
         self.assertEqual(cleaned["shop_name"], "City")
 
-    def test_complete_profile_marks_missing_fields_and_returns_viewable_password(self):
+    def test_complete_profile_marks_missing_fields_and_hides_password(self):
         vendor = {
             "id": 44,
             "shop_name": "Test Shop",
@@ -56,8 +56,8 @@ class AdminDealerManageTest(unittest.TestCase):
         self.assertEqual(dealer["email"], "Not recorded")
         self.assertEqual(dealer["whatsapp"], "Not recorded")
         self.assertNotIn("password", dealer)
-        self.assertEqual(dealer["password_plain"], "secret")
-        self.assertTrue(dealer["password_available"])
+        self.assertFalse(dealer.get("password_plain"))
+        self.assertFalse(dealer["password_available"])
 
     def test_preview_update_only_lists_changed_fields(self):
         vendor = {"id": 44, "shop_name": "Old Name", "mobile": "9000000000", "username": "old"}

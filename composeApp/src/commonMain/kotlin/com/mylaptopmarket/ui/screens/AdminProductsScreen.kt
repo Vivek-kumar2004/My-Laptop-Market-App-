@@ -81,6 +81,7 @@ fun AdminProductsScreen(
     val errorMessage by viewModel.errorMessage.collectAsState()
     val statusMessage by viewModel.statusMessage.collectAsState()
     var pendingDelete by remember { mutableStateOf<AdminProductData?>(null) }
+    var pendingHide by remember { mutableStateOf<AdminProductData?>(null) }
     var editingDate by remember { mutableStateOf<AdminProductData?>(null) }
     var editingListing by remember { mutableStateOf<AdminProductData?>(null) }
     var dateText by remember { mutableStateOf("") }
@@ -225,6 +226,48 @@ fun AdminProductsScreen(
         )
     }
 
+    pendingHide?.let { product ->
+        var reason by remember { mutableStateOf("Incorrect product information") }
+        var notify by remember { mutableStateOf(true) }
+        val reasons = listOf(
+            "Incorrect product information",
+            "Duplicate listing",
+            "Invalid product images",
+            "Misleading pricing",
+            "Spam",
+            "Prohibited content",
+            "Sold or unavailable stock",
+            "Other"
+        )
+        AlertDialog(
+            onDismissRequest = { pendingHide = null },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.hide(product.id, reason, notify)
+                    pendingHide = null
+                }) { Text("Hide listing") }
+            },
+            dismissButton = { TextButton(onClick = { pendingHide = null }) { Text("Cancel") } },
+            title = { Text("Hide listing?") },
+            text = {
+                Column {
+                    Text("\"${product.productName.ifBlank { "This listing" }}\"")
+                    Text("Dealer: ${product.vendorName ?: "this vendor"}")
+                    Text("Content ID: ${product.id}")
+                    Spacer(Modifier.height(8.dp))
+                    reasons.forEach { option ->
+                        TextButton(onClick = { reason = option }) {
+                            Text(if (reason == option) "✓ $option" else option)
+                        }
+                    }
+                    TextButton(onClick = { notify = !notify }) {
+                        Text(if (notify) "Send official correction message" else "Do not notify dealer")
+                    }
+                }
+            },
+        )
+    }
+
     pendingDelete?.let { product ->
         var reason by remember { mutableStateOf("Incorrect product information") }
         var notify by remember { mutableStateOf(true) }
@@ -305,7 +348,7 @@ fun AdminProductsScreen(
                         AdminProductCard(
                             product,
                             onDelete = { pendingDelete = product },
-                            onHide = { viewModel.hide(product.id, "Other", true) },
+                            onHide = { pendingHide = product },
                             onRestore = { viewModel.restore(product.id, true) },
                             onEditDate = {
                                 dateText = product.stockDate

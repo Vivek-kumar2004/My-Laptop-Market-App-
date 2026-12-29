@@ -210,6 +210,19 @@ def deliver(
 def notify_chat(sender_id: int, receiver_id: int, text: str, message_id: int = 0) -> None:
     if sender_id == receiver_id:
         return
+    try:
+        from official_account import is_official_vendor, official_vendor_id
+
+        if receiver_id == official_vendor_id() or is_official_vendor(_vendor(receiver_id)):
+            sender = _vendor(sender_id)
+            sender_name = _text(sender.get("shop_name")) or _text(sender.get("username")) or "Dealer"
+            preview = " ".join(_text(text).split())
+            from admin_notify import notify_support
+
+            notify_support(sender_id, sender_name, preview, message_id)
+            return
+    except Exception:
+        pass
     if _blocked_or_muted(receiver_id, sender_id):
         return
     vendor = _vendor(receiver_id)
@@ -569,10 +582,74 @@ def engagement_settings() -> dict:
             ids.append(vendor_id)
     if 22 not in ids:
         ids.append(22)
+    hour = 19
+    try:
+        hour = int(data.get("hour_ist") if data.get("hour_ist") is not None else 19)
+    except (TypeError, ValueError):
+        hour = 19
+    hour = min(23, max(0, hour))
     return {
+        "enabled": bool(data.get("enabled")) if "enabled" in data else True,
         "production_enabled": bool(data.get("production_enabled")),
         "test_vendor_ids": ids,
+        "hour_ist": hour,
+        "timezone": "Asia/Kolkata",
+        "missing_stock": bool(data.get("missing_stock")) if "missing_stock" in data else True,
+        "missing_requirement": bool(data.get("missing_requirement")) if "missing_requirement" in data else True,
+        "inactive_users": bool(data.get("inactive_users")) if "inactive_users" in data else True,
+        "daily_limit": int(data.get("daily_limit") or 1),
+        "title_en": _text(data.get("title_en")) or "My Laptop Market",
+        "body_en": _text(data.get("body_en")),
+        "body_hi": _text(data.get("body_hi")),
+        "updated_at": _text(data.get("updated_at")),
     }
+
+
+def save_engagement_settings(body: dict, admin: dict | None = None) -> tuple[dict, int]:
+    current = engagement_settings()
+    if "enabled" in body:
+        current["enabled"] = bool(body.get("enabled"))
+    if "hour_ist" in body:
+        try:
+            current["hour_ist"] = min(23, max(0, int(body.get("hour_ist"))))
+        except (TypeError, ValueError):
+            return {"success": False, "message": "Choose an hour between 0 and 23."}, 422
+    for key in ("missing_stock", "missing_requirement", "inactive_users"):
+        if key in body:
+            current[key] = bool(body.get(key))
+    if "daily_limit" in body:
+        try:
+            current["daily_limit"] = min(3, max(1, int(body.get("daily_limit"))))
+        except (TypeError, ValueError):
+            return {"success": False, "message": "Daily frequency must be 1 to 3."}, 422
+    for key in ("title_en", "body_en", "body_hi"):
+        if key in body:
+            current[key] = _text(body.get(key))[:500]
+    current["updated_at"] = _now().strftime("%Y-%m-%d %H:%M:%S")
+    _db().collection("settings").document("engagement").set(
+        {
+            "enabled": current["enabled"],
+            "hour_ist": current["hour_ist"],
+            "missing_stock": current["missing_stock"],
+            "missing_requirement": current["missing_requirement"],
+            "inactive_users": current["inactive_users"],
+            "daily_limit": current["daily_limit"],
+            "title_en": current["title_en"],
+            "body_en": current["body_en"],
+            "body_hi": current["body_hi"],
+            "updated_at": current["updated_at"],
+            "production_enabled": current["production_enabled"],
+            "test_vendor_ids": current["test_vendor_ids"],
+        },
+        merge=True,
+    )
+    try:
+        from moderation import audit
+
+        audit(admin, "update", "engagement", 0, {"hour_ist": current["hour_ist"], "enabled": current["enabled"]})
+    except Exception:
+        pass
+    return {"success": True, "config": current}, 200
 
 
 def _city_of(vendor: dict) -> str:
@@ -753,9 +830,14 @@ def run_engagement_reminders(now: datetime | None = None, force: bool = False) -
         "summary": 0,
         "skipped": False,
     }
-    if local.hour != 19 and not (force and not settings["production_enabled"]):
+    if not settings.get("enabled", True) and not force:
         result["skipped"] = True
-        result["reason"] = "Engagement reminders run at 7 PM IST."
+        result["reason"] = "Engagement reminders are disabled."
+        return result
+    target_hour = int(settings.get("hour_ist") or 19)
+    if local.hour != target_hour and not (force and not settings["production_enabled"]):
+        result["skipped"] = True
+        result["reason"] = f"Engagement reminders run at {target_hour}:00 IST."
         return result
     sent = {"summary": 0}
     _daily_summary(_active_vendors(), local, sent)

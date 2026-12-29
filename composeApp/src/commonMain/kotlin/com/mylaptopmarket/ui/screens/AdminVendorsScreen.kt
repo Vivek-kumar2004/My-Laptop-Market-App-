@@ -315,7 +315,7 @@ private fun AdminVendorCard(
             Text("Mobile: ${vendor.mobile ?: "-"}", style = MaterialTheme.typography.bodySmall)
             Text("Sub: ${vendor.subscriptionEnd ?: "—"}", style = MaterialTheme.typography.bodySmall, color = TextMuted)
             Text(
-                if (!vendor.passwordPlain.isNullOrBlank()) "Password: ${vendor.passwordPlain}" else "Password: not stored in a viewable form",
+                "Password is stored securely and cannot be viewed",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextMuted,
             )

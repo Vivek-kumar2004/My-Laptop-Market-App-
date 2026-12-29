@@ -1,11 +1,11 @@
 package com.mylaptopmarket.ui.navigation
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.Store
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material3.Text
 import com.mylaptopmarket.ui.adaptive.AdaptiveBottomNavigation
 import com.mylaptopmarket.ui.adaptive.AdaptiveTab
@@ -28,7 +28,8 @@ import com.mylaptopmarket.repository.ApiAdminRepository
 import com.mylaptopmarket.ui.screens.AdminChatDetailScreen
 import com.mylaptopmarket.ui.screens.AdminChatsScreen
 import com.mylaptopmarket.ui.screens.AdminAppUpdateScreen
-import com.mylaptopmarket.ui.screens.AdminDashboardScreen
+import com.mylaptopmarket.ui.screens.AdminHomeScreen
+import com.mylaptopmarket.ui.screens.AdminOfficialThreadScreen
 import com.mylaptopmarket.ui.screens.AdminInquiriesScreen
 import com.mylaptopmarket.ui.screens.AdminInquiryDetailScreen
 import com.mylaptopmarket.ui.screens.AdminInvoiceDetailScreen
@@ -89,6 +90,9 @@ sealed class AdminScreen(val route: String) {
     }
     data object Products : AdminScreen("admin_products")
     data object OfficialMessages : AdminScreen("admin_official")
+    data object OfficialThread : AdminScreen("admin_official/{dealerId}") {
+        fun createRoute(id: Int) = "admin_official/$id"
+    }
     data object Campaigns : AdminScreen("admin_campaigns")
     data object CampaignComposer : AdminScreen("admin_campaign_composer")
     data object AppUpdate : AdminScreen("admin_app_update")
@@ -99,8 +103,8 @@ sealed class AdminScreen(val route: String) {
     data object Gst : AdminScreen("admin_gst")
     data object Audit : AdminScreen("admin_audit")
     data object Shorts : AdminScreen("admin_shorts")
-    data object DealerCrm : AdminScreen("admin_dealer/{vendorId}") {
-        fun createRoute(id: Int) = "admin_dealer/$id"
+    data object DealerCrm : AdminScreen("admin_dealer/{vendorId}?edit={edit}") {
+        fun createRoute(id: Int, edit: Boolean = false) = "admin_dealer/$id?edit=$edit"
     }
     data object Requirements : AdminScreen("admin_requirements")
     data object RequirementDetail : AdminScreen("admin_requirement/{requirementId}") {
@@ -109,9 +113,9 @@ sealed class AdminScreen(val route: String) {
 }
 
 private val adminTabs = listOf(
-    AdminScreen.Dashboard.route to ("Dashboard" to Icons.Default.Dashboard),
+    AdminScreen.Dashboard.route to ("Home" to Icons.Default.Home),
     AdminScreen.Vendors.route to ("Dealers" to Icons.Default.Store),
-    AdminScreen.Manage.route to ("Manage" to Icons.Default.Settings),
+    AdminScreen.Manage.route to ("Market" to Icons.Default.Inventory2),
     AdminScreen.OfficialMessages.route to ("Messages" to Icons.Default.Mail),
     AdminScreen.More.route to ("More" to Icons.Default.MoreHoriz),
 )
@@ -136,6 +140,7 @@ fun AdminNavGraph(
     val pushToken by AdminPushEvents.token.collectAsState()
     val openTarget by AdminPushEvents.openTarget.collectAsState()
     val backStack by navController.currentBackStackEntryAsState()
+    var dealerTab by remember { mutableStateOf("all") }
 
     LaunchedEffect(session?.token, pushToken) {
         val token = pushToken ?: return@LaunchedEffect
@@ -168,7 +173,8 @@ fun AdminNavGraph(
                     current == AdminScreen.Requirements.route ||
                     current == AdminScreen.Shorts.route ||
                     current?.startsWith("admin_requirement/") == true
-            AdminScreen.OfficialMessages.route -> current == route
+            AdminScreen.OfficialMessages.route ->
+                current == route || current?.startsWith("admin_official/") == true
             AdminScreen.More.route ->
                 current == route ||
                     current == AdminScreen.Inquiries.route ||
@@ -200,6 +206,7 @@ fun AdminNavGraph(
             },
             onSelect = { route ->
                 if (route == AdminScreen.Vendors.route) {
+                    dealerTab = "all"
                     vendorsViewModel.setFilter(AdminVendorFilter.ALL)
                 }
                 navigateToTab(route)
@@ -243,7 +250,13 @@ fun AdminNavGraph(
                     navigateToTab(AdminScreen.Vendors.route)
                 }
             }
-            "support_message" -> navigateToTab(AdminScreen.OfficialMessages.route)
+            "support_message" -> {
+                if (dealerId != null && dealerId > 0) {
+                    navController.navigate(AdminScreen.OfficialThread.createRoute(dealerId))
+                } else {
+                    navigateToTab(AdminScreen.OfficialMessages.route)
+                }
+            }
             "inquiry" -> {
                 inquiriesViewModel.refresh()
                 navigateToTab(AdminScreen.Inquiries.route)
@@ -276,14 +289,18 @@ fun AdminNavGraph(
         }
 
         composable(AdminScreen.Dashboard.route) {
-            AdminAnalyticsDashboardScreen(
+            AdminHomeScreen(
                 repository = repository,
-                onPendingClick = { navigateToTab(AdminScreen.Vendors.route) },
+                onPendingClick = {
+                    dealerTab = "pending"
+                    navigateToTab(AdminScreen.Vendors.route)
+                },
                 onDealersClick = { navigateToTab(AdminScreen.Vendors.route) },
                 onStockClick = { navigateToTab(AdminScreen.Manage.route) },
                 onSupportClick = { navigateToTab(AdminScreen.OfficialMessages.route) },
                 onCreateCampaign = { navController.navigate(AdminScreen.CampaignComposer.route) },
-                onPeriodClick = { navigateToTab(AdminScreen.Vendors.route) },
+                onAppUpdateClick = { navController.navigate(AdminScreen.AppUpdate.route) },
+                onDealerClick = { id -> navController.navigate(AdminScreen.DealerCrm.createRoute(id)) },
                 onLogout = {
                     if (standalone) goLogin() else onExit?.invoke()
                 },
@@ -297,20 +314,27 @@ fun AdminNavGraph(
                 onDealerClick = { id -> navController.navigate(AdminScreen.DealerCrm.createRoute(id)) },
                 onBackToDealerMode = { onExit?.invoke() },
                 bottomBar = { BottomBar() },
+                initialTab = dealerTab,
+                onMessage = { id -> navController.navigate(AdminScreen.OfficialThread.createRoute(id)) },
+                onEdit = { id -> navController.navigate(AdminScreen.DealerCrm.createRoute(id, edit = true)) },
             )
         }
 
         composable(
             route = AdminScreen.DealerCrm.route,
-            arguments = listOf(navArgument("vendorId") { type = NavType.IntType }),
+            arguments = listOf(
+                navArgument("vendorId") { type = NavType.IntType },
+                navArgument("edit") { type = NavType.BoolType; defaultValue = false },
+            ),
         ) { backStackEntry ->
             val vendorId = backStackEntry.arguments?.getInt("vendorId") ?: return@composable
             AdminDealerProfileScreen(
                 dealerId = vendorId,
                 repository = repository,
                 onBack = { navController.popBackStack() },
-                onMessage = { navController.navigate(AdminScreen.OfficialMessages.route) },
+                onMessage = { id -> navController.navigate(AdminScreen.OfficialThread.createRoute(id)) },
                 bottomBar = { BottomBar() },
+                startEditing = backStackEntry.arguments?.getBoolean("edit") == true,
             )
         }
 
@@ -507,7 +531,21 @@ fun AdminNavGraph(
             AdminOfficialMessagesScreen(
                 repository = repository,
                 onBackClick = { navController.popBackStack() },
+                onOpenThread = { id -> navController.navigate(AdminScreen.OfficialThread.createRoute(id)) },
                 bottomBar = { BottomBar() }
+            )
+        }
+
+        composable(
+            route = AdminScreen.OfficialThread.route,
+            arguments = listOf(navArgument("dealerId") { type = NavType.IntType }),
+        ) { backStackEntry ->
+            val dealerId = backStackEntry.arguments?.getInt("dealerId") ?: return@composable
+            AdminOfficialThreadScreen(
+                dealerId = dealerId,
+                repository = repository,
+                onBack = { navController.popBackStack() },
+                bottomBar = { BottomBar() },
             )
         }
 

@@ -10,6 +10,7 @@ from firebase_admin import firestore
 IST = timezone(timedelta(hours=5, minutes=30))
 _CACHE: dict = {"at": 0.0, "payload": None}
 _LIGHT_CACHE: dict = {"at": 0.0, "payload": None}
+_DEALER_CACHE: dict = {"at": 0.0, "dealers": None}
 _SEARCH_CACHE: dict = {"at": 0.0, "dealers": None, "products": None}
 _ANALYTICS_CACHE: dict = {}
 CACHE_SECONDS = 45
@@ -404,6 +405,8 @@ def invalidate() -> None:
     _CACHE["at"] = 0.0
     _LIGHT_CACHE["payload"] = None
     _LIGHT_CACHE["at"] = 0.0
+    _DEALER_CACHE["dealers"] = None
+    _DEALER_CACHE["at"] = 0.0
     _SEARCH_CACHE["dealers"] = None
     _SEARCH_CACHE["products"] = None
     _SEARCH_CACHE["at"] = 0.0
@@ -517,9 +520,111 @@ def dealer_by_id(dealer_id: int) -> dict | None:
     }
 
 
+def _dealer_rows() -> list[dict]:
+    now = time.time()
+    if _CACHE["payload"] is not None and now - float(_CACHE["at"] or 0) < CACHE_SECONDS:
+        return list(_CACHE["payload"]["dealers"])
+    if _DEALER_CACHE["dealers"] is not None and now - float(_DEALER_CACHE["at"] or 0) < CACHE_SECONDS:
+        return list(_DEALER_CACHE["dealers"])
+    return _load_dealer_index()
+
+
+def _load_dealer_index() -> list[dict]:
+    """Vendor directory used by dealer search. It skips messages, invoices and media."""
+    client = firestore.client()
+    official_id = _official_id()
+
+    def _stream(name: str):
+        return list(client.collection(name).stream())
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        vendor_docs = pool.submit(_stream, "vendors")
+        product_docs = pool.submit(_stream, "products")
+        requirement_docs = pool.submit(_stream, "requirements")
+        token_docs = pool.submit(_stream, "vendor_push_tokens")
+        vendors_raw = vendor_docs.result()
+        products = [(doc.to_dict() or {}) for doc in product_docs.result()]
+        requirements = [(doc.to_dict() or {}) for doc in requirement_docs.result()]
+        tokens = [(doc.to_dict() or {}) for doc in token_docs.result()]
+
+    stock_count: dict[int, int] = {}
+    for row in products:
+        vendor_id = _int(row.get("vendor_id"))
+        deleted = _text(row.get("moderation_status")).lower() == "deleted" or bool(row.get("deleted_at"))
+        if not deleted:
+            stock_count[vendor_id] = stock_count.get(vendor_id, 0) + 1
+    req_count: dict[int, int] = {}
+    for row in requirements:
+        req_count[_int(row.get("vendor_id"))] = req_count.get(_int(row.get("vendor_id")), 0) + 1
+    platforms: dict[int, set[str]] = {}
+    versions: dict[int, str] = {}
+    for row in tokens:
+        vendor_id = _int(row.get("vendor_id"))
+        platform = _text(row.get("platform")).lower() or "ios"
+        platforms.setdefault(vendor_id, set()).add(platform)
+        if _text(row.get("app_version")):
+            versions[vendor_id] = _text(row.get("app_version"))
+
+    dealers = []
+    for doc in vendors_raw:
+        vendor = doc.to_dict() or {}
+        vendor_id = _int(vendor.get("id") or doc.id)
+        if vendor_id <= 0 or vendor_id == official_id or _int(vendor.get("is_official")) == 1:
+            continue
+        created = getattr(doc, "create_time", None)
+        created_at = _stamp(vendor.get("created_at"))
+        if not created_at and created is not None:
+            try:
+                created_at = created.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            except Exception:
+                created_at = _stamp(created)
+        last_active = _stamp(vendor.get("last_login") or vendor.get("last_seen") or vendor.get("last_active"))
+        dealers.append(
+            {
+                "id": vendor_id,
+                "shop_name": _text(vendor.get("shop_name")),
+                "username": _text(vendor.get("username")),
+                "mobile": _text(vendor.get("mobile")),
+                "email": _text(vendor.get("email")),
+                "location": dealer_city(vendor),
+                "city": dealer_city(vendor),
+                "state": dealer_state(vendor),
+                "gstin": _text(vendor.get("gstin")),
+                "gst_verified": _int(vendor.get("gst_verified")),
+                "status": _int(vendor.get("status")),
+                "logo": _logo(vendor),
+                "cover": _text(vendor.get("shop_photo") or vendor.get("shop_photo_url")),
+                "contact_person": dealer_owner(vendor),
+                "created_at": created_at,
+                "approved_at": _stamp(vendor.get("approved_at") or vendor.get("verified_at")),
+                "rejected_at": _stamp(vendor.get("rejected_at")),
+                "gst_submitted_at": _stamp(vendor.get("gst_submitted_at") or vendor.get("gst_updated_at")),
+                "gst_verified_at": _stamp(vendor.get("gst_verified_at")),
+                "last_login": _stamp(vendor.get("last_login") or vendor.get("last_seen")),
+                "last_active": last_active,
+                "stock_count": stock_count.get(vendor_id, 0),
+                "requirements_count": req_count.get(vendor_id, 0),
+                "shorts_count": 0,
+                "warning_count": 1 if _text(vendor.get("admin_warning")) else 0,
+                "platforms": sorted(platforms.get(vendor_id) or []),
+                "app_version": versions.get(vendor_id) or _text(vendor.get("app_version")),
+                "admin_warning": _text(vendor.get("admin_warning")),
+                "subscription_end": _text(vendor.get("subscription_end")),
+                "application_status": _text(vendor.get("application_status")),
+                "logo_url": _logo(vendor),
+                "shop_photo_url": _text(vendor.get("shop_photo") or vendor.get("shop_photo_url")),
+                "billing_address": _text(vendor.get("billing_address")),
+                "gst_details": vendor.get("gst_details") or {},
+            }
+        )
+    _DEALER_CACHE["at"] = time.time()
+    _DEALER_CACHE["dealers"] = dealers
+    return dealers
+
+
 def filter_dealers(args: dict | None = None) -> list[dict]:
     args = args or {}
-    rows = list(_load_snapshot()["dealers"])
+    rows = list(_dealer_rows())
     query = _text(args.get("q"))
     status = _text(args.get("status"))
     gst = _text(args.get("gst"))

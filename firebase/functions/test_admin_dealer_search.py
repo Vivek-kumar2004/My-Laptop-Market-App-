@@ -85,7 +85,7 @@ def _snapshot():
 
 class AdminDealerSearchTests(unittest.TestCase):
     def test_search_matches_state_owner_and_historical_city(self):
-        with patch("admin_data._load_snapshot", return_value=_snapshot()):
+        with patch("admin_data._dealer_rows", return_value=DEALERS):
             by_state = filter_dealers({"q": "  Maharashtra  "})
             by_owner = filter_dealers({"q": "rahul sharma"})
             by_city = filter_dealers({"q": "pune"})
@@ -96,7 +96,7 @@ class AdminDealerSearchTests(unittest.TestCase):
         self.assertEqual([row["id"] for row in by_business], [88])
 
     def test_search_normalizes_mobile_digits(self):
-        with patch("admin_data._load_snapshot", return_value=_snapshot()):
+        with patch("admin_data._dealer_rows", return_value=DEALERS):
             rows = filter_dealers({"q": "98765 43210"})
         self.assertEqual([row["id"] for row in rows], [21])
 

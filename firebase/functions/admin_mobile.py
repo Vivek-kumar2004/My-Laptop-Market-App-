@@ -18,14 +18,26 @@ def _int(value) -> int:
         return 0
 
 
+def dealer_display_name(row: dict) -> str:
+    for key in ("shop_name", "contact_person", "username", "email", "mobile"):
+        value = _text(row.get(key))
+        if value:
+            return value
+    dealer_id = _int(row.get("id"))
+    return f"Dealer #{dealer_id}" if dealer_id else "Incomplete registration"
+
+
 def _public_dealer(row: dict) -> dict:
     status = _int(row.get("status"))
     application = _text(row.get("application_status"))
     if not application:
         application = "approved" if status == 1 else "pending"
+    display = dealer_display_name(row)
+    last_active = _text(row.get("last_active"))
     return {
         "id": _int(row.get("id")),
-        "shop_name": _text(row.get("shop_name")),
+        "shop_name": _text(row.get("shop_name")) or display,
+        "display_name": display,
         "username": _text(row.get("username")),
         "contact_person": _text(row.get("contact_person")),
         "mobile": _text(row.get("mobile")),
@@ -41,11 +53,16 @@ def _public_dealer(row: dict) -> dict:
         "shop_photo_url": _text(row.get("shop_photo_url") or row.get("shop_photo")),
         "billing_address": _text(row.get("billing_address")),
         "status": status,
+        "account_status": "Enabled" if status == 1 else "Disabled",
         "application_status": application,
         "created_at": _text(row.get("created_at")),
         "created_label": ist_label(row.get("created_at")),
+        "last_active": last_active,
+        "last_active_label": ist_label(last_active) if last_active else "",
         "admin_warning": _text(row.get("admin_warning")),
         "subscription_end": _text(row.get("subscription_end")),
+        "subscription_status": "Active" if _text(row.get("subscription_end")) else "",
+        "app_version": _text(row.get("app_version")),
     }
 
 
@@ -63,10 +80,25 @@ def analytics_payload(preset: str = "last_30", start: str = "", end: str = "") -
     overall["pending_approvals"] = len(pending)
     payload["overall"] = overall
     payload["pending_dealers"] = [_public_dealer(row) for row in pending[:12]]
+    recent = [row for row in dealers if _text(row.get("last_active"))]
+    recent.sort(key=lambda row: _text(row.get("last_active")), reverse=True)
+    payload["recently_active_dealers"] = [_public_dealer(row) for row in recent[:8]]
     period = dict(payload.get("period") or {})
     period["preset"] = preset
     payload["period"] = period
     payload["timezone"] = "Asia/Kolkata"
+    cards = dict(payload.get("cards") or {})
+    cards["buyer_requirements"] = cards.get("active_requirements")
+    cards["published_shorts"] = cards.get("total_shorts")
+    cards["unread_official_messages"] = cards.get("unread_support")
+    payload["cards"] = cards
+    overall = dict(payload.get("overall") or {})
+    overall["new_registrations_today"] = cards.get("new_registrations_today")
+    overall["buyer_requirements"] = cards.get("active_requirements")
+    overall["published_shorts"] = cards.get("total_shorts")
+    overall["unread_official_messages"] = cards.get("unread_support")
+    overall["recently_active"] = cards.get("recently_active_7d")
+    payload["overall"] = overall
     return payload
 
 
@@ -115,14 +147,15 @@ def dealers_payload(args: dict | None = None) -> dict:
     start = (page - 1) * size
     pages = max(1, (len(mapped) + size - 1) // size)
     query_only = {"q": args.get("q") or ""}
+    pool = [_public_dealer(row) for row in filter_dealers(query_only)]
     counts = {
-        "all": len(filter_dealers(query_only)),
-        "pending": len(filter_dealers({**query_only, "application": "pending"})),
-        "approved": len(filter_dealers({**query_only, "application": "approved"})),
-        "rejected": len(filter_dealers({**query_only, "application": "rejected"})),
-        "suspended": len(filter_dealers({**query_only, "application": "suspended"})),
-        "gst_verified": len(filter_dealers({**query_only, "gst": "verified"})),
-        "gst_unverified": len(filter_dealers({**query_only, "gst": "unverified"})),
+        "all": len(pool),
+        "pending": len(_apply_tab(pool, "pending")),
+        "approved": len(_apply_tab(pool, "approved")),
+        "rejected": len(_apply_tab(pool, "rejected")),
+        "suspended": len(_apply_tab(pool, "suspended")),
+        "gst_verified": sum(1 for row in pool if row["gst_verified"]),
+        "gst_unverified": sum(1 for row in pool if not row["gst_verified"]),
         "recently_active": len(filter_dealers({**query_only, "filter": "recently_active"})),
         "inactive": len(filter_dealers({**query_only, "filter": "inactive"})),
         "android": len(filter_dealers({**query_only, "platform": "android"})),

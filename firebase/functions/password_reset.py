@@ -216,7 +216,7 @@ def reset(email: str, otp: str, password: str) -> dict:
         return _fail("Incorrect OTP.")
 
     hashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
-    vendor["_ref"].update({"password": hashed, "password_plain": password})
+    vendor["_ref"].update({"password": hashed, "password_plain": ""})
     row_ref.delete()
     return {"ok": True, "message": "Password updated. You can log in now."}
 

@@ -3,7 +3,8 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from admin_data import date_window, previous_window
-from admin_notify import default_prefs, gst_copy, load_summary_config, registration_copy, support_copy
+from admin_mobile import dealer_display_name
+from admin_notify import default_prefs, gst_copy, load_summary_config, notify_registration, registration_copy, support_copy
 
 
 class AdminMobileHelpersTest(unittest.TestCase):
@@ -62,6 +63,19 @@ class AdminMobileHelpersTest(unittest.TestCase):
         title, body = gst_copy("City Laptops")
         self.assertEqual(title, "✅ GST Verification Required")
         self.assertIn("City Laptops", body)
+
+    def test_incomplete_pending_dealer_still_has_a_display_name(self):
+        self.assertEqual(dealer_display_name({"id": 91, "shop_name": "", "username": "newshop"}), "newshop")
+        self.assertEqual(dealer_display_name({"id": 92, "email": "owner@example.com"}), "owner@example.com")
+        self.assertEqual(dealer_display_name({"id": 93}), "Dealer #93")
+
+    def test_registration_notice_requires_pending_approval(self):
+        with patch("admin_notify.notify_event") as notify_event:
+            notify_registration(12, "City Laptops", "Surat", awaiting_approval=False)
+            notify_event.assert_not_called()
+            notify_registration(12, "City Laptops", "Surat", awaiting_approval=True)
+            notify_event.assert_called_once()
+            self.assertEqual(notify_event.call_args.args[1], "vendor_register")
 
     def test_daily_summary_defaults_are_safe(self):
         with patch("admin_notify.firestore") as firestore_mod:
