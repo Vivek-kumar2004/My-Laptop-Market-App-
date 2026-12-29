@@ -27,8 +27,12 @@ struct ComposeView: UIViewControllerRepresentable {
 
 struct ContentView: View {
     var body: some View {
+        #if ADMIN_APP
+        AdminRootView()
+        #else
         ComposeView()
             .ignoresSafeArea(.keyboard)
             .preferredColorScheme(.light)
+        #endif
     }
 }

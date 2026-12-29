@@ -13,6 +13,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         // Do not set keyboardAppearance through UIAppearance. On iOS 26 that
         // records an invocation which UIKit applies to the keyboard assistant
         // UITextView and throws when a login field becomes first responder.
+        guard !isAdminApp else { return }
         application.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows)
@@ -83,6 +84,11 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         #endif
         if isAdminApp {
             AdminPushBridge.shared.onToken(token: token, environment: environment)
+            NotificationCenter.default.post(
+                name: Notification.Name("mlm.admin.push.token"),
+                object: nil,
+                userInfo: ["token": token, "environment": environment]
+            )
         } else {
             VendorPushBridge.shared.onToken(token: token, environment: environment)
         }
@@ -100,6 +106,11 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         guard !type.isEmpty else { return }
         if isAdminApp {
             AdminPushBridge.shared.onOpen(target: type, targetId: Self.text(info["target_id"]))
+            NotificationCenter.default.post(
+                name: Notification.Name("mlm.admin.push.open"),
+                object: nil,
+                userInfo: ["type": type, "target_id": Self.text(info["target_id"])]
+            )
         } else {
             VendorPushBridge.shared.onOpen(
                 type: type,
@@ -132,6 +143,11 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         let type = info["type"] as? String ?? ""
         if isAdminApp {
             AdminPushBridge.shared.onOpen(target: type, targetId: Self.text(info["target_id"]))
+            NotificationCenter.default.post(
+                name: Notification.Name("mlm.admin.push.open"),
+                object: nil,
+                userInfo: ["type": type, "target_id": Self.text(info["target_id"])]
+            )
         } else {
             VendorPushBridge.shared.onOpen(
                 type: type,
@@ -181,7 +197,7 @@ struct iOSApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .preferredColorScheme(.light)
+                .preferredColorScheme((Bundle.main.bundleIdentifier ?? "").contains("admin") ? nil : .light)
                 .onOpenURL { url in
                     IosDeepLinkBus.shared.publish(uri: url.absoluteString)
                 }

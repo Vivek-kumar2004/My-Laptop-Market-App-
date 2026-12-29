@@ -26,6 +26,26 @@
 		FB00A0012F00000100FB0001 /* FacebookCore in Frameworks */ = {isa = PBXBuildFile; productRef = FB00A0042F00000100FB0004 /* FacebookCore */; };
 		FB00A0022F00000100FB0002 /* FacebookCore in Frameworks */ = {isa = PBXBuildFile; productRef = FB00A0042F00000100FB0004 /* FacebookCore */; };
 		FB00A0032F00000100FB0003 /* FacebookCore in Frameworks */ = {isa = PBXBuildFile; productRef = FB00A0042F00000100FB0004 /* FacebookCore */; };
+		2F67F02E78FBE9F297BC4739 /* AdminAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1416268151C1DA7106F5A89E /* AdminAPI.swift */; };
+		E8BF0928E5419A6B9CE55F87 /* AdminAppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76405EAA5DD8F058DCEA6CFF /* AdminAppModel.swift */; };
+		4A26FAF2F5536127902B1AC1 /* AdminAppUpdateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B59CBCC70C76F9D06AC06C39 /* AdminAppUpdateView.swift */; };
+		6E5EE3C497862D40C362C3A9 /* AdminApprovalsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 540E11268EEB8499DFF45D51 /* AdminApprovalsView.swift */; };
+		8E4F46A9A261668285E9091E /* AdminAvatarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1257D27D3CA6CA50C3550FAD /* AdminAvatarView.swift */; };
+		61296262A4273EF53A88BDB8 /* AdminCampaignsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B57A7DDFB575E17F5987723 /* AdminCampaignsView.swift */; };
+		D93B4FB1E512C98E5B63F0FA /* AdminChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B4F6EB1E4950C147CF6A9FB /* AdminChatView.swift */; };
+		A86159DC93E257EF5217BBFB /* AdminDealerProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 717ED7135FDC864C6D850953 /* AdminDealerProfileView.swift */; };
+		013C4DD22566D3CD72BB9E41 /* AdminDealerRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67F3B3D13038028D8300D32C /* AdminDealerRow.swift */; };
+		724A31E8CCC75CBCF132B4AA /* AdminDealersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 977E8936F64B9AD8FF6B0435 /* AdminDealersView.swift */; };
+		EA084D1C54700E99F65A1202 /* AdminHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AED260481B8DBCE7F583A7AE /* AdminHomeView.swift */; };
+		C8210FC61E9138BC5608668A /* AdminJSON.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FD0FDA07F9EC55E943B0617 /* AdminJSON.swift */; };
+		46B80CD34BAC06AFF3093300 /* AdminLoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82F9D5513A667A69690AC5FB /* AdminLoginView.swift */; };
+		2D99B5B6A350F306BF90009E /* AdminMarketplaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C2D5B996BC23A5129DE10BA /* AdminMarketplaceView.swift */; };
+		BF291D52140AAA52A9E77302 /* AdminMessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 197A5F42EB3F0767D356D6D6 /* AdminMessagesView.swift */; };
+		D92FA142C1869B5FEE8C9DD8 /* AdminModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0DA17E7D01072EB7360B339 /* AdminModels.swift */; };
+		E8FE2EDFBB03AF680C10D786 /* AdminMoreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34654F5D19E48AB8B5A5E464 /* AdminMoreView.swift */; };
+		D8228B4DF85F7292D11DACA7 /* AdminRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 938E3F82C52087A73C3BF6F5 /* AdminRootView.swift */; };
+		68239B5B2EC9872123F5C1AC /* AdminSessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA1AFD516F41568F2983A4A8 /* AdminSessionStore.swift */; };
+		EED8230B7D485E706DBF20D4 /* AdminTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5995C1B4548857B2959C3402 /* AdminTheme.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -42,6 +62,26 @@
 		B1E00002242A565900829871 /* MLMDemo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MLMDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C1A11E012F00000100C1A11E /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		F1B0A0092F00000100A1B009 /* PhoneAuthSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneAuthSetup.swift; sourceTree = "<group>"; };
+		1416268151C1DA7106F5A89E /* AdminAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminAPI.swift; sourceTree = "<group>"; };
+		76405EAA5DD8F058DCEA6CFF /* AdminAppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminAppModel.swift; sourceTree = "<group>"; };
+		B59CBCC70C76F9D06AC06C39 /* AdminAppUpdateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminAppUpdateView.swift; sourceTree = "<group>"; };
+		540E11268EEB8499DFF45D51 /* AdminApprovalsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminApprovalsView.swift; sourceTree = "<group>"; };
+		1257D27D3CA6CA50C3550FAD /* AdminAvatarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminAvatarView.swift; sourceTree = "<group>"; };
+		8B57A7DDFB575E17F5987723 /* AdminCampaignsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminCampaignsView.swift; sourceTree = "<group>"; };
+		4B4F6EB1E4950C147CF6A9FB /* AdminChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminChatView.swift; sourceTree = "<group>"; };
+		717ED7135FDC864C6D850953 /* AdminDealerProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminDealerProfileView.swift; sourceTree = "<group>"; };
+		67F3B3D13038028D8300D32C /* AdminDealerRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminDealerRow.swift; sourceTree = "<group>"; };
+		977E8936F64B9AD8FF6B0435 /* AdminDealersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminDealersView.swift; sourceTree = "<group>"; };
+		AED260481B8DBCE7F583A7AE /* AdminHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminHomeView.swift; sourceTree = "<group>"; };
+		8FD0FDA07F9EC55E943B0617 /* AdminJSON.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminJSON.swift; sourceTree = "<group>"; };
+		82F9D5513A667A69690AC5FB /* AdminLoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminLoginView.swift; sourceTree = "<group>"; };
+		0C2D5B996BC23A5129DE10BA /* AdminMarketplaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminMarketplaceView.swift; sourceTree = "<group>"; };
+		197A5F42EB3F0767D356D6D6 /* AdminMessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminMessagesView.swift; sourceTree = "<group>"; };
+		B0DA17E7D01072EB7360B339 /* AdminModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminModels.swift; sourceTree = "<group>"; };
+		34654F5D19E48AB8B5A5E464 /* AdminMoreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminMoreView.swift; sourceTree = "<group>"; };
+		938E3F82C52087A73C3BF6F5 /* AdminRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminRootView.swift; sourceTree = "<group>"; };
+		EA1AFD516F41568F2983A4A8 /* AdminSessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminSessionStore.swift; sourceTree = "<group>"; };
+		5995C1B4548857B2959C3402 /* AdminTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Admin/AdminTheme.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -112,6 +152,26 @@
 			children = (
 				058557BA273AAA24004C7B11 /* Assets.xcassets */,
 				7555FF82242A565900829871 /* ContentView.swift */,
+				1416268151C1DA7106F5A89E /* AdminAPI.swift */,
+				76405EAA5DD8F058DCEA6CFF /* AdminAppModel.swift */,
+				B59CBCC70C76F9D06AC06C39 /* AdminAppUpdateView.swift */,
+				540E11268EEB8499DFF45D51 /* AdminApprovalsView.swift */,
+				1257D27D3CA6CA50C3550FAD /* AdminAvatarView.swift */,
+				8B57A7DDFB575E17F5987723 /* AdminCampaignsView.swift */,
+				4B4F6EB1E4950C147CF6A9FB /* AdminChatView.swift */,
+				717ED7135FDC864C6D850953 /* AdminDealerProfileView.swift */,
+				67F3B3D13038028D8300D32C /* AdminDealerRow.swift */,
+				977E8936F64B9AD8FF6B0435 /* AdminDealersView.swift */,
+				AED260481B8DBCE7F583A7AE /* AdminHomeView.swift */,
+				8FD0FDA07F9EC55E943B0617 /* AdminJSON.swift */,
+				82F9D5513A667A69690AC5FB /* AdminLoginView.swift */,
+				0C2D5B996BC23A5129DE10BA /* AdminMarketplaceView.swift */,
+				197A5F42EB3F0767D356D6D6 /* AdminMessagesView.swift */,
+				B0DA17E7D01072EB7360B339 /* AdminModels.swift */,
+				34654F5D19E48AB8B5A5E464 /* AdminMoreView.swift */,
+				938E3F82C52087A73C3BF6F5 /* AdminRootView.swift */,
+				EA1AFD516F41568F2983A4A8 /* AdminSessionStore.swift */,
+				5995C1B4548857B2959C3402 /* AdminTheme.swift */,
 				F1B0A0092F00000100A1B009 /* PhoneAuthSetup.swift */,
 				7555FF8C242A565B00829871 /* Info.plist */,
 				C1A11E012F00000100C1A11E /* PrivacyInfo.xcprivacy */,
@@ -347,6 +407,26 @@
 				1800A5CB3057E811002A8639 /* iOSApp.swift in Sources */,
 				1800A5CC3057E811002A8639 /* ContentView.swift in Sources */,
 				F1B0A00A2F00000100A1B00A /* PhoneAuthSetup.swift in Sources */,
+				2F67F02E78FBE9F297BC4739 /* AdminAPI.swift in Sources */,
+				E8BF0928E5419A6B9CE55F87 /* AdminAppModel.swift in Sources */,
+				4A26FAF2F5536127902B1AC1 /* AdminAppUpdateView.swift in Sources */,
+				6E5EE3C497862D40C362C3A9 /* AdminApprovalsView.swift in Sources */,
+				8E4F46A9A261668285E9091E /* AdminAvatarView.swift in Sources */,
+				61296262A4273EF53A88BDB8 /* AdminCampaignsView.swift in Sources */,
+				D93B4FB1E512C98E5B63F0FA /* AdminChatView.swift in Sources */,
+				A86159DC93E257EF5217BBFB /* AdminDealerProfileView.swift in Sources */,
+				013C4DD22566D3CD72BB9E41 /* AdminDealerRow.swift in Sources */,
+				724A31E8CCC75CBCF132B4AA /* AdminDealersView.swift in Sources */,
+				EA084D1C54700E99F65A1202 /* AdminHomeView.swift in Sources */,
+				C8210FC61E9138BC5608668A /* AdminJSON.swift in Sources */,
+				46B80CD34BAC06AFF3093300 /* AdminLoginView.swift in Sources */,
+				2D99B5B6A350F306BF90009E /* AdminMarketplaceView.swift in Sources */,
+				BF291D52140AAA52A9E77302 /* AdminMessagesView.swift in Sources */,
+				D92FA142C1869B5FEE8C9DD8 /* AdminModels.swift in Sources */,
+				E8FE2EDFBB03AF680C10D786 /* AdminMoreView.swift in Sources */,
+				D8228B4DF85F7292D11DACA7 /* AdminRootView.swift in Sources */,
+				68239B5B2EC9872123F5C1AC /* AdminSessionStore.swift in Sources */,
+				EED8230B7D485E706DBF20D4 /* AdminTheme.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -565,7 +645,7 @@
 					"$(SRCROOT)/../composeApp/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)",
 				);
 				INFOPLIST_FILE = iosApp/AdminInfo.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -578,6 +658,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID)";
 				PRODUCT_NAME = "$(APP_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) ADMIN_APP DEBUG";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -599,7 +680,7 @@
 					"$(SRCROOT)/../composeApp/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)",
 				);
 				INFOPLIST_FILE = iosApp/AdminInfo.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -612,6 +693,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID)";
 				PRODUCT_NAME = "$(APP_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) ADMIN_APP";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
