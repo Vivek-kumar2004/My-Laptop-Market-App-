@@ -1,4 +1,10 @@
-"""Live GSTIN registry checks. Format-only numbers are never treated as verified."""
+"""Live GSTIN registry checks. Format-only numbers are never treated as verified.
+
+The GSTN taxpayer APIs on API Setu require an authorised key (HTTP 401 without
+one). This module uses Razorpay's public GSTIN search, which returns the same
+public taxpayer fields as the GST portal Search Taxpayer tool. A failed or
+inconclusive lookup never sets gst_verified.
+"""
 
 from __future__ import annotations
 

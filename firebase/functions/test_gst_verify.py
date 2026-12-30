@@ -118,6 +118,39 @@ class GstVerifyTest(unittest.TestCase):
         self.assertEqual(int(rows[0]["gst_verified"]), 1)
         self.assertEqual(int(rows[1]["gst_verified"]), 0)
 
+    def test_lookup_failure_never_marks_verified(self):
+        result = classify("07DIBPM1446L1Z5", "Faiz Malik", "Delhi", lookup=_lookup(unavailable=True))
+        self.assertFalse(result["verified"])
+        self.assertEqual(result["state"], "unavailable")
+
+    def test_published_app_tick_only_after_verified_payload(self):
+        mismatch = classify("07DIBPM1446L1Z5", "City Laptops", "Delhi", lookup=_lookup())
+        payload = _published_payload(mismatch)
+        self.assertFalse(_published_shows_tick(payload))
+        verified = classify("07DIBPM1446L1Z5", "My Laptop Market", "Delhi", lookup=_lookup())
+        payload = _published_payload(verified)
+        self.assertTrue(_published_shows_tick(payload))
+        self.assertEqual(payload["gst_details"]["status"].lower(), "active")
+
+
+def _published_payload(result: dict) -> dict:
+    verified = bool(result.get("verified"))
+    return {
+        "gst_verified": verified,
+        "gst_details": result.get("details") if verified else None,
+        "shop_trusted": verified,
+    }
+
+
+def _published_shows_tick(payload: dict) -> bool:
+    details = payload.get("gst_details") or {}
+    status = str(details.get("status") or "").strip()
+    if status.lower() == "active":
+        return True
+    if status:
+        return False
+    return bool(payload.get("gst_verified")) and bool(details.get("legal_name") or details.get("trade_name"))
+
 
 if __name__ == "__main__":
     unittest.main()

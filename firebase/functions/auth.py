@@ -76,6 +76,10 @@ def _days_left(vendor: dict, today: date) -> int:
 
 
 def _gst_details(vendor: dict):
+    # Published iOS/Android builds show the blue tick when gst_details.status is
+    # Active. Only expose registry details after gst_verified is set.
+    if int(vendor.get("gst_verified") or 0) != 1:
+        return None
     raw = vendor.get("gst_details")
     if isinstance(raw, str) and raw.strip():
         try:
