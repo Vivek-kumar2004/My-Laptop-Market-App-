@@ -141,6 +141,12 @@ class AdminSessionRefreshTest(unittest.TestCase):
         self.assertEqual(401, status)
         self.assertFalse(refreshed["success"])
 
+    def test_legacy_token_without_expiry_still_authenticates(self):
+        self.client.admin_tokens["legacy-token"] = {"admin_id": 1, "username": "faiz"}
+        row = current_admin(_Req("legacy-token"))
+        self.assertIsNotNone(row)
+        self.assertEqual(1, row["admin_id"])
+
 
 if __name__ == "__main__":
     unittest.main()
