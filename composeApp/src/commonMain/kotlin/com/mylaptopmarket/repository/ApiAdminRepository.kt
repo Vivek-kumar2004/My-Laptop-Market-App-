@@ -1363,6 +1363,7 @@ data class AdminDealerCard(
     @SerialName("gst_verified_at") val gstVerifiedAt: String = "",
     @SerialName("gst_rejection_reason") val gstRejectionReason: String = "",
     @SerialName("gst_pending") val gstPending: Boolean = false,
+    @SerialName("gst_verification_state") val gstVerificationState: String = "",
     @SerialName("last_login_label") val lastLoginLabel: String = "",
     @SerialName("last_active_label") val lastActiveLabel: String = "",
     @SerialName("display_name") val displayName: String = "",
@@ -1529,6 +1530,10 @@ data class AdminGstQueueResponse(
     val success: Boolean = false,
     val pending: List<AdminDealerCard> = emptyList(),
     val verified: List<AdminDealerCard> = emptyList(),
+    @SerialName("needs_review") val needsReview: List<AdminDealerCard> = emptyList(),
+    val invalid: List<AdminDealerCard> = emptyList(),
+    val unavailable: List<AdminDealerCard> = emptyList(),
+    val unresolved: List<AdminDealerCard> = emptyList(),
 )
 
 @Serializable

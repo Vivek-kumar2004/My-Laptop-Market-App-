@@ -117,8 +117,8 @@ fun CompleteProfileScreen(
     LaunchedEffect(username) {
         if (username.isNotBlank()) viewModel.checkUsername(username)
     }
-    LaunchedEffect(gstin) {
-        viewModel.checkGst(gstin)
+    LaunchedEffect(gstin, shopName, state) {
+        viewModel.checkGst(gstin, shopName, state)
     }
     LaunchedEffect(loginSuccess) {
         if (loginSuccess) {

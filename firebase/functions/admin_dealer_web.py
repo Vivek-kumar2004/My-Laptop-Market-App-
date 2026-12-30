@@ -207,21 +207,35 @@ def _tab_content(tab: str, dealer_id: int, dealer: dict, records: dict, api_reco
         doc_html = "".join(f'<p><a href="{_e(item if isinstance(item, str) else item.get("url"))}">{_e(item if isinstance(item, str) else item.get("name") or "Document")}</a></p>' for item in docs) or "<p>Submitted verification documents: Not recorded</p>"
         details = dealer.get("gst_details") or {}
         detail_html = "".join(f"<p><b>{_e(key)}</b><br>{_e(value)}</p>" for key, value in details.items()) or "<p>GST registration details: Not recorded</p>"
+        history = dealer.get("gst_verification_log") or []
+        history_html = "".join(
+            f"<p>{_e(item.get('at'))} · {_e(item.get('state'))} · {_e(item.get('message'))}</p>"
+            for item in history[-12:]
+        ) or "<p>No verification history yet.</p>"
+        approve_form = ""
+        if not dealer.get("gst_verified") and dealer.get("gst_verification_state") == "needs_review":
+            approve_form = (
+                f'<form method="post" action="/api/admin/dealers/{dealer_id}/gst">'
+                '<input type="hidden" name="action" value="approve">'
+                '<button type="submit">Review exception and approve</button></form>'
+            )
         return f"""
 <div class="card info-list">
 <p><b>GSTIN</b><br>{_e(dealer.get("gstin"))}</p>
 <p><b>Legal business name</b><br>{_e(dealer.get("gst_legal_name"))}</p>
 <p><b>GST status</b><br>{_e(dealer.get("gst_status"))}</p>
-<p><b>Verification status</b><br>{"GST verified" if dealer.get("gst_verified") else "GST unverified"}</p>
+<p><b>Verification status</b><br>{_e(dealer.get("gst_verification_state") or ("GST verified" if dealer.get("gst_verified") else "GST unverified"))}</p>
 <p><b>Verification date</b><br>{_e(dealer.get("gst_verified_at"))}</p>
 <p><b>Rejection reason</b><br>{_e(dealer.get("gst_rejection_reason"))}</p>
 <p><b>Pending verification</b><br>{"Pending" if dealer.get("gst_pending") else "Not pending"}</p>
 {detail_html}
+<p><b>Verification history</b></p>
+{history_html}
 {doc_html}
 </div>
 <div class="card">
 <form method="post" action="/api/admin/dealers/{dealer_id}/gst"><input type="hidden" name="action" value="recheck"><label>GSTIN</label><input name="gstin" value="{_e('' if dealer.get('gstin')=='Not recorded' else dealer.get('gstin'))}"><button type="submit">Recheck GST registration</button></form>
-<form method="post" action="/api/admin/dealers/{dealer_id}/gst"><input type="hidden" name="action" value="approve"><button type="submit">Approve business verification</button></form>
+{approve_form}
 <form method="post" action="/api/admin/dealers/{dealer_id}/gst"><input type="hidden" name="action" value="reject"><label>Rejection reason</label><input name="reason" required><button class="danger" type="submit">Reject verification</button></form>
 <form method="post" action="/api/admin/dealers/{dealer_id}/gst"><input type="hidden" name="action" value="revoke"><button class="danger" type="submit" data-confirm="Revoke GST verification?">Revoke business verification</button></form>
 <form method="post" action="/api/admin/dealers/{dealer_id}/gst"><input type="hidden" name="action" value="request_docs"><label>Document request</label><input name="reason" value="Please upload updated GST documents."><button type="submit">Request updated documents</button></form>

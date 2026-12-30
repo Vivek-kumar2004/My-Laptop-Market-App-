@@ -382,7 +382,15 @@ fun AdminNavGraph(
             var lines by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(listOf("Loading GST queue")) }
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 repository.gstQueue().onSuccess { queue ->
-                    lines = (queue.pending.map { "Pending · ${it.shopName} · ${it.gstin}" } + queue.verified.map { "Verified · ${it.shopName}" }).ifEmpty { listOf("No GST records") }
+                    val unresolved = queue.unresolved.ifEmpty { queue.pending }
+                    lines = (
+                        unresolved.map {
+                            val state = it.gstVerificationState.ifBlank { "pending" }.replace("_", " ")
+                            "$state · ${it.shopName} · ${it.gstin}"
+                        } +
+                            queue.invalid.map { "Invalid · ${it.shopName} · ${it.gstin}" } +
+                            queue.verified.map { "Verified · ${it.shopName}" }
+                        ).ifEmpty { listOf("No GST records") }
                 }
             }
             AdminSimpleListScreen("GST verification", lines, onBack = { navController.popBackStack() }, bottomBar = { BottomBar() })

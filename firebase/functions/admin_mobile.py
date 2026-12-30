@@ -48,6 +48,7 @@ def _public_dealer(row: dict) -> dict:
         "logo": _text(row.get("logo") or row.get("logo_url")),
         "gstin": _text(row.get("gstin")),
         "gst_verified": bool(row.get("gst_verified")),
+        "gst_verification_state": _text(row.get("gst_verification_state")),
         "gst_details": row.get("gst_details") or {},
         "logo_url": _text(row.get("logo_url") or row.get("logo")),
         "shop_photo_url": _text(row.get("shop_photo_url") or row.get("shop_photo")),
@@ -311,13 +312,33 @@ def audit_payload(limit: int = 50) -> dict:
 def gst_queue() -> dict:
     pending = []
     verified = []
+    invalid = []
+    review = []
+    unavailable = []
     for row in filter_dealers({}):
         item = _public_dealer(row)
-        if item["gstin"] and not item["gst_verified"]:
-            pending.append(item)
-        elif item["gst_verified"]:
+        if not item["gstin"]:
+            continue
+        state = _text(item.get("gst_verification_state"))
+        if item["gst_verified"] or state == "verified":
             verified.append(item)
-    return {"success": True, "pending": pending[:80], "verified": verified[:80]}
+        elif state == "invalid":
+            invalid.append(item)
+        elif state == "unavailable":
+            unavailable.append(item)
+        elif state == "needs_review":
+            review.append(item)
+        else:
+            pending.append(item)
+    return {
+        "success": True,
+        "pending": (review + unavailable + pending)[:80],
+        "needs_review": review[:80],
+        "invalid": invalid[:80],
+        "unavailable": unavailable[:80],
+        "verified": verified[:80],
+        "unresolved": (review + unavailable + pending)[:80],
+    }
 
 
 def warnings_payload() -> dict:

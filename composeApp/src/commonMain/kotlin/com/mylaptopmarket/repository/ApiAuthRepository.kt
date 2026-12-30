@@ -55,7 +55,12 @@ data class CompleteProfileRequest(
 )
 
 @Serializable
-data class GstCheckRequest(val gstin: String)
+data class GstCheckRequest(
+    val gstin: String,
+    val shop_name: String = "",
+    val state: String = "",
+    val vendor_id: Int = 0,
+)
 
 @Serializable
 data class UsernameAvailabilityResponse(
@@ -72,7 +77,8 @@ data class GstCheckResponse(
     val empty: Boolean = false,
     val verified: Boolean = false,
     val gstin: String? = null,
-    val message: String? = null
+    val message: String? = null,
+    @SerialName("verification_state") val verificationState: String? = null,
 )
 
 data class UsernameAvailability(
@@ -88,7 +94,8 @@ data class GstCheckResult(
     val empty: Boolean,
     val verified: Boolean,
     val gstin: String,
-    val message: String
+    val message: String,
+    val verificationState: String = "",
 )
 
 @Serializable
@@ -146,6 +153,7 @@ data class VendorData(
     val logo_url: String? = null,
     val gstin: String? = null,
     @SerialName("gst_verified") val gstVerified: Boolean? = null,
+    @SerialName("gst_verification_state") val gstVerificationState: String? = null,
     @SerialName("gst_details") val gstDetails: GstDetailsData? = null,
     @SerialName("shop_photo_url") val shopPhotoUrl: String? = null,
     @SerialName("shop_trusted") val shopTrusted: Boolean? = null,
@@ -297,11 +305,23 @@ class ApiAuthRepository {
         }
     }
 
-    suspend fun gstCheck(gstin: String): Result<GstCheckResult> {
+    suspend fun gstCheck(
+        gstin: String,
+        shopName: String = "",
+        state: String = "",
+        vendorId: Int = 0,
+    ): Result<GstCheckResult> {
         return try {
             val response: GstCheckResponse = client.post("$baseUrl/vendor/gst-check") {
                 contentType(ContentType.Application.Json)
-                setBody(GstCheckRequest(gstin.trim()))
+                setBody(
+                    GstCheckRequest(
+                        gstin = gstin.trim(),
+                        shop_name = shopName.trim(),
+                        state = state.trim(),
+                        vendor_id = vendorId,
+                    )
+                )
             }.body()
             Result.success(
                 GstCheckResult(
@@ -309,7 +329,8 @@ class ApiAuthRepository {
                     empty = response.empty,
                     verified = response.verified,
                     gstin = response.gstin.orEmpty(),
-                    message = response.message.orEmpty()
+                    message = response.message.orEmpty(),
+                    verificationState = response.verificationState.orEmpty(),
                 )
             )
         } catch (e: Exception) {
@@ -626,6 +647,7 @@ class ApiAuthRepository {
             logoUrl = resolvedLogo,
             gstin = gstin.orEmpty(),
             gstVerified = gstVerified == true,
+            gstVerificationState = gstVerificationState.orEmpty(),
             gstProfile = gstDetails?.toProfile(),
             shopPhotoUrl = shopPhotoUrl,
             shopTrusted = shopTrusted == true,

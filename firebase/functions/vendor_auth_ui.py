@@ -625,7 +625,7 @@ def register_scripts(firebase_config: dict, otp_enabled: bool = True) -> str:
       method: "POST",
       headers: {{ "Content-Type": "application/json" }},
       credentials: "same-origin",
-      body: JSON.stringify({{ gstin: gstin }})
+      body: JSON.stringify({{ gstin: gstin, shop_name: val("shop_name"), state: val("state") }})
     }}).then(function(r) {{ return r.json(); }}).then(function(data) {{
       if (data && data.verified) {{
         showMsg("gstin-msg", data.message || "GST verified", false);
@@ -1150,7 +1150,7 @@ def complete_profile_scripts(firebase_config: dict, otp_enabled: bool = True) ->
       method: "POST",
       headers: {{ "Content-Type": "application/json" }},
       credentials: "same-origin",
-      body: JSON.stringify({{ gstin: gstin }})
+      body: JSON.stringify({{ gstin: gstin, shop_name: val("shop_name"), state: val("state") }})
     }}).then(function(r) {{ return r.json(); }}).then(function(data) {{
       if (data && data.verified) {{
         showMsg("gstin-msg", data.message || "GST verified", false);

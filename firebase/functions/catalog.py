@@ -114,6 +114,7 @@ def format_product(product: dict, vendor: dict, include_vendor: bool, for_web: b
             "front_image": front,
             "has_stock_sheet": bool(product.get("has_stock_sheet")),
             "vendor_shop_trusted": _trusted(vendor),
+            "vendor_gst_verified": int(vendor.get("gst_verified") or 0),
             "ssd": _text(product.get("ssd")),
             "condition": _text(product.get("condition")),
             "price_type": _text(product.get("price_type")),

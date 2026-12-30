@@ -104,19 +104,12 @@ def profile_incomplete(vendor: dict) -> bool:
 
 
 def gst_on_file(vendor: dict) -> bool:
-    """A dealer with GST details is verified. A shop photo is not required."""
+    """Verified only after a live GST registry check has approved the GSTIN."""
     if not isinstance(vendor, dict):
         return False
-    details = vendor.get("gst_details") if isinstance(vendor.get("gst_details"), dict) else {}
-    status = _text(details.get("status")).strip().lower()
-    if status not in {"", "active"}:
-        return False
-    if int(vendor.get("gst_verified") or 0) == 1:
-        return True
-    if any(_text(details.get(key)).strip() for key in ("legal_name", "trade_name", "gstin")):
-        return True
-    gstin = re.sub(r"[^0-9A-Za-z]", "", _text(vendor.get("gstin"))).upper()
-    return bool(re.fullmatch(r"[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]", gstin))
+    if _text(vendor.get("gst_verification_state")) == "verified":
+        return int(vendor.get("gst_verified") or 0) == 1
+    return int(vendor.get("gst_verified") or 0) == 1
 
 
 def vendor_payload(vendor: dict) -> dict:
@@ -145,6 +138,7 @@ def vendor_payload(vendor: dict) -> dict:
         "logo_url": logo_url,
         "gstin": _text(vendor.get("gstin")),
         "gst_verified": False if official.get("is_official") else int(vendor.get("gst_verified") or 0) == 1,
+        "gst_verification_state": "" if official.get("is_official") else _text(vendor.get("gst_verification_state")),
         "gst_details": _gst_details(vendor),
         "shop_photo_url": _file_url(photo) if photo else None,
         "shop_trusted": False if official.get("is_official") else trusted,

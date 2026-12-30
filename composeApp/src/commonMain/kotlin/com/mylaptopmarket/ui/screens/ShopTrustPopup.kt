@@ -113,8 +113,8 @@ fun ShopTrustPopup(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Shop trust", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
                                 Text(
-                                    if (current.showsAsVerified()) "Your shop carries the verified stamp."
-                                    else "Optional. An active GSTIN unlocks the verified stamp.",
+                                    if (current.showsAsVerified()) "GST Verified Successfully! Your business is now GST verified on My Laptop Market."
+                                    else "Optional. An active GSTIN that matches your business is verified automatically.",
                                     color = Color.White.copy(alpha = 0.78f),
                                     fontSize = 13.sp
                                 )

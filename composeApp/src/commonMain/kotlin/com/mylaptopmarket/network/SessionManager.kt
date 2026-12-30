@@ -25,6 +25,7 @@ data class VendorSession(
     val logoUrl: String? = null,
     val gstin: String = "",
     val gstVerified: Boolean = false,
+    val gstVerificationState: String = "",
     val gstProfile: GstProfile? = null,
     val shopPhotoUrl: String? = null,
     val shopTrusted: Boolean = false,
@@ -35,11 +36,8 @@ data class VendorSession(
 )
 
 fun VendorSession.showsAsVerified(): Boolean {
-    val status = gstProfile?.status?.trim().orEmpty()
-    if (status.equals("active", ignoreCase = true)) return true
-    if (status.isNotEmpty()) return false
-    return gstVerified && gstProfile != null &&
-        (!gstProfile.legalName.isBlank() || !gstProfile.tradeName.isBlank())
+    if (gstVerified) return true
+    return gstVerificationState.equals("verified", ignoreCase = true)
 }
 
 @Serializable

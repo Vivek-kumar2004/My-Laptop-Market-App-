@@ -51,7 +51,7 @@ struct AdminDealerProfileView: View {
                     Section("GST") {
                         labeled("GSTIN", dealer.gstin)
                         labeled("Legal name", dealer.gstLegalName)
-                        labeled("Status", dealer.gstVerified ? "Verified" : dealer.gstStatus.ifEmpty("Not verified"))
+                        labeled("Status", dealer.gstVerified ? "Verified" : dealer.gstVerificationState.ifEmpty(dealer.gstStatus.ifEmpty("Not verified")))
                     }
                     Section("Subscription") {
                         labeled("Status", dealer.subscriptionStatus)

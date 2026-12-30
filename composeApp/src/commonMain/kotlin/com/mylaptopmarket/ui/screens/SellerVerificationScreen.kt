@@ -104,7 +104,7 @@ fun SellerVerificationScreen(
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                if (shopVerified) "You're a verified seller" else "Verification pending",
+                if (shopVerified) "GST Verified Successfully!" else "Verification pending",
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 22.sp,
                 color = TextPrimary,
@@ -112,7 +112,8 @@ fun SellerVerificationScreen(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "Verified tab active GSTIN save hote hi lag jata hai.",
+                if (shopVerified) "Your business is now GST verified on My Laptop Market."
+                else "We verify your GSTIN against the GST registry. Matching, active registrations are approved immediately.",
                 color = TextSecondary,
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyMedium

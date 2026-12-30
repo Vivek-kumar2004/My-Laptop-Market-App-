@@ -1,14 +1,18 @@
-import json
 import re
 import secrets
-import urllib.parse
-import urllib.request
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
 from firebase_admin import firestore
 
-from auth import _password_matches, gst_on_file, vendor_payload
+from auth import _password_matches, vendor_payload
+from gst_verify import (
+    SUCCESS_MESSAGE,
+    apply_gst,
+    check_gstin,
+    claim_gstin,
+    public_message,
+)
 from products_write import _delete_sheet_blob, _delete_stored_image, _images_of, _save_image
 
 STATES = [
@@ -60,9 +64,6 @@ STATE_ALIASES = {
     "mp": "Madhya Pradesh",
     "m.p.": "Madhya Pradesh",
 }
-GST_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-
-
 def _text(value) -> str:
     if value is None:
         return ""
@@ -98,30 +99,6 @@ def _normalize_state(value: str) -> str:
         if name.lower() == raw:
             return name
     return STATE_ALIASES.get(raw, "")
-
-
-def _normalize_gstin(value: str) -> str:
-    return re.sub(r"[^0-9A-Za-z]", "", value).upper()
-
-
-def _gst_checksum(first14: str) -> str:
-    total = 0
-    for index, char in enumerate(first14):
-        code = GST_CHARS.find(char)
-        if code < 0:
-            return ""
-        product = code * (1 if index % 2 == 0 else 2)
-        total += product // 36 + (product % 36)
-    return GST_CHARS[(36 - (total % 36)) % 36]
-
-
-def _valid_gstin(gstin: str) -> bool:
-    if not re.fullmatch(r"[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]", gstin):
-        return False
-    state = int(gstin[:2])
-    if state < 1 or state > 38:
-        return False
-    return gstin[14] == _gst_checksum(gstin[:14])
 
 
 def _next_vendor_id() -> int:
@@ -333,30 +310,6 @@ def username_available(username: str = "", shop: str = "") -> dict:
     }
 
 
-def check_gstin(gstin_raw: str) -> dict:
-    raw = _text(gstin_raw)
-    if raw == "":
-        return {"ok": True, "empty": True, "verified": False, "message": ""}
-    gstin = _normalize_gstin(raw)
-    if not _valid_gstin(gstin):
-        return {"ok": False, "empty": False, "verified": False, "gstin": gstin, "message": "Enter a valid 15-character GSTIN."}
-    lookup = _lookup_gstin(gstin)
-    if not lookup["ok"]:
-        return {"ok": False, "empty": False, "verified": False, "gstin": gstin, "message": lookup["message"]}
-    if not lookup["found"]:
-        return {"ok": False, "empty": False, "verified": False, "gstin": gstin, "message": lookup["message"]}
-    details = lookup["details"]
-    active = _text(details.get("status")).lower() == "active"
-    return {
-        "ok": True,
-        "empty": False,
-        "verified": active,
-        "gstin": gstin,
-        "details": details,
-        "message": "GST verified — builds dealer trust." if active else f"This GSTIN is {_text(details.get('status')) or 'inactive'}.",
-    }
-
-
 def hold_google_signup(email: str, firebase_uid: str, display_name: str = "") -> str:
     token = secrets.token_urlsafe(24)
     firestore.client().collection("google_signups").document(token).set(
@@ -438,9 +391,9 @@ def _create_vendor_after_google(body: dict) -> dict:
         if not mobile_done.get("ok"):
             return {"success": False, "message": mobile_done.get("message") or "Enter the OTP sent to your mobile."}
 
-    gst_probe: dict = {"gstin": "", "gst_verified": 0, "gst_details": None}
+    gst_probe: dict = {"id": 0, "shop_name": shop, "state": state, "gstin": "", "gst_verified": 0, "gst_details": None}
     if gstin_raw:
-        gst_error = _apply_gst(gst_probe, gstin_raw)
+        gst_error = apply_gst(gst_probe, gstin_raw)
         if gst_error:
             return {"success": False, "message": gst_error}
 
@@ -448,6 +401,10 @@ def _create_vendor_after_google(body: dict) -> dict:
     held = hold_vendor_keys(vendor_id, username, mobile, email, shop)
     if held:
         return {"success": False, "message": held}
+    if gst_probe.get("gstin"):
+        claimed = claim_gstin(gst_probe.get("gstin"), vendor_id)
+        if claimed == "taken":
+            return {"success": False, "message": "This GSTIN is already used by another dealer account."}
     from subscription import SHOW_VENDOR_PAYMENT
 
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
@@ -474,6 +431,11 @@ def _create_vendor_after_google(body: dict) -> dict:
         "gstin": gst_probe.get("gstin") or "",
         "gst_verified": int(gst_probe.get("gst_verified") or 0),
         "gst_details": gst_probe.get("gst_details"),
+        "gst_status": gst_probe.get("gst_status") or "",
+        "gst_verification_state": gst_probe.get("gst_verification_state") or "",
+        "gst_verified_at": gst_probe.get("gst_verified_at") or "",
+        "gst_match_notes": gst_probe.get("gst_match_notes") or [],
+        "gst_verification_log": gst_probe.get("gst_verification_log") or [],
         "shop_photo": None,
         "admin_warning": "",
         "firebase_uid": _text(signup.get("firebase_uid")),
@@ -606,12 +568,15 @@ def complete_google_profile(vendor_id: int, body: dict) -> dict:
             return {"success": False, "message": mobile_done.get("message") or "Enter the OTP sent to your mobile."}
 
     gst_probe: dict = {
+        "id": int(vendor_id),
+        "shop_name": shop,
+        "state": state,
         "gstin": vendor.get("gstin") or "",
         "gst_verified": int(vendor.get("gst_verified") or 0),
         "gst_details": vendor.get("gst_details"),
     }
     if gstin_raw:
-        gst_error = _apply_gst(gst_probe, gstin_raw)
+        gst_error = apply_gst(gst_probe, gstin_raw)
         if gst_error:
             return {"success": False, "message": gst_error}
 
@@ -634,6 +599,11 @@ def complete_google_profile(vendor_id: int, body: dict) -> dict:
     vendor["gstin"] = gst_probe.get("gstin") or ""
     vendor["gst_verified"] = int(gst_probe.get("gst_verified") or 0)
     vendor["gst_details"] = gst_probe.get("gst_details")
+    vendor["gst_status"] = gst_probe.get("gst_status") or ""
+    vendor["gst_verification_state"] = gst_probe.get("gst_verification_state") or ""
+    vendor["gst_verified_at"] = gst_probe.get("gst_verified_at") or ""
+    vendor["gst_match_notes"] = gst_probe.get("gst_match_notes") or []
+    vendor["gst_verification_log"] = gst_probe.get("gst_verification_log") or []
     from subscription import SHOW_VENDOR_PAYMENT
 
     vendor["profile_complete"] = True
@@ -702,9 +672,9 @@ def register(body: dict) -> dict:
     if _taken("shop_name", shop):
         return {"success": False, "message": "This shop name is already registered."}
 
-    gst_probe: dict = {"gstin": "", "gst_verified": 0, "gst_details": None}
+    gst_probe: dict = {"id": 0, "shop_name": shop, "state": state, "gstin": "", "gst_verified": 0, "gst_details": None}
     if gstin_raw:
-        gst_error = _apply_gst(gst_probe, gstin_raw)
+        gst_error = apply_gst(gst_probe, gstin_raw)
         if gst_error:
             return {"success": False, "message": gst_error}
 
@@ -733,6 +703,10 @@ def register(body: dict) -> dict:
     held = hold_vendor_keys(vendor_id, username, mobile, email, shop)
     if held:
         return {"success": False, "message": held}
+    if gst_probe.get("gstin"):
+        claimed = claim_gstin(gst_probe.get("gstin"), vendor_id)
+        if claimed == "taken":
+            return {"success": False, "message": "This GSTIN is already used by another dealer account."}
     hashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
     from subscription import SHOW_VENDOR_PAYMENT
 
@@ -760,6 +734,11 @@ def register(body: dict) -> dict:
         "gstin": gst_probe.get("gstin") or "",
         "gst_verified": int(gst_probe.get("gst_verified") or 0),
         "gst_details": gst_probe.get("gst_details"),
+        "gst_status": gst_probe.get("gst_status") or "",
+        "gst_verification_state": gst_probe.get("gst_verification_state") or "",
+        "gst_verified_at": gst_probe.get("gst_verified_at") or "",
+        "gst_match_notes": gst_probe.get("gst_match_notes") or [],
+        "gst_verification_log": gst_probe.get("gst_verification_log") or [],
         "shop_photo": None,
         "admin_warning": "",
         "profile_complete": True,
@@ -792,84 +771,6 @@ def _load(vendor_id: int):
     data = doc.to_dict() or {}
     data["_ref"] = doc.reference
     return data
-
-
-def _lookup_gstin(gstin: str):
-    url = "https://razorpay.com/api/gstin/" + urllib.parse.quote(gstin)
-    request = urllib.request.Request(
-        url,
-        headers={
-            "Accept": "application/json, text/plain, */*",
-            "User-Agent": "Mozilla/5.0",
-            "Referer": "https://razorpay.com/gst-number-search/",
-        },
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=20) as response:
-            payload = json.loads(response.read().decode())
-    except Exception:
-        return {"ok": False, "found": False, "message": "GST check is busy. Try again in a minute."}
-    raw = (((payload or {}).get("enrichment_details") or {}).get("online_provider") or {}).get("details")
-    if not isinstance(raw, dict):
-        blob = json.dumps(payload).lower()
-        if "not able to fetch" in blob or "invalid gstin" in blob:
-            return {"ok": True, "found": False, "message": "This GSTIN is not registered."}
-        return {"ok": False, "found": False, "message": "GST check is busy. Try again in a minute."}
-
-    def field(key):
-        value = raw.get(key) or ""
-        if isinstance(value, dict):
-            value = value.get("value") or ""
-        return _text(value)
-
-    details = {
-        "gstin": field("gstin") or gstin,
-        "legal_name": field("legal_name"),
-        "trade_name": field("trade_name"),
-        "status": field("status"),
-        "constitution": field("constitution"),
-        "taxpayer_type": field("tax_payer_type"),
-        "registration_date": field("registration_date"),
-        "state_jurisdiction": field("state_jurisdiction"),
-        "central_jurisdiction": field("central_jurisdiction"),
-        "address": field("primary_address"),
-    }
-    if details["legal_name"] == "" and details["status"] == "":
-        return {"ok": True, "found": False, "message": "This GSTIN is not registered."}
-    return {"ok": True, "found": True, "message": "", "details": details}
-
-
-def _apply_gst(vendor: dict, gstin_raw: str) -> str | None:
-    raw = _text(gstin_raw)
-    if raw == "":
-        vendor["gstin"] = ""
-        vendor["gst_verified"] = 0
-        vendor["gst_details"] = None
-        return None
-    gstin = _normalize_gstin(raw)
-    if not _valid_gstin(gstin):
-        return "Enter a valid 15-character GSTIN."
-    current = _normalize_gstin(_text(vendor.get("gstin")))
-    details = vendor.get("gst_details") if current == gstin and isinstance(vendor.get("gst_details"), dict) else None
-    if not details or not _text(details.get("legal_name")) or not _text(details.get("trade_name")):
-        lookup = _lookup_gstin(gstin)
-        if not lookup["ok"] or not lookup["found"]:
-            return lookup["message"]
-        details = lookup["details"]
-    vendor["gstin"] = gstin
-    vendor["gst_verified"] = 1 if _text(details.get("status")).lower() == "active" else 0
-    vendor["gst_details"] = details
-    return None
-
-
-def _trust_message(vendor: dict) -> str:
-    details = vendor.get("gst_details") if isinstance(vendor.get("gst_details"), dict) else {}
-    status = _text(details.get("status"))
-    if status and status.lower() != "active":
-        return f"This GSTIN is {status}. Details are saved."
-    if gst_on_file(vendor):
-        return "GST details are on file. Your profile now has the verified stamp."
-    return "Saved. Add GST details to get the verified stamp."
 
 
 def _save_vendor(vendor: dict) -> None:
@@ -914,10 +815,7 @@ def profile_update(req, vendor_id: int | None = None) -> dict:
         if email and _taken("email", email, int(vendor_raw)):
             return {"success": False, "message": "This email is already used by another account."}
         vendor["email"] = email
-    if "gstin" in _body(req):
-        error = _apply_gst(vendor, _body(req).get("gstin"))
-        if error:
-            return {"success": False, "message": error}
+    gstin_submitted = "gstin" in _body(req)
     photo = req.files.get("shop_photo") if req.files else None
     if photo and photo.filename:
         url, error = _save_image(photo, "vendors")
@@ -951,8 +849,17 @@ def profile_update(req, vendor_id: int | None = None) -> dict:
     if held:
         return {"success": False, "message": held}
     vendor["shop_name"] = shop
+    if gstin_submitted:
+        error = apply_gst(vendor, _body(req).get("gstin"), force=True)
+        if error:
+            return {"success": False, "message": error}
+    elif vendor.get("gstin") and shop != _text(previous.get("shop_name")):
+        apply_gst(vendor, vendor.get("gstin"), force=True)
     _save_vendor(vendor)
-    return {"success": True, "message": "Profile updated successfully", "vendor": vendor_payload(vendor)}
+    message = "Profile updated successfully"
+    if int(vendor.get("gst_verified") or 0) == 1 and gstin_submitted:
+        message = SUCCESS_MESSAGE
+    return {"success": True, "message": message, "vendor": vendor_payload(vendor)}
 
 
 def shop_trust(req, vendor_id: int | None = None) -> dict:
@@ -962,7 +869,7 @@ def shop_trust(req, vendor_id: int | None = None) -> dict:
     vendor = _load(int(vendor_raw))
     if vendor is None:
         return {"success": False, "message": "Vendor not found"}
-    error = _apply_gst(vendor, _body(req).get("gstin"))
+    error = apply_gst(vendor, _body(req).get("gstin"), force=True)
     if error:
         return {"success": False, "message": error}
     photo = req.files.get("shop_photo") if req.files else None
@@ -973,7 +880,7 @@ def shop_trust(req, vendor_id: int | None = None) -> dict:
         _delete_stored_image(_text(vendor.get("shop_photo")))
         vendor["shop_photo"] = url
     _save_vendor(vendor)
-    return {"success": True, "message": _trust_message(vendor), "vendor": vendor_payload(vendor)}
+    return {"success": True, "message": public_message(vendor), "vendor": vendor_payload(vendor)}
 
 
 def delete_account(body: dict) -> tuple[dict, int]:

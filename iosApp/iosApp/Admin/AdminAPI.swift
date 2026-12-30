@@ -329,7 +329,12 @@ final class AdminAPI {
 
     func gstQueue() async throws -> [AdminDealer] {
         let root = try await send(path: "gst")
-        return AdminJSON.array(root["pending"]).map(AdminDealer.parse)
+        let unresolved = AdminJSON.array(root["unresolved"]).isEmpty
+            ? AdminJSON.array(root["pending"])
+            : AdminJSON.array(root["unresolved"])
+        let invalid = AdminJSON.array(root["invalid"])
+        let verified = AdminJSON.array(root["verified"])
+        return (unresolved + invalid + verified).map(AdminDealer.parse)
     }
 
     func auditLog() async throws -> [AdminRecordItem] {

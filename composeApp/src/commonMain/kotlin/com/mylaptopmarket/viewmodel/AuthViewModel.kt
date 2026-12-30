@@ -290,7 +290,7 @@ class AuthViewModel(private val repository: ApiAuthRepository) : ViewModel() {
         }
     }
 
-    fun checkGst(gstin: String) {
+    fun checkGst(gstin: String, shopName: String = "", state: String = "", vendorId: Int = 0) {
         gstJob?.cancel()
         val trimmed = gstin.trim()
         if (trimmed.isEmpty()) {
@@ -305,7 +305,7 @@ class AuthViewModel(private val repository: ApiAuthRepository) : ViewModel() {
         }
         gstJob = viewModelScope.launch {
             delay(400)
-            repository.gstCheck(trimmed)
+            repository.gstCheck(trimmed, shopName, state, vendorId)
                 .onSuccess { _gstStatus.value = it }
                 .onFailure {
                     _gstStatus.value = GstCheckResult(

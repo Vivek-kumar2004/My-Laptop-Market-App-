@@ -11,6 +11,7 @@ struct AdminDealer: Identifiable, Hashable {
     var state: String
     var gstin: String
     var gstVerified: Bool
+    var gstVerificationState: String
     var logoUrl: String
     var status: Int
     var applicationStatus: String
@@ -42,7 +43,13 @@ struct AdminDealer: Identifiable, Hashable {
     }
 
     var verificationLabel: String {
-        gstVerified ? "GST verified" : "GST not verified"
+        if gstVerified { return "GST verified" }
+        switch gstVerificationState {
+        case "invalid": return "GST invalid"
+        case "needs_review": return "GST needs review"
+        case "unavailable": return "GST verification unavailable"
+        default: return "GST not verified"
+        }
     }
 
     var accountLabel: String {
@@ -63,6 +70,7 @@ struct AdminDealer: Identifiable, Hashable {
             state: AdminJSON.string(row["state"]),
             gstin: AdminJSON.string(row["gstin"]),
             gstVerified: AdminJSON.bool(row["gst_verified"]),
+            gstVerificationState: AdminJSON.string(row["gst_verification_state"]),
             logoUrl: AdminJSON.string(row["logo_url"]).isEmpty ? AdminJSON.string(row["logo"]) : AdminJSON.string(row["logo_url"]),
             status: AdminJSON.int(row["status"]),
             applicationStatus: AdminJSON.string(row["application_status"]),

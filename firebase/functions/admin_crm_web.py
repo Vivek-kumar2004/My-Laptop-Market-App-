@@ -338,18 +338,36 @@ def gst_page(req) -> Response:
     guest = _need(req)
     if guest is not None:
         return guest
+    notice = ""
+    if req.method == "POST":
+        from gst_verify import run_batch_from_firestore
+        from admin_data import invalidate
+
+        summary = run_batch_from_firestore(retries_only=False, limit=40)
+        invalidate()
+        notice = f'<div class="card">{_e(summary.get("message") or "Verification run complete.")}</div>'
     rows = [row for row in filter_dealers({}) if row["gstin"]]
-    pending = [row for row in rows if not row["gst_verified"]]
-    verified = [row for row in rows if row["gst_verified"]]
+    def _state(row):
+        return (row.get("gst_verification_state") or ("verified" if row.get("gst_verified") else "")).strip()
+    verified = [row for row in rows if row["gst_verified"] or _state(row) == "verified"]
+    invalid = [row for row in rows if _state(row) == "invalid"]
+    review = [row for row in rows if _state(row) == "needs_review"]
+    unavailable = [row for row in rows if _state(row) == "unavailable"]
+    pending = [row for row in rows if row not in verified and row not in invalid and row not in review and row not in unavailable]
     def table(items):
         body = "".join(
-            f'<tr><td><a href="/api/admin/dealers/{row["id"]}">{_e(row["shop_name"])}</a></td><td>{_e(row["gstin"])}</td><td>{_e(row["location"])}</td><td><a class="btn" href="/api/admin/official?dealer={row["id"]}">Message</a></td></tr>'
+            f'<tr><td><a href="/api/admin/dealers/{row["id"]}">{_e(row["shop_name"])}</a></td><td>{_e(row["gstin"])}</td><td>{_e(row.get("gst_verification_state") or ("verified" if row.get("gst_verified") else "unresolved"))}</td><td>{_e(row["location"])}</td><td><a class="btn" href="/api/admin/official?dealer={row["id"]}">Message</a></td></tr>'
             for row in items
-        ) or '<tr><td colspan="4">None</td></tr>'
-        return f'<div class="card table-card"><table class="admin-table"><thead><tr><th>Dealer</th><th>GSTIN</th><th>City</th><th></th></tr></thead><tbody>{body}</tbody></table></div>'
+        ) or '<tr><td colspan="5">None</td></tr>'
+        return f'<div class="card table-card"><table class="admin-table"><thead><tr><th>Dealer</th><th>GSTIN</th><th>Status</th><th>City</th><th></th></tr></thead><tbody>{body}</tbody></table></div>'
     body = f"""
-<div class="page-head"><div><h1>GST Verification</h1><p>{len(pending)} pending · {len(verified)} verified</p></div></div>
+{notice}
+<div class="page-head"><div><h1>GST Verification</h1><p>{len(verified)} verified · {len(invalid)} invalid · {len(review)+len(unavailable)+len(pending)} unresolved</p></div>
+<form method="post" action="/admin/gst"><button class="btn" type="submit">Run automatic verification</button></form></div>
+<h3>Needs review</h3>{table(review)}
+<h3>Verification unavailable</h3>{table(unavailable)}
 <h3>Pending</h3>{table(pending)}
+<h3>Invalid</h3>{table(invalid)}
 <h3>Verified</h3>{table(verified)}
 """
     return admin_page("GST Verification", body, "gst")

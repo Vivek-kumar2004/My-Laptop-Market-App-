@@ -174,7 +174,14 @@ def complete_profile(dealer_id: int) -> tuple[dict, int]:
         "gst_documents": vendor.get("gst_documents") or vendor.get("verification_documents") or [],
         "gst_verified_at": _shown(vendor.get("gst_verified_at")),
         "gst_rejection_reason": _shown(vendor.get("gst_rejection_reason") or vendor.get("rejection_reason")),
-        "gst_pending": bool(_text(vendor.get("gstin")) and _int(vendor.get("gst_verified")) != 1),
+        "gst_verification_state": _shown(vendor.get("gst_verification_state")),
+        "gst_match_notes": vendor.get("gst_match_notes") or [],
+        "gst_verification_log": vendor.get("gst_verification_log") or [],
+        "gst_pending": bool(
+            _text(vendor.get("gstin"))
+            and _int(vendor.get("gst_verified")) != 1
+            and _text(vendor.get("gst_verification_state")) in {"", "needs_review", "unavailable"}
+        ),
         "created_at": _shown(vendor.get("created_at")),
         "created_label": ist_label(vendor.get("created_at")) if vendor.get("created_at") else "Not recorded",
         "last_login": _shown(vendor.get("last_login") or vendor.get("last_seen")),
@@ -346,17 +353,28 @@ def update_profile(dealer_id: int, body: dict, admin: dict | None) -> tuple[dict
             updates["shop_photo_url"] = value
     gst_changed = "gstin" in updates and updates["gstin"] != _text(vendor.get("gstin"))
     if gst_changed:
-        updates["gst_verified"] = 0
-        updates["gst_verified_at"] = ""
-        if updates["gstin"]:
-            from accounts import check_gstin
+        from gst_verify import apply_gst
 
-            result = check_gstin(updates["gstin"])
-            updates["gst_details"] = result.get("details") or {}
-            updates["gst_status"] = _text((result.get("details") or {}).get("status"))
-            if result.get("verified"):
-                updates["gst_verified"] = 1
-                updates["gst_verified_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        merged = dict(vendor)
+        merged.update(updates)
+        error = apply_gst(merged, updates.get("gstin") or "", force=True)
+        if error:
+            return {"success": False, "message": error}, 422
+        for key in (
+            "gstin",
+            "gst_verified",
+            "gst_verified_at",
+            "gst_details",
+            "gst_status",
+            "gst_verification_state",
+            "gst_match_notes",
+            "gst_verification_log",
+            "gst_retry_at",
+            "gst_retry_count",
+            "gst_last_checked_at",
+        ):
+            if key in merged:
+                updates[key] = merged.get(key)
     vendor["_ref"].set(updates, merge=True)
     invalidate()
     notified = False
@@ -438,39 +456,66 @@ def gst_action(dealer_id: int, action: str, body: dict, admin: dict | None) -> t
         return {"success": False, "message": "Dealer not found."}, 404
     gstin = _text(body.get("gstin") or vendor.get("gstin"))
     if action == "recheck":
-        from accounts import check_gstin
+        from gst_verify import apply_gst, public_message
 
-        result = check_gstin(gstin)
-        updates = {"gstin": gstin, "gst_details": result.get("details") or {}, "gst_status": _text((result.get("details") or {}).get("status"))}
-        if result.get("verified"):
-            updates["gst_verified"] = 1
-            updates["gst_verified_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-        else:
-            updates["gst_verified"] = 0
-        vendor["_ref"].set(updates, merge=True)
-        audit(admin, "gst_recheck", "dealer", dealer_id, {"verified": bool(result.get("verified")), "message": result.get("message")})
+        error = apply_gst(vendor, gstin, force=True)
+        if error:
+            return {"success": False, "message": error}, 422
+        vendor["_ref"].set({key: vendor.get(key) for key in vendor if key != "_ref"}, merge=True)
+        audit(
+            admin,
+            "gst_recheck",
+            "dealer",
+            dealer_id,
+            {"verified": int(vendor.get("gst_verified") or 0) == 1, "state": vendor.get("gst_verification_state")},
+        )
         invalidate()
-        return {"success": True, "message": result.get("message") or "GST rechecked.", "verified": bool(result.get("verified"))}, 200
+        return {
+            "success": True,
+            "message": public_message(vendor),
+            "verified": int(vendor.get("gst_verified") or 0) == 1,
+            "verification_state": vendor.get("gst_verification_state") or "",
+        }, 200
     if action == "approve":
-        from accounts import check_gstin
+        from gst_verify import apply_gst, classify
 
-        result = check_gstin(gstin)
-        if not result.get("verified"):
-            vendor["_ref"].set({"gst_verified": 0, "gst_details": result.get("details") or {}}, merge=True)
+        error = apply_gst(vendor, gstin, force=True)
+        if error:
+            return {"success": False, "message": error}, 422
+        if int(vendor.get("gst_verified") or 0) == 1:
+            vendor["_ref"].set({key: vendor.get(key) for key in vendor if key != "_ref"}, merge=True)
+            audit(admin, "gst_approve", "dealer", dealer_id, {"gstin": gstin, "auto": True})
+            invalidate()
+            return {"success": True, "message": "GST verification approved after successful validation."}, 200
+        result = classify(gstin, _text(vendor.get("shop_name")), _text(vendor.get("state")), _text(vendor.get("contact_person")))
+        status = _text((result.get("details") or {}).get("status")).lower()
+        if result.get("state") == "unavailable":
+            return {"success": False, "message": result.get("message") or "GST verification is temporarily unavailable."}, 422
+        if status != "active":
+            vendor["_ref"].set(
+                {
+                    "gst_verified": 0,
+                    "gst_details": result.get("details") or {},
+                    "gst_verification_state": "invalid",
+                },
+                merge=True,
+            )
             return {"success": False, "message": result.get("message") or "GST validation did not succeed. The verified badge was not issued."}, 422
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         vendor["_ref"].set(
             {
                 "gstin": gstin,
                 "gst_verified": 1,
-                "gst_verified_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+                "gst_verified_at": now,
                 "gst_details": result.get("details") or {},
+                "gst_verification_state": "verified",
                 "gst_rejection_reason": "",
             },
             merge=True,
         )
-        audit(admin, "gst_approve", "dealer", dealer_id, {"gstin": gstin})
+        audit(admin, "gst_approve_exception", "dealer", dealer_id, {"gstin": gstin, "notes": result.get("match_notes")})
         invalidate()
-        return {"success": True, "message": "GST verification approved after successful validation."}, 200
+        return {"success": True, "message": "Exception reviewed. GST verification approved after an active registry check."}, 200
     if action == "reject":
         reason = _text(body.get("reason"))
         if not reason:

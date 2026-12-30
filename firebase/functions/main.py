@@ -364,7 +364,7 @@ def api(req: Request) -> Response:
         from admin_crm_web import search_json
 
         return search_json(req)
-    if req.method == "GET" and path == "/admin/gst":
+    if req.method in {"GET", "POST"} and path == "/admin/gst":
         from admin_crm_web import gst_page
 
         return gst_page(req)
@@ -913,7 +913,15 @@ def api(req: Request) -> Response:
     if req.method in {"GET", "POST"} and path in {"/vendor/gst-check", "/api/vendor/gst-check"}:
         body = req.get_json(silent=True) or {}
         gstin = req.args.get("gstin") or body.get("gstin") or ""
-        return _json(check_gstin(gstin))
+        shop = req.args.get("shop_name") or body.get("shop_name") or body.get("shop") or ""
+        state = req.args.get("state") or body.get("state") or ""
+        contact = req.args.get("contact_person") or body.get("contact_person") or ""
+        vendor_raw = req.args.get("vendor_id") or body.get("vendor_id") or 0
+        try:
+            vendor_id = int(vendor_raw or 0)
+        except (TypeError, ValueError):
+            vendor_id = 0
+        return _json(check_gstin(gstin, shop, state, contact, vendor_id=vendor_id))
 
     if req.method == "POST" and path == "/api/vendor/profile":
         return _json(profile_update(req))
@@ -1047,6 +1055,19 @@ def api(req: Request) -> Response:
 
         body = req.get_json(silent=True) or {}
         return _json(process_campaign_jobs(str(body.get("campaign_id") or "")))
+
+    if req.method == "POST" and path == "/api/internal/gst-verify":
+        if not _scheduler_ok(req):
+            return _json({"success": False, "message": "Scheduler authentication required."}, 401)
+        from gst_verify import run_batch_from_firestore
+
+        body = req.get_json(silent=True) or {}
+        return _json(
+            run_batch_from_firestore(
+                retries_only=bool(body.get("retries_only", True)),
+                limit=int(body.get("limit") or 40),
+            )
+        )
 
     if req.method == "POST" and path == "/api/internal/engagement-reminders":
         if not _scheduler_ok(req):
@@ -1187,6 +1208,17 @@ def api(req: Request) -> Response:
         from admin_mobile import gst_queue
 
         return _json(gst_queue())
+
+    if req.method == "POST" and path == "/api/admin/gst/batch":
+        from gst_verify import run_batch_from_firestore
+
+        body = req.get_json(silent=True) or {}
+        return _json(
+            run_batch_from_firestore(
+                retries_only=bool(body.get("retries_only")),
+                limit=int(body.get("limit") or 40),
+            )
+        )
 
     if req.method == "GET" and path == "/api/admin/audit":
         from admin_mobile import audit_payload

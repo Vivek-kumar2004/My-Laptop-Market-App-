@@ -231,14 +231,16 @@ fun AdminDealerProfileScreen(
                         item { Info("GSTIN", row.gstin) }
                         item { Info("Legal business name", row.gstLegalName) }
                         item { Info("GST status", row.gstStatus) }
-                        item { Info("Verification", if (row.gstVerified) "GST verified" else "GST unverified") }
+                        item { Info("Verification", if (row.gstVerified) "GST verified" else row.gstVerificationState.ifBlank { "GST unverified" }) }
                         item { Info("Verification date", row.gstVerifiedAt) }
                         item { Info("Rejection reason", row.gstRejectionReason) }
                         item { Info("Pending verification", if (row.gstPending) "Pending" else "Not pending") }
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { scope.launch { repository.dealerGstAction(dealerId, "recheck", row.raw["gstin"].orEmpty()).onSuccess { notice = it; load() }.onFailure { error = it.message ?: "" } } }) { Text("Recheck GST") }
-                                Button(onClick = { scope.launch { repository.dealerGstAction(dealerId, "approve", row.raw["gstin"].orEmpty()).onSuccess { notice = it; load() }.onFailure { error = it.message ?: "" } } }) { Text("Approve GST verification") }
+                                if (!row.gstVerified && row.gstVerificationState == "needs_review") {
+                                    Button(onClick = { scope.launch { repository.dealerGstAction(dealerId, "approve", row.raw["gstin"].orEmpty()).onSuccess { notice = it; load() }.onFailure { error = it.message ?: "" } } }) { Text("Review exception and approve") }
+                                }
                                 Button(onClick = { action = "gst_reject" }) { Text("Reject GST verification") }
                                 Button(onClick = { scope.launch { repository.dealerGstAction(dealerId, "revoke").onSuccess { notice = it; load() }.onFailure { error = it.message ?: "" } } }) { Text("Revoke GST verification") }
                                 Button(onClick = { action = "gst_docs" }) { Text("Request updated documents") }
