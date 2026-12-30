@@ -346,6 +346,10 @@ export function ProductModal({
   const estimate = product.price * quantity;
   const saving = product.mrp * quantity - estimate;
 
+  const goToLogin = () => {
+    window.location.assign(loginUrl);
+  };
+
   return (
     <div className="fixed inset-0 z-[120] flex items-start justify-center overflow-y-auto px-3 py-4 sm:px-5 sm:py-8">
       <button className="fixed inset-0 cursor-default bg-navy/60 backdrop-blur-[7px]" onClick={onClose} aria-label="Close product" />
@@ -419,7 +423,7 @@ export function ProductModal({
                   </p>
                 </div>
                 <a
-                  href={product.detailUrl || "https://mylaptopmarket.com/products.html"}
+                  href={authenticated ? product.detailUrl || "https://mylaptopmarket.com/products.html" : loginUrl}
                   className="flex items-center gap-1 rounded-full border border-line px-2.5 py-1.5 text-[9.5px] font-bold text-navy transition hover:border-brand/30 hover:text-brand"
                 >
                   Full listing <Icon name="arrow-up-right" size={10} />
@@ -459,10 +463,16 @@ export function ProductModal({
                   ) : null}
                 </div>
                 <div className="mt-4 flex w-full flex-col gap-2">
-                  <a href={`https://wa.me/919718199976?text=${encodeURIComponent(`Hi, I'm interested in ${quantity} × ${product.name} listed on My Laptop Market.`)}`} target="_blank" rel="noreferrer" className="btn btn-primary h-10 min-h-0 text-[11.5px]">
-                    <Icon name="whatsapp" size={14} /> Continue on WhatsApp
-                  </a>
-                  <button onClick={onClose} className="btn btn-ghost h-9 min-h-0 text-[11px]">Keep browsing</button>
+                  {authenticated ? (
+                    <button onClick={onClose} className="btn btn-primary h-10 min-h-0 text-[11.5px]">Keep browsing</button>
+                  ) : (
+                    <a href={loginUrl} className="btn btn-primary h-10 min-h-0 text-[11.5px]">
+                      Login to continue <Icon name="arrow-right" size={14} className="arrow" />
+                    </a>
+                  )}
+                  {authenticated ? null : (
+                    <button onClick={onClose} className="btn btn-ghost h-9 min-h-0 text-[11px]">Keep browsing</button>
+                  )}
                 </div>
               </div>
             ) : (
@@ -531,6 +541,10 @@ export function ProductModal({
                 <form
                   onSubmit={(event) => {
                     event.preventDefault();
+                    if (!authenticated) {
+                      goToLogin();
+                      return;
+                    }
                     setSubmitted(true);
                   }}
                   className="mt-3 space-y-2.5"
@@ -556,10 +570,20 @@ export function ProductModal({
                 </form>
 
                 <div className="mt-3 flex gap-2">
-                  <a href="tel:+919718199976" className="btn btn-ghost h-9 min-h-0 flex-1 px-2 text-[10.5px]">
+                  <a href={authenticated ? "tel:+919718199976" : loginUrl} className="btn btn-ghost h-9 min-h-0 flex-1 px-2 text-[10.5px]">
                     <Icon name="phone" size={12} /> Call vendor
                   </a>
-                  <button onClick={() => { onClose(); onRequirement(); }} className="btn btn-ghost h-9 min-h-0 flex-1 px-2 text-[10.5px]">
+                  <button
+                    onClick={() => {
+                      if (!authenticated) {
+                        goToLogin();
+                        return;
+                      }
+                      onClose();
+                      onRequirement();
+                    }}
+                    className="btn btn-ghost h-9 min-h-0 flex-1 px-2 text-[10.5px]"
+                  >
                     <Icon name="package" size={12} /> Similar need
                   </button>
                 </div>
