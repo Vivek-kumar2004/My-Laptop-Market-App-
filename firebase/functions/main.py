@@ -1012,6 +1012,13 @@ def api(req: Request) -> Response:
         payload, status = admin_login(body.get("username"), body.get("password"))
         return _json(payload, status)
 
+    if req.method == "POST" and path == "/api/admin/refresh":
+        from admin_api import refresh_session
+
+        body = req.get_json(silent=True) or {}
+        payload, status = refresh_session(str(body.get("refresh_token") or ""))
+        return _json(payload, status)
+
     if req.method == "POST" and path == "/api/vendor/admin-access":
         from admin_access import vendor_admin_access
 
@@ -1244,16 +1251,9 @@ def api(req: Request) -> Response:
         return _json(payload, status)
 
     if req.method == "POST" and path == "/api/admin/logout":
-        token = ""
-        header = req.headers.get("Authorization") or ""
-        if header.lower().startswith("bearer "):
-            token = header[7:].strip()
-        token = token or (req.headers.get("X-Admin-Token") or "")
-        if token:
-            from firebase_admin import firestore
+        from admin_api import logout_session
 
-            firestore.client().collection("admin_tokens").document(token).delete()
-        return _json({"success": True})
+        return _json(logout_session(req))
 
     if req.method == "GET" and path == "/api/admin/dashboard":
         return _json(dashboard())

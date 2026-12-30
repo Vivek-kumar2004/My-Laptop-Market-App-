@@ -22,15 +22,18 @@ final class AdminAppModel: ObservableObject {
 
     init() {
         session = AdminSessionStore.shared.load()
-        isLocked = session != nil && AdminFaceIDSettings.isEnabled
+        isLocked = session != nil
     }
 
     func signedIn(_ session: AdminSession) {
         AdminSessionStore.shared.save(session)
         self.session = session
         isLocked = false
-        if AdminBiometricAuth.isAvailable && !AdminFaceIDSettings.isEnabled && !AdminFaceIDSettings.hasOffered {
-            offerFaceID = true
+        if AdminBiometricAuth.isAvailable {
+            AdminFaceIDSettings.isEnabled = true
+            AdminFaceIDSettings.hasOffered = true
+        } else if !AdminFaceIDSettings.hasOffered {
+            offerFaceID = false
         }
     }
 
@@ -76,9 +79,14 @@ final class AdminAppModel: ObservableObject {
                 isLocked = true
             }
             self.backgroundedAt = nil
-            if let current = session, current.isExpired {
-                handleUnauthorized()
-            } else if session != nil, AdminSessionStore.shared.load() == nil {
+            if let stored = AdminSessionStore.shared.load() {
+                session = stored
+                if stored.isExpired {
+                    handleUnauthorized()
+                } else {
+                    Task { await restoreSessionIfNeeded() }
+                }
+            } else if session != nil, AdminSessionStore.shared.load() == nil, AdminKeychainStore.shared.load() == nil {
                 handleUnauthorized()
             }
         default:
@@ -87,13 +95,32 @@ final class AdminAppModel: ObservableObject {
     }
 
     func confirmSensitiveAction(reason: String) async -> Bool {
-        if AdminFaceIDSettings.isEnabled && AdminBiometricAuth.isAvailable {
+        if AdminBiometricAuth.isAvailable {
             return await AdminBiometricAuth.authenticate(reason: reason)
         }
         return true
     }
 
+    func restoreSessionIfNeeded() async {
+        guard session != nil else { return }
+        guard let stored = AdminSessionStore.shared.load() else { return }
+        if stored.isExpired {
+            handleUnauthorized()
+            return
+        }
+        guard stored.accessTokenNeedsRefresh else { return }
+        do {
+            session = try await AdminAPI.shared.refreshSession()
+        } catch AdminAPIError.unauthorized {
+            handleUnauthorized()
+        } catch {
+            return
+        }
+    }
+
     func signOut() {
+        let current = session ?? AdminSessionStore.shared.load()
+        Task { await AdminAPI.shared.logout(current) }
         AdminSessionStore.shared.clear()
         session = nil
         isLocked = false

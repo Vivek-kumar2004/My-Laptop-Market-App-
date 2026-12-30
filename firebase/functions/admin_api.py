@@ -1,4 +1,6 @@
+import hashlib
 import secrets
+import time
 from datetime import date, timedelta
 
 import bcrypt
@@ -22,6 +24,114 @@ def _token(req) -> str:
     return _text(extra)
 
 
+ACCESS_TTL_SECONDS = 12 * 60 * 60
+REFRESH_TTL_SECONDS = 90 * 24 * 60 * 60
+
+
+def _now() -> float:
+    return time.time()
+
+
+def _hash_refresh(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _expired(row: dict) -> bool:
+    expires_at = row.get("expires_at")
+    if expires_at in (None, "", 0):
+        return False
+    try:
+        return float(expires_at) <= _now()
+    except (TypeError, ValueError):
+        return False
+
+
+def _admin_record(admin_id: int, username: str = "") -> dict | None:
+    if admin_id > 0:
+        snap = firestore.client().collection("admins").document(str(admin_id)).get()
+        if snap.exists:
+            row = snap.to_dict() or {}
+            row["id"] = int(row.get("id") or admin_id)
+            return row
+    if username:
+        for doc in firestore.client().collection("admins").where("username", "==", username).limit(1).stream():
+            row = doc.to_dict() or {}
+            row["id"] = int(row.get("id") or admin_id or 0)
+            return row
+    return None
+
+
+def _admin_allowed(row: dict | None) -> bool:
+    if not row:
+        return False
+    status = _text(row.get("status")).lower()
+    if status in {"disabled", "revoked", "inactive", "blocked", "0"}:
+        return False
+    if row.get("active") is False or row.get("disabled") is True:
+        return False
+    return True
+
+
+def _session_payload(admin: dict, access_token: str, refresh_token: str, session_id: str) -> dict:
+    admin_id = int(admin.get("id") or admin.get("admin_id") or 0)
+    username = _text(admin.get("username"))
+    return {
+        "success": True,
+        "token": access_token,
+        "refresh_token": refresh_token,
+        "token_type": "Bearer",
+        "expires_in": ACCESS_TTL_SECONDS,
+        "refresh_expires_in": REFRESH_TTL_SECONDS,
+        "session_id": session_id,
+        "admin": {"id": admin_id, "username": username},
+    }
+
+
+def _issue_session(admin: dict, session_id: str = "") -> dict:
+    admin_id = int(admin.get("id") or admin.get("admin_id") or 0)
+    username = _text(admin.get("username"))
+    session_id = session_id or secrets.token_urlsafe(18)
+    access_token = secrets.token_urlsafe(32)
+    refresh_token = secrets.token_urlsafe(48)
+    now = _now()
+    firestore.client().collection("admin_tokens").document(access_token).set(
+        {
+            "admin_id": admin_id,
+            "username": username,
+            "session_id": session_id,
+            "kind": "access",
+            "created_at": now,
+            "expires_at": now + ACCESS_TTL_SECONDS,
+        }
+    )
+    firestore.client().collection("admin_refresh_tokens").document(_hash_refresh(refresh_token)).set(
+        {
+            "admin_id": admin_id,
+            "username": username,
+            "session_id": session_id,
+            "created_at": now,
+            "expires_at": now + REFRESH_TTL_SECONDS,
+            "rotated": False,
+        }
+    )
+    return _session_payload({"id": admin_id, "username": username}, access_token, refresh_token, session_id)
+
+
+def revoke_session(session_id: str = "", access_token: str = "") -> None:
+    client = firestore.client()
+    if access_token:
+        snap = client.collection("admin_tokens").document(access_token).get()
+        if snap.exists:
+            session_id = session_id or _text((snap.to_dict() or {}).get("session_id"))
+            snap.reference.delete()
+    if not session_id:
+        return
+    for doc in client.collection("admin_tokens").where("session_id", "==", session_id).stream():
+        doc.reference.delete()
+    for doc in client.collection("admin_refresh_tokens").where("session_id", "==", session_id).stream():
+        doc.reference.delete()
+
+
 def current_admin(req):
     token = _token(req)
     if token == "":
@@ -29,7 +139,14 @@ def current_admin(req):
     doc = firestore.client().collection("admin_tokens").document(token).get()
     if not doc.exists:
         return None
-    return doc.to_dict() or {}
+    row = doc.to_dict() or {}
+    if _expired(row):
+        return None
+    admin_id = int(row.get("admin_id") or 0)
+    if not _admin_allowed(_admin_record(admin_id, _text(row.get("username")))):
+        revoke_session(_text(row.get("session_id")), token)
+        return None
+    return row
 
 
 def login(username: str, password: str) -> tuple[dict, int]:
@@ -44,15 +161,50 @@ def login(username: str, password: str) -> tuple[dict, int]:
         break
     if admin is None or not _password_matches(password, _text(admin.get("pwd"))):
         return {"success": False, "message": "Invalid username or password."}, 200
-    token = secrets.token_urlsafe(32)
-    firestore.client().collection("admin_tokens").document(token).set(
-        {"admin_id": int(admin.get("id") or 0), "username": admin.get("username") or username}
-    )
-    return {
-        "success": True,
-        "token": token,
-        "admin": {"id": int(admin.get("id") or 0), "username": admin.get("username") or username},
-    }, 200
+    if not _admin_allowed(admin):
+        return {"success": False, "message": "This administrator account is no longer active."}, 403
+    return _issue_session(admin), 200
+
+
+def refresh_session(refresh_token: str) -> tuple[dict, int]:
+    refresh_token = _text(refresh_token)
+    if refresh_token == "":
+        return {"success": False, "message": "Refresh token is required."}, 422
+    ref = firestore.client().collection("admin_refresh_tokens").document(_hash_refresh(refresh_token))
+    snap = ref.get()
+    if not snap.exists:
+        return {"success": False, "message": "Administrator session expired. Sign in again."}, 401
+    row = snap.to_dict() or {}
+    session_id = _text(row.get("session_id"))
+    if row.get("rotated") or _expired(row):
+        revoke_session(session_id)
+        return {"success": False, "message": "Administrator session expired. Sign in again."}, 401
+    admin = _admin_record(int(row.get("admin_id") or 0), _text(row.get("username")))
+    if not _admin_allowed(admin):
+        revoke_session(session_id)
+        return {"success": False, "message": "This administrator account is no longer active."}, 401
+    ref.set({"rotated": True, "rotated_at": _now()}, merge=True)
+    payload = _issue_session(admin or row, session_id=session_id)
+    ref.delete()
+    for doc in firestore.client().collection("admin_tokens").where("session_id", "==", session_id).stream():
+        if doc.id != payload["token"]:
+            doc.reference.delete()
+    return payload, 200
+
+
+def logout_session(req) -> dict:
+    token = _token(req)
+    body = {}
+    if hasattr(req, "get_json"):
+        body = req.get_json(silent=True) or {}
+    refresh_token = _text(body.get("refresh_token"))
+    session_id = ""
+    if refresh_token:
+        snap = firestore.client().collection("admin_refresh_tokens").document(_hash_refresh(refresh_token)).get()
+        if snap.exists:
+            session_id = _text((snap.to_dict() or {}).get("session_id"))
+    revoke_session(session_id, token)
+    return {"success": True}
 
 
 def _guard(req):

@@ -27,6 +27,7 @@ struct AdminRootView: View {
         }
         .task {
             model.offerFaceIDIfNeeded()
+            await model.restoreSessionIfNeeded()
         }
         .onReceive(NotificationCenter.default.publisher(for: .adminPushOpen)) { note in
             let type = note.userInfo?["type"] as? String ?? ""

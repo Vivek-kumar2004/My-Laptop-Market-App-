@@ -22,7 +22,7 @@ struct AdminSecurityView: View {
                 Text("The administrator session is stored in the iPhone Keychain. Passwords are never saved.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Text("MLM Admin locks after five minutes in the background.")
+                Text("MLM Admin stays signed in for up to 90 days, asks for \(AdminBiometricAuth.biometryName) at launch, and locks after five minutes in the background.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

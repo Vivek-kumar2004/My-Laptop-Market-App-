@@ -5,13 +5,48 @@ struct AdminSession: Codable, Equatable {
     var username: String
     var token: String
     var savedAt: Int64
+    var refreshToken: String
+    var accessExpiresAt: Int64
+    var sessionExpiresAt: Int64
+    var sessionId: String
 
-    static let ttlMilliseconds: Int64 = 12 * 60 * 60 * 1000
+    static let persistentMilliseconds: Int64 = 90 * 24 * 60 * 60 * 1000
+    static let accessRefreshLeewayMilliseconds: Int64 = 60 * 1000
+
+    init(
+        id: Int,
+        username: String,
+        token: String,
+        savedAt: Int64,
+        refreshToken: String = "",
+        accessExpiresAt: Int64 = 0,
+        sessionExpiresAt: Int64 = 0,
+        sessionId: String = ""
+    ) {
+        self.id = id
+        self.username = username
+        self.token = token
+        self.savedAt = savedAt
+        self.refreshToken = refreshToken
+        self.accessExpiresAt = accessExpiresAt
+        self.sessionExpiresAt = sessionExpiresAt
+        self.sessionId = sessionId
+    }
 
     var isExpired: Bool {
-        guard savedAt > 0 else { return false }
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
-        return now - savedAt > Self.ttlMilliseconds
+        let deadline = sessionExpiresAt > 0 ? sessionExpiresAt : (savedAt > 0 ? savedAt + Self.persistentMilliseconds : 0)
+        guard deadline > 0 else { return false }
+        return Self.nowMilliseconds > deadline
+    }
+
+    var accessTokenNeedsRefresh: Bool {
+        guard !refreshToken.isEmpty else { return false }
+        if accessExpiresAt <= 0 { return false }
+        return Self.nowMilliseconds + Self.accessRefreshLeewayMilliseconds >= accessExpiresAt
+    }
+
+    static var nowMilliseconds: Int64 {
+        Int64(Date().timeIntervalSince1970 * 1000)
     }
 }
 
@@ -32,7 +67,10 @@ final class AdminSessionStore {
     func save(_ session: AdminSession) {
         var stamped = session
         if stamped.savedAt <= 0 {
-            stamped.savedAt = Int64(Date().timeIntervalSince1970 * 1000)
+            stamped.savedAt = AdminSession.nowMilliseconds
+        }
+        if stamped.sessionExpiresAt <= 0 {
+            stamped.sessionExpiresAt = stamped.savedAt + AdminSession.persistentMilliseconds
         }
         guard let data = try? JSONEncoder().encode(stamped) else { return }
         AdminKeychainStore.shared.save(data)
@@ -70,9 +108,6 @@ final class AdminSessionStore {
     }
 
     private func decode(_ data: Data) -> AdminSession? {
-        if let decoded = try? JSONDecoder().decode(AdminSession.self, from: data) {
-            return decoded
-        }
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         let token = AdminJSON.string(object["token"])
         guard !token.isEmpty else { return nil }
@@ -80,7 +115,11 @@ final class AdminSessionStore {
             id: AdminJSON.int(object["id"]),
             username: AdminJSON.string(object["username"]),
             token: token,
-            savedAt: Int64(AdminJSON.int(object["savedAt"]))
+            savedAt: Int64(AdminJSON.int(object["savedAt"])),
+            refreshToken: AdminJSON.string(object["refreshToken"]),
+            accessExpiresAt: Int64(AdminJSON.int(object["accessExpiresAt"])),
+            sessionExpiresAt: Int64(AdminJSON.int(object["sessionExpiresAt"])),
+            sessionId: AdminJSON.string(object["sessionId"])
         )
     }
 }

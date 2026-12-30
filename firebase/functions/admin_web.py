@@ -59,6 +59,14 @@ def admin_session(req) -> dict | None:
     data = doc.to_dict() or {}
     if not data.get("admin_id"):
         return None
+    expires_at = data.get("expires_at")
+    if expires_at not in (None, "", 0):
+        try:
+            if float(expires_at) <= time.time():
+                _SESSION_CACHE.pop(token, None)
+                return None
+        except (TypeError, ValueError):
+            pass
     data["_token"] = token
     _SESSION_CACHE[token] = (time.time(), dict(data))
     return data

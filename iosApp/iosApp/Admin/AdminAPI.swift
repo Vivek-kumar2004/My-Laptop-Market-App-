@@ -24,12 +24,55 @@ final class AdminAPI {
               let token = root["token"] as? String, !token.isEmpty else {
             throw AdminAPIError.message(AdminJSON.string(root["message"]).ifEmpty("Invalid username or password"))
         }
+        return Self.session(from: root, fallbackUsername: username)
+    }
+
+    func refreshSession() async throws -> AdminSession {
+        guard let current = AdminSessionStore.shared.load(), !current.refreshToken.isEmpty else {
+            throw AdminAPIError.unauthorized
+        }
+        let root = try await send(
+            path: "refresh",
+            method: "POST",
+            body: ["refresh_token": current.refreshToken],
+            authed: false,
+            allowRefresh: false
+        )
+        guard AdminJSON.bool(root["success"]),
+              let token = root["token"] as? String, !token.isEmpty else {
+            throw AdminAPIError.unauthorized
+        }
+        let refreshed = Self.session(from: root, fallbackUsername: current.username, previous: current)
+        AdminSessionStore.shared.save(refreshed)
+        return refreshed
+    }
+
+    func logout(_ current: AdminSession?) async {
+        guard let current else { return }
+        _ = try? await send(
+            path: "logout",
+            method: "POST",
+            body: ["refresh_token": current.refreshToken],
+            authed: true,
+            allowRefresh: false,
+            tokenOverride: current.token
+        )
+    }
+
+    private static func session(from root: [String: Any], fallbackUsername: String, previous: AdminSession? = nil) -> AdminSession {
         let admin = AdminJSON.dictionary(root["admin"])
+        let now = AdminSession.nowMilliseconds
+        let expiresIn = Int64(AdminJSON.int(root["expires_in"]))
+        let refreshExpiresIn = Int64(AdminJSON.int(root["refresh_expires_in"]))
         return AdminSession(
-            id: AdminJSON.int(admin["id"]),
-            username: AdminJSON.string(admin["username"]).ifEmpty(username),
-            token: token,
-            savedAt: Int64(Date().timeIntervalSince1970 * 1000)
+            id: AdminJSON.int(admin["id"]) == 0 ? (previous?.id ?? 0) : AdminJSON.int(admin["id"]),
+            username: AdminJSON.string(admin["username"]).ifEmpty(fallbackUsername),
+            token: AdminJSON.string(root["token"]),
+            savedAt: previous?.savedAt ?? now,
+            refreshToken: AdminJSON.string(root["refresh_token"]).ifEmpty(previous?.refreshToken ?? ""),
+            accessExpiresAt: expiresIn > 0 ? now + expiresIn * 1000 : 0,
+            sessionExpiresAt: refreshExpiresIn > 0 ? now + refreshExpiresIn * 1000 : (previous?.sessionExpiresAt ?? (now + AdminSession.persistentMilliseconds)),
+            sessionId: AdminJSON.string(root["session_id"]).ifEmpty(previous?.sessionId ?? "")
         )
     }
 
@@ -327,8 +370,13 @@ final class AdminAPI {
         method: String = "GET",
         query: [String: String] = [:],
         body: [String: Any]? = nil,
-        authed: Bool = true
+        authed: Bool = true,
+        allowRefresh: Bool = true,
+        tokenOverride: String? = nil
     ) async throws -> [String: Any] {
+        if authed, allowRefresh, AdminSessionStore.shared.load()?.accessTokenNeedsRefresh == true {
+            _ = try? await refreshSession()
+        }
         let trimmed = base.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         var components = URLComponents(string: "\(trimmed)/\(path)")!
         var items = query.filter { !$0.value.isEmpty }.map { URLQueryItem(name: $0.key, value: $0.value) }
@@ -336,7 +384,7 @@ final class AdminAPI {
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if authed {
-            guard let token = AdminSessionStore.shared.load()?.token, !token.isEmpty else {
+            guard let token = tokenOverride ?? AdminSessionStore.shared.load()?.token, !token.isEmpty else {
                 throw AdminAPIError.unauthorized
             }
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -350,8 +398,17 @@ final class AdminAPI {
         }
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if status == 401 || status == 403 {
-            AdminSessionStore.shared.clear()
+        if status == 401, authed, allowRefresh {
+            do {
+                _ = try await refreshSession()
+                return try await send(path: path, method: method, query: query, body: body, authed: authed, allowRefresh: false, tokenOverride: tokenOverride)
+            } catch AdminAPIError.unauthorized {
+                throw AdminAPIError.unauthorized
+            } catch {
+                throw error
+            }
+        }
+        if status == 401 {
             throw AdminAPIError.unauthorized
         }
         let object = try JSONSerialization.jsonObject(with: data)

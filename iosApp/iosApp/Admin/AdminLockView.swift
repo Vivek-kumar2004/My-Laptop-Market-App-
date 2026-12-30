@@ -19,9 +19,12 @@ struct AdminLockView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-                if AdminFaceIDSettings.isEnabled && AdminBiometricAuth.isAvailable && !showPassword {
+                if AdminBiometricAuth.isAvailable && !showPassword {
                     Section {
                         Button("Unlock with \(AdminBiometricAuth.biometryName)") {
+                            Task { await unlockWithBiometrics() }
+                        }
+                        Button("Try \(AdminBiometricAuth.biometryName) again") {
                             Task { await unlockWithBiometrics() }
                         }
                         Button("Use password") {
@@ -50,7 +53,7 @@ struct AdminLockView: View {
                             }
                         }
                         .disabled(loading || username.isEmpty || password.isEmpty)
-                        if AdminFaceIDSettings.isEnabled && AdminBiometricAuth.isAvailable {
+                        if AdminBiometricAuth.isAvailable {
                             Button("Try \(AdminBiometricAuth.biometryName) again") {
                                 showPassword = false
                                 Task { await unlockWithBiometrics() }
@@ -68,7 +71,7 @@ struct AdminLockView: View {
             .scrollDismissesKeyboard(.interactively)
             .task {
                 username = model.session?.username ?? ""
-                if AdminFaceIDSettings.isEnabled && AdminBiometricAuth.isAvailable {
+                if AdminBiometricAuth.isAvailable {
                     await unlockWithBiometrics()
                 } else {
                     showPassword = true
@@ -81,8 +84,11 @@ struct AdminLockView: View {
         error = ""
         let ok = await AdminBiometricAuth.authenticate(reason: "Unlock MLM Admin")
         if ok {
+            AdminFaceIDSettings.isEnabled = true
+            AdminFaceIDSettings.hasOffered = true
             model.unlock()
             AdminHaptics.success()
+            await model.restoreSessionIfNeeded()
         } else {
             error = "\(AdminBiometricAuth.biometryName) did not succeed. Try again or use your password."
             AdminHaptics.warning()
