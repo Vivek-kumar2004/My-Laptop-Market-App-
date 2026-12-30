@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Product } from "../data";
 import { cn } from "../utils/cn";
+import { useCatalog } from "../lib/catalog";
 import { useScrollProgress, useScrolled } from "../lib/motion";
+import { readQuoteDraft } from "../lib/quoteDraft";
 import { Icon } from "./Icon";
 import { Header } from "./Header";
 import { Footer } from "./Footer";
@@ -28,8 +30,20 @@ export function Shell({
   const scrolled = useScrolled(560);
   const [dialog, setDialog] = useState<{ intent: DialogIntent } | null>(null);
   const [quickView, setQuickView] = useState<Product | null>(null);
+  const { products, loading } = useCatalog();
+  const restoredQuote = useRef(false);
 
   const overlayOpen = Boolean(dialog || quickView);
+
+  useEffect(() => {
+    if (loading || restoredQuote.current) return;
+    const draft = readQuoteDraft();
+    if (!draft) return;
+    const product = products.find((item) => item.id === draft.productId);
+    if (!product) return;
+    restoredQuote.current = true;
+    setQuickView(product);
+  }, [loading, products]);
 
   useEffect(() => {
     if (!overlayOpen) return;

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { cities, inr, type Product } from "../data";
 import { useVendorAuth } from "../lib/auth";
+import { clearQuoteDraft, readQuoteDraft, saveQuoteDraft } from "../lib/quoteDraft";
 import { cn } from "../utils/cn";
 import { BrandLogo, Icon } from "./Icon";
 
@@ -329,24 +330,61 @@ export function ProductModal({
 }) {
   const [quantity, setQuantity] = useState(1);
   const [submitted, setSubmitted] = useState(false);
-  const [form, setForm] = useState({ name: "", business: "", phone: "" });
+  const [form, setForm] = useState({ name: "", business: "", phone: "", confirmed: false });
   const firstFieldRef = useRef<HTMLInputElement>(null);
   const { authenticated, loginUrl } = useVendorAuth();
 
   useDialogChrome(Boolean(product), onClose, firstFieldRef);
 
   useEffect(() => {
+    const draft = readQuoteDraft();
+    if (product && draft?.productId === product.id) {
+      setQuantity(Math.min(product.units, Math.max(product.moq, draft.quantity)));
+      setSubmitted(false);
+      setForm({
+        name: draft.name,
+        business: draft.business,
+        phone: draft.phone,
+        confirmed: draft.confirmed,
+      });
+      return;
+    }
     setQuantity(product?.moq ?? 1);
     setSubmitted(false);
-    setForm({ name: "", business: "", phone: "" });
+    setForm({ name: "", business: "", phone: "", confirmed: false });
   }, [product]);
+
+  useEffect(() => {
+    if (!product) return;
+    if (!form.name && !form.business && !form.phone && !form.confirmed) return;
+    saveQuoteDraft({
+      productId: product.id,
+      name: form.name,
+      business: form.business,
+      phone: form.phone,
+      quantity,
+      confirmed: form.confirmed,
+    });
+  }, [product, form, quantity]);
 
   if (!product) return null;
 
   const estimate = product.price * quantity;
   const saving = product.mrp * quantity - estimate;
 
+  const persistDraft = () => {
+    saveQuoteDraft({
+      productId: product.id,
+      name: form.name,
+      business: form.business,
+      phone: form.phone,
+      quantity,
+      confirmed: form.confirmed,
+    });
+  };
+
   const goToLogin = () => {
+    persistDraft();
     window.location.assign(loginUrl);
   };
 
@@ -424,6 +462,9 @@ export function ProductModal({
                 </div>
                 <a
                   href={authenticated ? product.detailUrl || "https://mylaptopmarket.com/products.html" : loginUrl}
+                  onClick={() => {
+                    if (!authenticated) persistDraft();
+                  }}
                   className="flex items-center gap-1 rounded-full border border-line px-2.5 py-1.5 text-[9.5px] font-bold text-navy transition hover:border-brand/30 hover:text-brand"
                 >
                   Full listing <Icon name="arrow-up-right" size={10} />
@@ -500,6 +541,7 @@ export function ProductModal({
                       ) : (
                         <a
                           href={loginUrl}
+                          onClick={() => persistDraft()}
                           className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-line bg-mist px-3 py-1.5 text-[11px] font-bold text-navy transition hover:border-brand/30 hover:text-brand"
                         >
                           <Icon name="lock" size={12} className="text-brand" />
@@ -541,10 +583,12 @@ export function ProductModal({
                 <form
                   onSubmit={(event) => {
                     event.preventDefault();
+                    persistDraft();
                     if (!authenticated) {
                       goToLogin();
                       return;
                     }
+                    clearQuoteDraft();
                     setSubmitted(true);
                   }}
                   className="mt-3 space-y-2.5"
@@ -561,7 +605,13 @@ export function ProductModal({
                     <input required type="tel" minLength={10} value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} placeholder="+91 98765 43210" className="dialog-input !h-9 text-[11px]" />
                   </Field>
                   <label className="flex items-start gap-2 rounded-lg bg-white/70 p-2.5 text-[9px] leading-snug text-slate-ink">
-                    <input type="checkbox" required className="mt-0.5 h-3 w-3 accent-[#0767D8]" />
+                    <input
+                      type="checkbox"
+                      required
+                      checked={form.confirmed}
+                      onChange={(event) => setForm({ ...form, confirmed: event.target.checked })}
+                      className="mt-0.5 h-3 w-3 accent-[#0767D8]"
+                    />
                     I confirm I&apos;m buying on behalf of a registered business.
                   </label>
                   <button type="submit" className="btn btn-primary h-10 w-full min-h-0 text-[12px]">
@@ -570,7 +620,13 @@ export function ProductModal({
                 </form>
 
                 <div className="mt-3 flex gap-2">
-                  <a href={authenticated ? "tel:+919718199976" : loginUrl} className="btn btn-ghost h-9 min-h-0 flex-1 px-2 text-[10.5px]">
+                  <a
+                    href={authenticated ? "tel:+919718199976" : loginUrl}
+                    onClick={() => {
+                      if (!authenticated) persistDraft();
+                    }}
+                    className="btn btn-ghost h-9 min-h-0 flex-1 px-2 text-[10.5px]"
+                  >
                     <Icon name="phone" size={12} /> Call vendor
                   </a>
                   <button
