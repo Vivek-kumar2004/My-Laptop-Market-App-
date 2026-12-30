@@ -45,6 +45,44 @@ def dealer_owner(row: dict) -> str:
     return _text(row.get("contact_person") or row.get("owner_name") or row.get("name"))
 
 
+def gst_index_fields(vendor: dict) -> dict:
+    details = vendor.get("gst_details") if isinstance(vendor.get("gst_details"), dict) else {}
+    log = vendor.get("gst_verification_log") if isinstance(vendor.get("gst_verification_log"), list) else []
+    last = log[-1] if log and isinstance(log[-1], dict) else {}
+    state = _text(vendor.get("gst_verification_state"))
+    if not state and _int(vendor.get("gst_verified")) == 1:
+        state = "verified"
+    reason = _text(vendor.get("gst_failure_reason") or last.get("message"))
+    retry_at = _stamp(vendor.get("gst_retry_at"))
+    retry_count = _int(vendor.get("gst_retry_count"))
+    if state == "unavailable" and retry_at:
+        retry_label = f"Automatic retry scheduled for {retry_at}"
+    elif retry_count:
+        retry_label = f"{retry_count} automatic retr{'y' if retry_count == 1 else 'ies'} completed"
+    else:
+        retry_label = "No automatic retry scheduled"
+    return {
+        "gst_verification_state": state,
+        "gst_status": _text(vendor.get("gst_status") or details.get("status")),
+        "gst_legal_name": _text(details.get("legal_name") or vendor.get("gst_legal_name")),
+        "gst_trade_name": _text(details.get("trade_name")),
+        "gst_last_checked_at": _stamp(vendor.get("gst_last_checked_at") or last.get("at")),
+        "gst_retry_at": retry_at,
+        "gst_retry_count": retry_count,
+        "gst_retry_label": retry_label,
+        "gst_failure_reason": reason,
+        "gst_details": details,
+    }
+
+
+def gst_is_open_queue(row: dict) -> bool:
+    if not _text(row.get("gstin")):
+        return False
+    if _int(row.get("gst_verified")) == 1 or _text(row.get("gst_verification_state")) == "verified":
+        return False
+    return _text(row.get("gst_verification_state")) != "invalid"
+
+
 def dealer_matches_query(row: dict, query: str) -> bool:
     needle = _text(query).lower()
     if needle == "":
@@ -350,6 +388,7 @@ def _load_snapshot() -> dict:
                 "state": dealer_state(vendor),
                 "gstin": _text(vendor.get("gstin")),
                 "gst_verified": _int(vendor.get("gst_verified")),
+                **gst_index_fields(vendor),
                 "status": _int(vendor.get("status")),
                 "logo": _logo(vendor),
                 "cover": _text(vendor.get("shop_photo") or vendor.get("shop_photo_url")),
@@ -420,7 +459,7 @@ def _load_light() -> dict:
     if _CACHE["payload"] is not None and now - float(_CACHE["at"] or 0) < CACHE_SECONDS:
         data = _CACHE["payload"]
         payload = {
-            "pending_gst": sum(1 for row in data["dealers"] if row["gstin"] and not row["gst_verified"]),
+            "pending_gst": sum(1 for row in data["dealers"] if gst_is_open_queue(row)),
             "new_inquiries": sum(1 for row in data["inquiries"] if _text(row.get("status")) == "new"),
             "unread_support": data["unread_support"],
             "open_warnings": sum(1 for row in data["warnings"] if _text(row.get("status") or "sent") != "acknowledged"),
@@ -435,7 +474,7 @@ def _load_light() -> dict:
         row = doc.to_dict() or {}
         if _int(row.get("is_official")) == 1:
             continue
-        if _text(row.get("gstin")) and _int(row.get("gst_verified")) != 1:
+        if gst_is_open_queue(row):
             pending_gst += 1
     unread = 0
     if official_id:
@@ -497,6 +536,7 @@ def dealer_by_id(dealer_id: int) -> dict | None:
         "state": dealer_state(vendor),
         "gstin": _text(vendor.get("gstin")),
         "gst_verified": _int(vendor.get("gst_verified")),
+        **gst_index_fields(vendor),
         "status": _int(vendor.get("status")),
         "logo": _logo(vendor),
         "cover": _text(vendor.get("shop_photo") or vendor.get("shop_photo_url")),
@@ -591,6 +631,7 @@ def _load_dealer_index() -> list[dict]:
                 "state": dealer_state(vendor),
                 "gstin": _text(vendor.get("gstin")),
                 "gst_verified": _int(vendor.get("gst_verified")),
+                **gst_index_fields(vendor),
                 "status": _int(vendor.get("status")),
                 "logo": _logo(vendor),
                 "cover": _text(vendor.get("shop_photo") or vendor.get("shop_photo_url")),
@@ -831,7 +872,7 @@ def analytics(preset: str = "last_30", start: str = "", end: str = "") -> dict:
         "inactive_accounts": disabled,
         "new_registrations_today": new_today if created_known else None,
         "gst_verified": sum(1 for row in dealers if row["gst_verified"]),
-        "pending_verifications": sum(1 for row in dealers if row["gstin"] and not row["gst_verified"]),
+        "pending_verifications": sum(1 for row in dealers if gst_is_open_queue(row)),
         "total_stock": sum(1 for row in data["products"] if _text(row.get("moderation_status")).lower() != "deleted"),
         "active_stock": data["active_stock"],
         "total_shorts": len(data["shorts"]),
@@ -945,6 +986,7 @@ def _search_dealers() -> list[dict]:
                 "state": dealer_state(vendor),
                 "gstin": _text(vendor.get("gstin")),
                 "gst_verified": _int(vendor.get("gst_verified")),
+                **gst_index_fields(vendor),
                 "status": _int(vendor.get("status")),
                 "logo": _logo(vendor),
                 "contact_person": dealer_owner(vendor),

@@ -526,6 +526,7 @@ def _store_result(vendor: dict, result: dict, *, force_retry: bool = False) -> N
     vendor["gst_status"] = _text(details.get("status"))
     vendor["gst_verification_state"] = state
     vendor["gst_match_notes"] = result.get("match_notes") or []
+    vendor["gst_failure_reason"] = "" if state == "verified" else (result.get("message") or "")
     vendor["gst_last_checked_at"] = _now()
     log = list(vendor.get("gst_verification_log") or [])
     log.append(_history_entry(result))
@@ -643,6 +644,30 @@ def batch_verify(rows: list[dict], *, lookup=None, limit: int = 40, retries_only
             f"{len(approved)} auto-verified, {len(review)} need review, "
             f"{len(invalid)} invalid, {len(unavailable)} unavailable."
         ),
+    }
+
+
+def retry_vendor_id(dealer_id: int, *, lookup=None) -> dict:
+    from firebase_admin import firestore
+
+    snap = firestore.client().collection("vendors").document(str(int(dealer_id))).get()
+    if not snap.exists:
+        return {"success": False, "message": "Dealer not found."}
+    row = snap.to_dict() or {}
+    row["_ref"] = snap.reference
+    gstin = normalize_gstin(_text(row.get("gstin")))
+    if gstin == "":
+        return {"success": False, "message": "This dealer has no GSTIN on file."}
+    error = apply_gst(row, gstin, force=True, lookup=lookup)
+    if error:
+        return {"success": False, "message": error}
+    persist_vendor(row)
+    return {
+        "success": True,
+        "message": public_message(row),
+        "verification_state": row.get("gst_verification_state") or "",
+        "verified": int(row.get("gst_verified") or 0) == 1,
+        "id": int(row.get("id") or dealer_id),
     }
 
 

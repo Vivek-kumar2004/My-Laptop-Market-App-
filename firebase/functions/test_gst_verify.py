@@ -123,6 +123,13 @@ class GstVerifyTest(unittest.TestCase):
         self.assertFalse(result["verified"])
         self.assertEqual(result["state"], "unavailable")
 
+    def test_cancelled_gst_is_invalid_not_verified(self):
+        details = dict(ACTIVE, status="Cancelled", legal_name="RAJKUMAR KAUSHIK", trade_name="")
+        result = classify("23ESJPK9554A1ZQ", "Kaushik Pc", "Madhya Pradesh", lookup=_lookup(details))
+        self.assertEqual(result["state"], "invalid")
+        self.assertFalse(result["verified"])
+        self.assertIn("Cancelled", result["message"])
+
     def test_published_app_tick_only_after_verified_payload(self):
         mismatch = classify("07DIBPM1446L1Z5", "City Laptops", "Delhi", lookup=_lookup())
         payload = _published_payload(mismatch)
@@ -131,6 +138,27 @@ class GstVerifyTest(unittest.TestCase):
         payload = _published_payload(verified)
         self.assertTrue(_published_shows_tick(payload))
         self.assertEqual(payload["gst_details"]["status"].lower(), "active")
+
+
+    def test_invalid_gst_is_not_open_queue(self):
+        try:
+            from admin_data import gst_index_fields, gst_is_open_queue
+        except Exception:
+            self.skipTest("admin_data requires firebase_admin")
+        row = gst_index_fields(
+            {
+                "gstin": "23ESJPK9554A1ZQ",
+                "gst_verified": 0,
+                "gst_verification_state": "invalid",
+                "gst_status": "Cancelled",
+                "gst_failure_reason": "This GSTIN is Cancelled.",
+                "gst_verification_log": [{"message": "This GSTIN is Cancelled."}],
+            }
+        )
+        self.assertEqual(row["gst_verification_state"], "invalid")
+        self.assertEqual(row["gst_failure_reason"], "This GSTIN is Cancelled.")
+        self.assertFalse(gst_is_open_queue({"gstin": "23ESJPK9554A1ZQ", "gst_verified": 0, **row}))
+        self.assertTrue(gst_is_open_queue({"gstin": "07DIBPM1446L1Z5", "gst_verified": 0, "gst_verification_state": ""}))
 
 
 def _published_payload(result: dict) -> dict:

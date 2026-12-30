@@ -340,35 +340,79 @@ def gst_page(req) -> Response:
         return guest
     notice = ""
     if req.method == "POST":
-        from gst_verify import run_batch_from_firestore
+        from gst_verify import retry_vendor_id, run_batch_from_firestore
         from admin_data import invalidate
 
-        summary = run_batch_from_firestore(retries_only=False, limit=40)
+        action = _text((req.form.get("action") if req.form else "") or "")
+        dealer_id = _text((req.form.get("dealer_id") if req.form else "") or "")
+        if action == "retry" and dealer_id.isdigit():
+            summary = retry_vendor_id(int(dealer_id))
+        else:
+            summary = run_batch_from_firestore(retries_only=False, limit=40)
         invalidate()
-        notice = f'<div class="card">{_e(summary.get("message") or "Verification run complete.")}</div>'
+        tone = "notice" if summary.get("success") else "error"
+        notice = f'<div class="{tone}">{_e(summary.get("message") or "Verification run complete.")}</div>'
     rows = [row for row in filter_dealers({}) if row["gstin"]]
+
     def _state(row):
         return (row.get("gst_verification_state") or ("verified" if row.get("gst_verified") else "")).strip()
+
     verified = [row for row in rows if row["gst_verified"] or _state(row) == "verified"]
     invalid = [row for row in rows if _state(row) == "invalid"]
     review = [row for row in rows if _state(row) == "needs_review"]
     unavailable = [row for row in rows if _state(row) == "unavailable"]
     pending = [row for row in rows if row not in verified and row not in invalid and row not in review and row not in unavailable]
+    labels = {
+        "verified": "Verified",
+        "invalid": "Invalid GST",
+        "needs_review": "Needs review",
+        "unavailable": "Verification unavailable",
+        "": "Awaiting first check",
+    }
+
     def table(items):
         body = "".join(
-            f'<tr><td><a href="/api/admin/dealers/{row["id"]}">{_e(row["shop_name"])}</a></td><td>{_e(row["gstin"])}</td><td>{_e(row.get("gst_verification_state") or ("verified" if row.get("gst_verified") else "unresolved"))}</td><td>{_e(row["location"])}</td><td><a class="btn" href="/api/admin/official?dealer={row["id"]}">Message</a></td></tr>'
+            f"""<tr>
+<td><a href="/api/admin/dealers/{row["id"]}">{_e(row["shop_name"])}</a><div class="muted">{_e(row.get("location"))}</div></td>
+<td>{_e(row["gstin"])}</td>
+<td>{_e(row.get("gst_trade_name") or row.get("gst_legal_name") or "Not returned")}</td>
+<td>{_e(row.get("gst_status") or "Unknown")}</td>
+<td>{_e(labels.get(_state(row), _state(row) or "Awaiting first check"))}</td>
+<td>{_e(row.get("gst_failure_reason") or ("—" if row.get("gst_verified") else "Not checked yet"))}</td>
+<td>{_e(row.get("gst_last_checked_at") or "Never")}</td>
+<td>{_e(row.get("gst_retry_label") or "No automatic retry scheduled")}</td>
+<td class="gst-actions">
+<form method="post" action="/admin/gst"><input type="hidden" name="action" value="retry"><input type="hidden" name="dealer_id" value="{int(row["id"])}"><button class="btn" type="submit">Retry Verification</button></form>
+<a class="btn ghost" href="/api/admin/dealers/{row["id"]}?tab=gst">Dealer</a>
+<a class="btn ghost" href="/api/admin/official?dealer={row["id"]}">Message</a>
+</td>
+</tr>"""
             for row in items
-        ) or '<tr><td colspan="5">None</td></tr>'
-        return f'<div class="card table-card"><table class="admin-table"><thead><tr><th>Dealer</th><th>GSTIN</th><th>Status</th><th>City</th><th></th></tr></thead><tbody>{body}</tbody></table></div>'
+        ) or '<tr><td colspan="9">None</td></tr>'
+        return (
+            '<div class="card table-card gst-table-wrap"><table class="admin-table gst-table">'
+            "<thead><tr><th>Dealer</th><th>GSTIN</th><th>Registered business name</th><th>GST registration status</th>"
+            "<th>Verification</th><th>Failure reason</th><th>Last verification attempt</th><th>Automatic retry</th><th>Actions</th></tr></thead>"
+            f"<tbody>{body}</tbody></table></div>"
+        )
+
+    open_count = len(review) + len(unavailable) + len(pending)
     body = f"""
 {notice}
-<div class="page-head"><div><h1>GST Verification</h1><p>{len(verified)} verified · {len(invalid)} invalid · {len(review)+len(unavailable)+len(pending)} unresolved</p></div>
-<form method="post" action="/admin/gst"><button class="btn" type="submit">Run automatic verification</button></form></div>
+<div class="page-head gst-head">
+<div><h1>GST Verification</h1>
+<p>{len(verified)} verified · {len(invalid)} invalid · {len(review)} need review · {len(unavailable)} unavailable · {len(pending)} awaiting first check</p></div>
+<form method="post" action="/admin/gst" class="gst-head-actions">
+<input type="hidden" name="action" value="retry_all">
+<button class="btn" type="submit">Retry All Pending</button>
+</form>
+</div>
 <h3>Needs review</h3>{table(review)}
 <h3>Verification unavailable</h3>{table(unavailable)}
-<h3>Pending</h3>{table(pending)}
-<h3>Invalid</h3>{table(invalid)}
+<h3>Awaiting first check</h3>{table(pending)}
+<h3>Invalid GST</h3>{table(invalid)}
 <h3>Verified</h3>{table(verified)}
+<p class="muted">{open_count} record(s) still need a successful active GST check. Invalid GSTINs are not approved.</p>
 """
     return admin_page("GST Verification", body, "gst")
 

@@ -303,8 +303,19 @@ table th, table td, table.admin-table th, table.admin-table td, table.vendors th
   border-bottom:1px solid var(--line); padding:12px 10px; text-align:left; vertical-align:middle; font-size:14px;
 }
 table th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; background:#f8fafc; }
-.table-card { overflow:auto; padding:0; }
+.table-card { overflow:auto; padding:0; max-width:100%; }
 .table-card table { min-width:1100px; }
+.gst-table-wrap { overflow-x:auto; max-width:100%; }
+.gst-table { min-width:1480px; table-layout:auto; }
+.gst-table th, .gst-table td { vertical-align:top; }
+.gst-table .gst-actions, .gst-table th:last-child, .gst-table td:last-child {
+  white-space:nowrap; min-width:280px; width:1%;
+}
+.gst-actions { display:flex; flex-wrap:nowrap; gap:6px; align-items:center; justify-content:flex-end; }
+.gst-actions form { display:inline-flex; margin:0; }
+.gst-actions .btn, .gst-actions a.btn { flex:0 0 auto; white-space:nowrap; }
+.gst-head { align-items:center; }
+.gst-head-actions { flex:0 0 auto; }
 .badge { display:inline-flex; align-items:center; padding:3px 8px; border-radius:999px; background:#eef2f7; font-size:12px; font-weight:600; }
 .badge.ok { background:var(--ok-bg); color:var(--ok); }
 .badge.warn { background:var(--warn-bg); color:var(--warn); }
